@@ -61,13 +61,16 @@ jobs:
         run: cargo clippy --locked --all-targets -- -D warnings
       # The tests in an empty temporary directory of their own (TMP and
       # TEMP on Windows), which they must leave empty
-      # (scripts/check-temp-clean.sh). Parity runs on macOS use /tmp, for
-      # short socket paths.
+      # (scripts/check-temp-clean.sh). A short one on Linux and macOS: SSH
+      # refuses long socket paths (parity runs on macOS use /tmp anyway).
       - name: Temporary directory
         run: |
-          tests_tmp="$RUNNER_TEMP/tests-tmp"
-          # D:/a/...: a path Windows programs and Git Bash both take.
-          if command -v cygpath >/dev/null; then tests_tmp=$(cygpath -m "$tests_tmp"); fi
+          if command -v cygpath >/dev/null; then
+            # D:/a/...: a path Windows programs and Git Bash both take.
+            tests_tmp=$(cygpath -m "$RUNNER_TEMP/tests-tmp")
+          else
+            tests_tmp=/tmp/tests-tmp
+          fi
           mkdir -p "$tests_tmp"
           {
             echo "TMPDIR=$tests_tmp"

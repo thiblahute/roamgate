@@ -100,9 +100,11 @@ impl ReviewHost for Panes {
 }
 
 struct Delivery {
-    dir: tempfile::TempDir,
     service: ReviewService,
     host: Arc<Panes>,
+    // Last: dropped after what still has files open in it (Windows
+    // cannot remove an open file).
+    dir: tempfile::TempDir,
 }
 
 impl Delivery {

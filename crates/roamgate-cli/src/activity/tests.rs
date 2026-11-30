@@ -15,9 +15,11 @@ fn at(hours: i64, minutes: i64) -> i64 {
 }
 
 struct Setup {
-    _home: tempfile::TempDir,
     runtime: CliRuntime,
     directory: PathBuf,
+    // Last: dropped after what still has files open in it (Windows
+    // cannot remove an open file).
+    _home: tempfile::TempDir,
 }
 
 fn setup(activity: Value) -> Setup {

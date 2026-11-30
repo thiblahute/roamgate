@@ -241,11 +241,13 @@ pub(crate) struct Options {
 }
 
 pub(crate) struct Kit {
-    pub dir: Arc<tempfile::TempDir>,
     pub service: ReviewService,
     pub host: Arc<Host>,
     pub pushes: Arc<Mutex<Vec<Value>>>,
     pub clock: Moved,
+    // Last: dropped after what still has files open in it (Windows
+    // cannot remove an open file).
+    pub dir: Arc<tempfile::TempDir>,
 }
 
 pub(crate) const EPOCH: i64 = 1_767_182_400_000;

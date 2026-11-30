@@ -12,9 +12,11 @@ use super::*;
 const NOW: f64 = 1_794_830_400_000.0;
 
 struct Seeded {
-    home: tempfile::TempDir,
     runtime: CliRuntime,
     data: PathBuf,
+    // Last: dropped after what still has files open in it (Windows
+    // cannot remove an open file).
+    home: tempfile::TempDir,
 }
 
 impl Seeded {
