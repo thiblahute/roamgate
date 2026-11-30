@@ -275,6 +275,19 @@ pub(crate) fn kit_in(dir: Option<Arc<tempfile::TempDir>>, host: Host, options: O
     }
 }
 
+/// Lets the tasks the service started finish, until `service` is its only
+/// holder (a while at most): one left pending when the test ends keeps the
+/// service, and its reviews.sqlite open, for good, which Windows cannot
+/// remove.
+pub(crate) async fn quiesce(service: &ReviewService) {
+    for _ in 0..1000 {
+        if Arc::strong_count(&service.0) == 1 {
+            return;
+        }
+        tokio::task::yield_now().await;
+    }
+}
+
 pub(crate) fn kit(host: Host, options: Options) -> Kit {
     kit_in(None, host, options)
 }
