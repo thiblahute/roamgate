@@ -165,3 +165,21 @@ export function handoffIntentUrl(
   const scheme = url.protocol.replace(/:$/, "");
   return `intent://${url.host}${url.pathname}${url.search}#Intent;scheme=${scheme};package=${ANDROID_APP_PACKAGE};action=android.intent.action.VIEW;end`;
 }
+
+/**
+ * Whether this page runs in the Roamgate Android app's own WebView: its
+ * bridge (`window.RoamgateApp`), or Tauri's globals on Android. A WebView
+ * opens no new window and takes a download only as a navigation its
+ * DownloadListener catches.
+ */
+export function inAndroidAppWebView(
+  scope: object = globalThis,
+  userAgent = globalThis.navigator?.userAgent ?? "",
+): boolean {
+  if (appBridge(scope)) return true;
+  return (
+    /Android/i.test(userAgent) &&
+    typeof (scope as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__ ===
+      "object"
+  );
+}

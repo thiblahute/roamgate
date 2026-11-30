@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
+import { inAndroidAppWebView } from "./androidApp";
 import {
   chooseFileDownloadStrategy,
+  fileDownloadNotice,
+  MAX_SHARE_FILE_BYTES,
   filenameFromContentDisposition,
   isIosDevice,
   isStandaloneDisplay,
@@ -128,5 +131,47 @@ describe("chooseFileDownloadStrategy", () => {
         ios: false,
       }),
     ).toBe("anchor");
+  });
+});
+
+describe("known sizes and the Android app", () => {
+  const ios = { canShareFiles: true, standalone: true, ios: true };
+
+  test("a file too large for the share sheet opens a new context", () => {
+    expect(chooseFileDownloadStrategy(ios, MAX_SHARE_FILE_BYTES)).toBe("share");
+    expect(chooseFileDownloadStrategy(ios, MAX_SHARE_FILE_BYTES + 1)).toBe(
+      "new-context",
+    );
+  });
+
+  test("the Android app's WebView navigates, whatever else it reports", () => {
+    expect(chooseFileDownloadStrategy({ ...ios, app: true })).toBe("app");
+  });
+
+  test("the app's WebView is its bridge, or Tauri's globals on Android", () => {
+    const android = "Mozilla/5.0 (Linux; Android 14; wv)";
+    expect(inAndroidAppWebView({ RoamgateApp: { handOff() {} } }, "")).toBe(
+      true,
+    );
+    expect(inAndroidAppWebView({ __TAURI_INTERNALS__: {} }, android)).toBe(
+      true,
+    );
+    expect(inAndroidAppWebView({ __TAURI_INTERNALS__: {} }, "Linux")).toBe(
+      false,
+    );
+    expect(inAndroidAppWebView({}, android)).toBe(false);
+  });
+});
+
+describe("fileDownloadNotice", () => {
+  test("says started only when a download started", () => {
+    expect(fileDownloadNotice("shared")).toBeNull();
+    expect(fileDownloadNotice("opened")?.message).toBe("Download started");
+    expect(fileDownloadNotice("anchored")?.message).toBe("Download started");
+    expect(fileDownloadNotice("navigated")?.kind).toBe("info");
+    expect(fileDownloadNotice("blocked")).toMatchObject({
+      kind: "error",
+      message: "The download did not start",
+    });
   });
 });
