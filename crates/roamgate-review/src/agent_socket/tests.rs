@@ -265,10 +265,12 @@ impl Drop for Setup {
 fn temp(prefix: &str) -> tempfile::TempDir {
     // Short paths: unix sockets are limited to about 100 bytes. Its real
     // path: macOS's /tmp is a link, and data paths refuse links.
-    tempfile::Builder::new()
-        .prefix(prefix)
-        .tempdir_in(roamgate_base::paths::short_temp_root())
-        .unwrap()
+    roamgate_base::stale_temp::until_thread_exit(
+        tempfile::Builder::new()
+            .prefix(prefix)
+            .tempdir_in(roamgate_base::paths::short_temp_root())
+            .unwrap(),
+    )
 }
 
 fn service_in(dir: &Path, panes: Arc<Panes>) -> ReviewService {

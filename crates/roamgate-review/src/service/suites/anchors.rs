@@ -708,10 +708,12 @@ const SUBJECT: &str = "gst-c: Add futures, elements written in C, and the pipeli
 
 /// main, then topic: a first commit, the one commented on, a last one.
 fn rewritten_repository() -> (tempfile::TempDir, PathBuf) {
-    let dir = tempfile::Builder::new()
-        .prefix("rg-rw-")
-        .tempdir_in(roamgate_base::paths::short_temp_root())
-        .unwrap();
+    let dir = roamgate_base::stale_temp::until_thread_exit(
+        tempfile::Builder::new()
+            .prefix("rg-rw-")
+            .tempdir_in(roamgate_base::paths::short_temp_root())
+            .unwrap(),
+    );
     let root = roamgate_base::paths::realpath(dir.path()).unwrap();
     git(&root, &["init", "-q", "-b", "main"]);
     std::fs::write(root.join("README"), "readme\n").unwrap();

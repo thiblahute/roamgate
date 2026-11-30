@@ -153,7 +153,12 @@ thread_local! {
 /// service's clone) stays open until the runtime is gone, after the test's
 /// own values; the thread ends after the runtime.
 pub fn tempdir_until_thread_exit() -> tempfile::TempDir {
-    let dir = tempfile::tempdir().expect("a temporary directory");
+    until_thread_exit(tempfile::tempdir().expect("a temporary directory"))
+}
+
+/// [`tempdir_until_thread_exit`] for a directory made otherwise (a prefix,
+/// a root of its own).
+pub fn until_thread_exit(dir: tempfile::TempDir) -> tempfile::TempDir {
     let path = dir.path().to_path_buf();
     AT_THREAD_EXIT.with(|later| later.0.borrow_mut().push(path));
     dir
