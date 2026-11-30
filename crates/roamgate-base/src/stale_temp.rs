@@ -132,13 +132,19 @@ pub fn run_tempdir(prefix: &str, root: &Path) -> std::io::Result<tempfile::TempD
 }
 
 /// The directories [`tempdir_until_thread_exit`] made, removed again when
-/// the thread ends.
+/// the thread ends: a while, if a file there is still open (a blocking task
+/// the runtime left running ends soon after).
 struct AtThreadExit(std::cell::RefCell<Vec<PathBuf>>);
 
 impl Drop for AtThreadExit {
     fn drop(&mut self) {
         for path in self.0.borrow().iter() {
-            let _ = std::fs::remove_dir_all(path);
+            for _ in 0..100 {
+                if std::fs::remove_dir_all(path).is_ok() || !path.exists() {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
         }
     }
 }
@@ -151,7 +157,8 @@ thread_local! {
 /// again when the test's thread ends. Windows cannot remove a file still
 /// open: a SQLite database a task of the test's runtime still holds (a
 /// service's clone) stays open until the runtime is gone, after the test's
-/// own values; the thread ends after the runtime.
+/// own values, or until a blocking task it left ends; the thread ends after
+/// the runtime.
 pub fn tempdir_until_thread_exit() -> tempfile::TempDir {
     until_thread_exit(tempfile::tempdir().expect("a temporary directory"))
 }
