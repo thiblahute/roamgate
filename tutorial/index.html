@@ -1,0 +1,402 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#080b12" />
+    <meta
+      name="description"
+      content="A hands-on Roamgate tutorial: terminals, agent sessions, file and diff review, Git worktrees, mobile PWA use, and private remote access with Tailscale, SSH, and Tailcat."
+    />
+    <meta property="og:type" content="article" />
+    <meta
+      property="og:title"
+      content="Roamgate Tutorial - From your first terminal to a workspace that travels"
+    />
+    <meta
+      property="og:description"
+      content="Learn Roamgate through one small task, then bring your workspace to your phone with private remote access."
+    />
+    <meta
+      property="og:url"
+      content="https://thiblahute.github.io/roamgate/tutorial/"
+    />
+    <meta
+      property="og:image"
+      content="https://thiblahute.github.io/roamgate/roamgate-og.png"
+    />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Roamgate - Keep every agent in sight" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:image" content="https://thiblahute.github.io/roamgate/roamgate-og.png" />
+    <link
+      rel="canonical"
+      href="https://thiblahute.github.io/roamgate/tutorial/"
+    />
+    <link rel="icon" href="../favicon.ico" sizes="32x32" />
+    <link rel="icon" type="image/png" sizes="48x48" href="../assets/roamgate-icon-48.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="../assets/roamgate-icon-180.png" />
+    <link rel="stylesheet" href="../styles.css" />
+    <link rel="stylesheet" href="../tutorial.css" />
+    <title>
+      Roamgate Tutorial - From your first terminal to a workspace that
+      travels
+    </title>
+  </head>
+  <body class="tutorial-page">
+    <a class="skip-link" href="#main-content">Skip to tutorial content</a>
+    <header class="tutorial-header">
+      <div class="shell tutorial-header-inner">
+        <a class="brand" href="../index.html" aria-label="Roamgate home">
+          <img class="brand-logo" src="../assets/roamgate-lockup-charcoal.png" width="160" height="64" alt="Roamgate" />
+        </a>
+        <nav aria-label="Site navigation">
+          <a href="../index.html">Home</a>
+          <a href="./" aria-current="page">Tutorial</a>
+          <a
+            href="https://github.com/powerfooI/roamgate/blob/main/docs/TUTORIAL.md"
+            >Markdown source</a
+          >
+        </nav>
+      </div>
+    </header>
+
+    <div class="shell tutorial-layout">
+      <aside class="tutorial-sidebar">
+        <p class="kicker">Learn by doing</p>
+        <h2 id="tutorial-nav-title">One section at a time</h2>
+        <p class="tutorial-sidebar-note">
+          Get started locally in 5 minutes.<br />Save remote access for later.
+        </p>
+        <nav class="tutorial-toc" aria-labelledby="tutorial-nav-title">
+          <ol><li><a href="#chapter-1">1. Start here: see your own work locally</a></li><li><a href="#chapter-2">2. Everyday work: verify what the agent changed</a></li><li><a href="#chapter-3">3. Parallel work and mobile access</a></li><li><a href="#chapter-4">4. Remote access: choose the right connection</a></li><li><a href="#chapter-5">5. Troubleshoot the hop that failed</a></li></ol>
+        </nav>
+        <div class="tutorial-shortcuts">
+          <span>Jump to a connection option</span>
+          <a href="#tailscale">Tailscale - everyday private access</a>
+          <a href="#ssh">SSH - remote Herdr</a>
+          <a href="#tailcat">Tailcat - a temporary connection</a>
+          <a href="#troubleshooting">Troubleshooting - find the failed hop</a>
+        </div>
+        <a class="tutorial-back" href="#main-content">Back to the top &uarr;</a>
+      </aside>
+
+      <main id="main-content" class="tutorial-main">
+        <div class="tutorial-banner">
+          <span class="tutorial-tag">Hands-on tutorial</span>
+          <span>Local first, remote next. Read at your own pace.</span>
+        </div>
+        <article class="tutorial-prose" aria-labelledby="tutorial-title">
+          <!-- markdownlint-disable MD033 -->
+<!-- Explicit anchors keep section links usable in both GitHub and Pages. -->
+<h1 id="tutorial-title">From your first terminal to a workspace that travels</h1>
+<p>Practice one task: ask an agent to improve a README, review the change, then
+check it from another device. Chapter 1 takes about 5 minutes, chapters 1–3
+about 25, and remote access another 15–25. You can stop after any chapter.
+<strong>This website does not run Herdr or keep terminals alive.</strong></p>
+<h2 id="chapter-1">1. Start here: see your own work locally</h2>
+<p><a id="start"></a></p>
+<pre><code class="language-text">Browser / PWA -&gt; Roamgate (HTTP + WebSocket) -&gt; Herdr -&gt; shell / agent
+</code></pre>
+<p>Herdr owns the terminals, Roamgate is the browser UI, and agents remain CLIs.
+Roamgate does not provide models or install agents. Closing the browser leaves
+terminals running; sleeping or shutting down the host stops them.</p>
+<ol>
+<li>Start Herdr with a trusted project open (<a href="https://herdr.dev">herdr.dev</a>), or
+run <code>roamgate herdr setup</code> after <a href="https://github.com/powerfooI/roamgate/blob/main/docs/DEPLOYMENT.md#install-a-release">installing Roamgate</a>.</li>
+<li>Run <code>roamgate</code> (<code>roamgate.exe</code> on Windows) on the same computer and leave it
+running. Plugin users use the <a href="https://github.com/powerfooI/roamgate/blob/main/docs/DEPLOYMENT.md#herdr-plugin">start action</a>
+and get the URL from the plugin panel.</li>
+<li>Open the printed URL <strong>on that computer</strong> and log in with your password or the
+token from the file the bridge reports. Pick a workspace and an idle shell,
+then run <code>pwd</code> (<code>Get-Location</code> in PowerShell).</li>
+</ol>
+<p><strong>You are done when:</strong> the terminal shows your project directory.</p>
+<p>Login is required even on <code>127.0.0.1:8787</code> (only the loopback development
+server skips it); see <a href="https://github.com/powerfooI/roamgate/blob/main/SECURITY.md#trust-model">Security</a>. Upgrading from Herdr Studio? Follow the
+<a href="https://github.com/powerfooI/roamgate/blob/main/docs/DEPLOYMENT.md#transition-from-herdr-studio--herdr-gui">migration guide</a>
+first.</p>
+<p><img src="../assets/roamgate-desktop-changes.png" alt="Desktop workspace with project navigation, terminals, and changed files" width="3200" height="2000" loading="lazy" decoding="async" /></p>
+<div class="tutorial-table" role="region" aria-label="Horizontally scrollable reference table" tabindex="0"><table>
+<thead>
+<tr><th>Object</th><th>Meaning</th></tr>
+</thead>
+<tbody>
+<tr><td>Workspace</td><td>A working environment, usually a project directory</td></tr>
+<tr><td>Tab</td><td>A layout within a workspace</td></tr>
+<tr><td>Pane</td><td>One terminal in a tab</td></tr>
+<tr><td>Worktree</td><td>A separate Git checkout directory and branch</td></tr>
+</tbody>
+</table></div>
+<p><strong>Splitting panes does not isolate files.</strong> Use worktrees for parallel edits.</p>
+<h2 id="chapter-2">2. Everyday work: verify what the agent changed</h2>
+<p><a id="daily"></a></p>
+<h3 id="section-1">Give the agent one task</h3>
+<ol>
+<li>Select your project, create a tab, and split it right from the pane menu.</li>
+<li>Start an installed, signed-in agent on the left; keep a shell on the right.</li>
+<li>Paste this prompt, review it, and submit it yourself (model usage may cost
+money):</li>
+</ol>
+<pre><code class="language-text">Read this project's README and add a short first-run example.
+Check the project's actual commands first; do not invent flags.
+Modify only the README. Do not install dependencies, commit, or push.
+When finished, explain what changed and what you have not actually verified.
+</code></pre>
+<p>Use the command menu to find workspaces, files, tabs, panes, and agents, and the
+recent pane switcher to jump between panes. See
+<a href="https://github.com/powerfooI/roamgate/blob/main/FEATURES.md#keyboard-shortcuts">shortcuts</a>.</p>
+<p><strong>You are done when:</strong> you can find the agent's explanation in <strong>Agent
+History</strong>. A <code>done</code> status does not mean checks passed. Missing history? See
+<a href="https://github.com/powerfooI/roamgate/blob/main/FEATURES.md#agent-awareness-and-session-inspection">session inspection</a>.</p>
+<h3 id="section-2">Review the file and diff</h3>
+<ol>
+<li>Open <strong>File Explorer</strong>, select <code>README.md</code>, and switch between rendered and
+source views.</li>
+<li>Open <strong>Diff Viewer &gt; Working tree</strong> and read the changed lines.</li>
+<li>Search (<code>Cmd/Ctrl+F</code>) for the new command and check it against the project.</li>
+</ol>
+<p><strong>You are done when:</strong> you can point to the change and confirm its command works.</p>
+<p><img src="../assets/roamgate-desktop-files.png" alt="File Explorer previewing a README" width="3200" height="2000" loading="lazy" decoding="async" /></p>
+<p>Uploads, deletions, and SSH file operations change real files on the target host.</p>
+<h3 id="section-3">Send precise feedback</h3>
+<ol>
+<li>Click or drag diff line numbers and add a comment, such as &quot;Use the dev
+command in package.json.&quot;</li>
+<li>Review it in <strong>Annotations</strong>, then pre-fill the agent pane's input.</li>
+<li>Check the message in that pane and press Enter yourself.</li>
+</ol>
+<p><strong>You are done when:</strong> the agent receives your feedback with its context.
+<strong>Pre-fill never submits.</strong> Drafts stay in this browser.</p>
+<p><img src="../assets/roamgate-desktop-annotations.png" alt="Diff annotations on selected changed lines" width="3200" height="2000" loading="lazy" decoding="async" /></p>
+<p>No commit is needed for this exercise. <strong>Discard Unstaged loses changes and
+Delete Untracked deletes files; confirmation is not a backup.</strong></p>
+<h2 id="chapter-3">3. Parallel work and mobile access</h2>
+<p><a id="workflow"></a></p>
+<h3 id="section-4">Separate parallel edits with worktrees</h3>
+<ol>
+<li>Make sure <code>origin</code> is reachable. Review <code>roamgate.json</code> (or legacy
+<code>paseo.json</code>): its hooks are on by default and run on the host. Disable
+<strong>Worktree hooks</strong> if you do not trust them.</li>
+<li>Open <strong>Worktree Lifecycle</strong> and create a worktree. It starts from <code>origin</code>'s
+latest default branch and does not copy uncommitted files.</li>
+<li>Run <code>pwd</code> and <code>git status</code> there before starting another agent.</li>
+</ol>
+<p><strong>You are done when:</strong> parallel tasks use different directories and branches.
+Save wanted results before removing a worktree; a
+<a href="https://github.com/powerfooI/roamgate/blob/main/docs/DEPLOYMENT.md#worktree-hooks">failed teardown hook blocks removal</a>.</p>
+<h3 id="section-5">Continue from your phone</h3>
+<p>Set up <a href="#tailscale">Tailscale + Serve</a> first: <code>127.0.0.1</code> on a phone means the
+phone itself.</p>
+<ol>
+<li>Open Roamgate's HTTPS URL on your phone, log in, and select your pane.</li>
+<li>Use the floating shortcuts for Ctrl and arrow keys, and open Changes to review
+the diff.</li>
+<li>Adjust <strong>Configuration &gt; Appearance</strong> scale or terminal font size if needed,
+then install the PWA:</li>
+</ol>
+<div class="tutorial-table" role="region" aria-label="Horizontally scrollable reference table" tabindex="0"><table>
+<thead>
+<tr><th>Browser</th><th>Install action</th></tr>
+</thead>
+<tbody>
+<tr><td>iPhone/iPad Safari</td><td>Share &gt; Add to Home Screen</td></tr>
+<tr><td>macOS Safari 17+</td><td>File &gt; Add to Dock</td></tr>
+<tr><td>Chrome/Edge</td><td>Browser menu &gt; Install app</td></tr>
+</tbody>
+</table></div>
+<p><strong>You are done when:</strong> the home-screen icon opens your project. Install your
+Roamgate URL, not this tutorial site.</p>
+<p><img src="../assets/roamgate-mobile-terminal.png" alt="Mobile terminal with touch shortcuts" width="780" height="1688" loading="lazy" decoding="async" /></p>
+<p>A PWA is not offline access: host sleep, a stopped service, or lost VPN
+interrupts it. <a href="https://github.com/powerfooI/roamgate/blob/main/docs/DEPLOYMENT.md#web-push-notifications">Notifications</a> are
+best-effort. <strong>Everyone you let in has full terminal and file access</strong>, so do not
+share the URL like a read-only link.</p>
+<h2 id="chapter-4">4. Remote access: choose the right connection</h2>
+<p><a id="networking"></a></p>
+<div class="tutorial-table" role="region" aria-label="Horizontally scrollable reference table" tabindex="0"><table>
+<thead>
+<tr><th>Goal</th><th>Route</th></tr>
+</thead>
+<tbody>
+<tr><td>Regular phone/computer access</td><td><a href="#tailscale">Tailscale + Serve</a></td></tr>
+<tr><td>Local Roamgate controlling a remote Herdr</td><td><a href="#ssh">SSH profile</a> (Linux/macOS bridge)</td></tr>
+<tr><td>Another computer using a remote Roamgate</td><td><a href="#ssh">SSH port forwarding</a></td></tr>
+<tr><td>Temporary access between your own computers</td><td><a href="#tailcat">Tailcat</a></td></tr>
+</tbody>
+</table></div>
+<p>None of these need router port forwarding.</p>
+<h3 id="section-6">Safety checks</h3>
+<ul>
+<li>Admit only fully trusted people and devices.</li>
+<li>Login is still required behind any tunnel; keep the password or token private.</li>
+<li>Use HTTPS or an encrypted tunnel and restrict who can connect. See
+<a href="https://github.com/powerfooI/roamgate/blob/main/SECURITY.md">Security</a>.</li>
+<li>Keep passwords, token URLs, and Tailcat addresses out of screenshots, issues,
+chats, and committed files.</li>
+</ul>
+<p><a id="tailscale"></a></p>
+<h3 id="section-7">Tailscale + Serve: regular private access</h3>
+<p>Tailscale connects your devices privately; Serve gives Roamgate an HTTPS address
+reachable only inside your tailnet.</p>
+<ol>
+<li>
+<p>Install <a href="https://tailscale.com/download">Tailscale</a> on both devices, join the
+same tailnet, and check <code>tailscale status</code>.</p>
+</li>
+<li>
+<p><a href="https://tailscale.com/docs/features/access-control">Restrict access</a> to the
+intended users and devices on port 443.</p>
+</li>
+<li>
+<p>On the Herdr host, run Roamgate on loopback:</p>
+<pre><code class="language-bash">roamgate --host 127.0.0.1 --port 8787
+</code></pre>
+<p>If a service already runs it, set <code>HOST=127.0.0.1</code> in its
+<a href="https://github.com/powerfooI/roamgate/blob/main/docs/DEPLOYMENT.md#run-as-a-user-service">environment file</a> and run
+<code>roamgate service restart</code> instead of starting a second copy.</p>
+</li>
+<li>
+<p>If <code>tailscale serve status</code> shows port 443 at <code>/</code> is free, run:</p>
+<pre><code class="language-bash">tailscale serve --bg --https=443 http://127.0.0.1:8787
+</code></pre>
+<p>Approve the HTTPS certificate prompt. Hostnames appear in public certificate
+logs, so avoid sensitive names.</p>
+</li>
+<li>
+<p>On your phone (with Tailscale on), open the <strong>printed HTTPS hostname</strong>, log
+in, and run <code>pwd</code>. Confirm devices outside your access rules cannot connect.</p>
+</li>
+</ol>
+<p><strong>You are done when:</strong> it works over cellular and excluded devices are denied.</p>
+<p><strong>Serve is private; Funnel is public. Never use <code>funnel</code> here.</strong> To stop
+sharing:</p>
+<pre><code class="language-bash">tailscale serve --bg --https=443 off
+tailscale serve status
+</code></pre>
+<p>Avoid <code>tailscale serve reset</code>, which clears all Serve settings. For daily use,
+run Roamgate as a <a href="https://github.com/powerfooI/roamgate/blob/main/docs/DEPLOYMENT.md#run-as-a-user-service">user service</a> on
+loopback.</p>
+<p><a id="ssh"></a></p>
+<h3 id="section-8">SSH: remote Herdr or remote web interface</h3>
+<p><strong>Option A: local Roamgate, remote Herdr</strong> (needs a Linux/macOS bridge; the
+remote host can be Unix or Windows).</p>
+<ol>
+<li>Make sure plain <code>ssh</code> works non-interactively, put keys, ports, and jump hosts
+in <code>~/.ssh/config</code> (for example alias <code>workbox</code>), and start Herdr remotely.</li>
+<li>In Roamgate's connection selector, add an SSH profile with destination
+<code>workbox</code> and the remote OS. Leave Unix socket paths empty. For Windows, see
+<a href="https://github.com/powerfooI/roamgate/blob/main/docs/DEPLOYMENT.md#multiple-and-remote-herdr-connections">requirements</a>.
+Connect and run <code>pwd</code>.</li>
+</ol>
+<p>Or start a dedicated bridge for that host:</p>
+<pre><code class="language-bash">roamgate --ssh-host workbox --host 127.0.0.1
+</code></pre>
+<p>Files, Git, uploads, and hooks then run on the remote host.</p>
+<p><strong>Option B: forward a remote Roamgate's web port.</strong> Both services stay remote;
+this also works with Windows OpenSSH. On the visiting computer:</p>
+<pre><code class="language-bash">ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:18787:127.0.0.1:8787 workbox
+</code></pre>
+<p>Open <code>http://127.0.0.1:18787</code> <strong>on that computer</strong> and log in with the remote
+host's credential. Ctrl+C stops forwarding.</p>
+<p><a id="tailcat"></a></p>
+<h3 id="section-9">Tailcat: temporary access between trusted computers</h3>
+<p><a href="https://github.com/tailscale/tailcat#install">Tailcat</a> is an <strong>experimental</strong>
+Tailscale tool that connects two computers without a tailnet account. It has no
+access policies and this project has not verified it end to end. Use Tailscale
+for phones.</p>
+<ol>
+<li>
+<p>Run Roamgate at <code>127.0.0.1:8787</code> on your work computer and check it locally.</p>
+</li>
+<li>
+<p>In another terminal there, run:</p>
+<pre><code class="language-bash">tailcat serve --key=new 8787
+</code></pre>
+</li>
+<li>
+<p>Privately send the printed <code>tc...</code> address to the visiting computer and run:</p>
+<pre><code class="language-bash">tailcat forward tcREPLACE_WITH_PRIVATE_ADDRESS 18787:8787
+</code></pre>
+<p>Keep it on <code>127.0.0.1</code>; never add <code>--bind=0.0.0.0</code>.</p>
+</li>
+<li>
+<p>Open <code>http://127.0.0.1:18787</code>, log in, and run <code>pwd</code>.</p>
+</li>
+<li>
+<p>Press Ctrl+C in both terminals and confirm the URL stops working.</p>
+</li>
+</ol>
+<p><strong>You are done when:</strong> access works and ends when forwarding stops. Treat the
+address as a secret: it contains a key. See Tailcat's
+<a href="https://github.com/tailscale/tailcat/blob/main/SECURITY.md">security model</a>.</p>
+<h2 id="chapter-5">5. Troubleshoot the hop that failed</h2>
+<p><a id="troubleshooting"></a></p>
+<p>Check in order:</p>
+<ol>
+<li>On the Roamgate host, run <code>curl -fsS http://127.0.0.1:8787/healthz</code>
+(<code>curl.exe</code> in PowerShell). If refused, check the process, port, or service.</li>
+<li>Open the page locally. If terminals fail, check Herdr, the selected
+connection, and the logs before touching the network.</li>
+<li>Once local access works, check the route: <code>tailscale serve status</code>, the SSH
+forward, or both Tailcat processes.</li>
+<li>If typing fails, check the selected pane and that your proxy supports
+WebSockets.</li>
+</ol>
+<div class="tutorial-table" role="region" aria-label="Horizontally scrollable reference table" tabindex="0"><table>
+<thead>
+<tr><th>Symptom</th><th>First check</th></tr>
+</thead>
+<tbody>
+<tr><td>Phone cannot reach <code>localhost</code></td><td>Use Serve's HTTPS hostname.</td></tr>
+<tr><td>Password set but no login page</td><td>Try a private window; an existing cookie or token URL may have logged you in.</td></tr>
+<tr><td>Login returns <code>429</code></td><td>Wait for <code>Retry-After</code>; clients behind one proxy share <a href="https://github.com/powerfooI/roamgate/blob/main/SECURITY.md#trust-model">login limits</a>.</td></tr>
+<tr><td>Address already in use</td><td>A service or plugin may already run Roamgate.</td></tr>
+<tr><td>SSH history is empty</td><td>Check <a href="https://github.com/powerfooI/roamgate/blob/main/FEATURES.md#agent-awareness-and-session-inspection">session lookup limits</a>.</td></tr>
+<tr><td>Clipboard or PWA restricted</td><td>Use trusted HTTPS without certificate warnings.</td></tr>
+</tbody>
+</table></div>
+<p><code>roamgate doctor</code> checks most of this automatically. See
+<a href="https://github.com/powerfooI/roamgate/blob/main/docs/DEPLOYMENT.md">Deployment</a> for tokens, services, and debug logs. Never
+disable authentication or open the firewall wide; share only redacted logs when
+asking for help.</p>
+<h3 id="section-10">Completion check</h3>
+<ul>
+<li class="task-list-item"><input type="checkbox" class="task-list-item-checkbox" disabled>I know which workspace, tab, and pane receives my input.</li>
+<li class="task-list-item"><input type="checkbox" class="task-list-item-checkbox" disabled>I reviewed the actual diff; an agent's &quot;done&quot; is not verification.</li>
+<li class="task-list-item"><input type="checkbox" class="task-list-item-checkbox" disabled>I know which host receives file and Git operations.</li>
+<li class="task-list-item"><input type="checkbox" class="task-list-item-checkbox" disabled>For remote access, I know who can connect and how to stop sharing.</li>
+</ul>
+<h3 id="section-11">References</h3>
+<p><a href="https://github.com/powerfooI/roamgate/blob/main/FEATURES.md">Features and shortcuts</a> · <a href="https://github.com/powerfooI/roamgate/blob/main/docs/DEPLOYMENT.md">Deployment</a> ·
+<a href="https://github.com/powerfooI/roamgate/blob/main/SECURITY.md">Security</a> · <a href="https://github.com/powerfooI/roamgate/blob/main/docs/ARCHITECTURE.md">Architecture</a> ·
+<a href="https://tailscale.com/docs/features/tailscale-serve">Tailscale Serve</a> ·
+<a href="https://tailscale.com/docs/reference/tailscale-cli/serve">Serve CLI</a> ·
+<a href="https://github.com/tailscale/tailcat#readme">Tailcat</a></p>
+<p>This Markdown is the canonical tutorial; the Pages build renders it to HTML.</p>
+
+        </article>
+        <p
+          class="tutorial-check-status"
+          data-check-status
+          aria-live="polite"
+        ></p>
+        <noscript
+          ><p class="tutorial-sidebar-note">
+            Content, navigation, and links work without JavaScript. Select
+            commands manually to copy them; the checklist is also available in
+            the Markdown source.
+          </p></noscript
+        >
+        <footer class="tutorial-footer">
+          <a href="../index.html">&larr; Back to the project</a>
+          <a href="https://github.com/powerfooI/roamgate/issues"
+            >Report a documentation issue (redact secrets first)</a
+          >
+        </footer>
+      </main>
+    </div>
+    <script src="../tutorial.js" defer></script>
+  </body>
+</html>
