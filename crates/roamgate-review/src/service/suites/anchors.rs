@@ -288,7 +288,7 @@ async fn a_thread_an_agent_wrote_with_no_line_text_is_given_its_lines_and_follow
 /// HEAD a..f; the index adds S on top (staged); the working tree turns f
 /// into F (unstaged) and has an untracked new.txt.
 fn changes_checkout() -> tempfile::TempDir {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = roamgate_base::stale_temp::tempdir_until_thread_exit();
     let root = dir.path();
     git(root, &["init", "-q", "-b", "main"]);
     std::fs::write(root.join("a.txt"), "a\nb\nc\nd\ne\nf\n").unwrap();

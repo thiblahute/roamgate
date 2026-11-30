@@ -109,7 +109,7 @@ struct Delivery {
 
 impl Delivery {
     fn new(options: Options) -> Self {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = roamgate_base::stale_temp::tempdir_until_thread_exit();
         let host = Arc::new(Panes {
             options,
             prompts: Arc::default(),

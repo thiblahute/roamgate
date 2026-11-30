@@ -254,7 +254,8 @@ pub(crate) const EPOCH: i64 = 1_767_182_400_000;
 
 /// A service on its own reviews.sqlite (`dir`, else a new one).
 pub(crate) fn kit_in(dir: Option<Arc<tempfile::TempDir>>, host: Host, options: Options) -> Kit {
-    let dir = dir.unwrap_or_else(|| Arc::new(tempfile::tempdir().unwrap()));
+    let dir =
+        dir.unwrap_or_else(|| Arc::new(roamgate_base::stale_temp::tempdir_until_thread_exit()));
     let host = Arc::new(host);
     let clock = options.clock.clone().unwrap_or_else(|| Moved::at(EPOCH));
     let pushes: Arc<Mutex<Vec<Value>>> = Arc::default();

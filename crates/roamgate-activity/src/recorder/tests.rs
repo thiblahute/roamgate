@@ -266,7 +266,7 @@ fn settings(change: impl FnOnce(&mut ActivitySettings)) -> ActivitySettings {
 
 impl Harness {
     fn new(settings: ActivitySettings) -> Self {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = roamgate_base::stale_temp::tempdir_until_thread_exit();
         let context = DataContext::new(dir.path(), Platform::Unix, None);
         let root = dir.path().join("roamgate");
         let clock = ManualClock::at(T0);

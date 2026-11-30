@@ -112,3 +112,18 @@ fn the_owner_is_the_digits_before_the_first_dash() {
     assert_eq!(owner("rgp-", "rgp-12a-abc"), None);
     assert_eq!(owner("rgp-", "other-1-abc"), None);
 }
+
+#[test]
+fn a_directory_left_by_its_drop_goes_when_the_thread_ends() {
+    let kept = std::thread::spawn(|| {
+        let dir = tempdir_until_thread_exit();
+        let path = dir.path().to_path_buf();
+        // As a TempDir whose removal failed (Windows, a file open).
+        let _ = dir.keep();
+        assert!(path.exists());
+        path
+    })
+    .join()
+    .unwrap();
+    assert!(!kept.exists());
+}

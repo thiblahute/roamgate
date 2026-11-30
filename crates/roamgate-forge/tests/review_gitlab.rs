@@ -264,7 +264,8 @@ struct Setup {
 }
 
 fn make_in(options: Options, dir: Option<Arc<tempfile::TempDir>>) -> Setup {
-    let dir = dir.unwrap_or_else(|| Arc::new(tempfile::tempdir().unwrap()));
+    let dir =
+        dir.unwrap_or_else(|| Arc::new(roamgate_base::stale_temp::tempdir_until_thread_exit()));
     let glab = Arc::new(Glab::default());
     let clock = Arc::new(TokioClock::starting_at(1_767_182_400_000));
     let runner: Arc<dyn ForgeRunner> = Arc::new(Runner {

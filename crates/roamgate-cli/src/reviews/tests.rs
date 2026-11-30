@@ -53,7 +53,7 @@ impl Seeded {
 /// A home with settings.json and one effort's files, as the server leaves
 /// them.
 fn seeded() -> Seeded {
-    let home = tempfile::tempdir().unwrap();
+    let home = roamgate_base::stale_temp::tempdir_until_thread_exit();
     let data = home.path().join(".config").join("roamgate");
     let effort = data.join("mr-reviews").join("efforts").join("e1");
     std::fs::create_dir_all(&effort).unwrap();

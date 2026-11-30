@@ -23,7 +23,7 @@ struct Setup {
 }
 
 fn setup(activity: Value) -> Setup {
-    let home = tempfile::tempdir().unwrap();
+    let home = roamgate_base::stale_temp::tempdir_until_thread_exit();
     let directory = home.path().join(".config").join("roamgate");
     std::fs::create_dir_all(&directory).unwrap();
     std::fs::write(

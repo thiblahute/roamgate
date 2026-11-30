@@ -153,7 +153,7 @@ pub(crate) fn service_in(
 }
 
 pub(crate) fn setup() -> Setup {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = roamgate_base::stale_temp::tempdir_until_thread_exit();
     let host = Arc::new(FakeHost::default());
     let (service, pushes) = service_in(dir.path(), host.clone(), 2500);
     Setup {
@@ -870,7 +870,7 @@ async fn the_threads_of_a_rendered_file_follow_its_lines_once_the_file_changes()
 
 #[tokio::test]
 async fn too_many_reviews_are_refused_but_a_work_item_is_not() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = roamgate_base::stale_temp::tempdir_until_thread_exit();
     let storage = ReviewStorage::open(
         &DataContext::new(dir.path(), Platform::Unix, None),
         dir.path(),
@@ -978,7 +978,7 @@ fn raw_session(target: Value, gitlab: bool) -> Value {
 #[tokio::test]
 async fn a_merge_requests_review_stored_with_sending_off_as_they_once_started_sends_your_discussions_again()
  {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = roamgate_base::stale_temp::tempdir_until_thread_exit();
     let mut stored = raw_session(
         json!({"kind": "mr", "url": "https://gitlab.example/g/p/-/merge_requests/1"}),
         true,
@@ -995,7 +995,7 @@ async fn a_merge_requests_review_stored_with_sending_off_as_they_once_started_se
 
 #[tokio::test]
 async fn a_local_review_left_in_the_old_gitlab_mode_is_local_again_threads_kept() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = roamgate_base::stale_temp::tempdir_until_thread_exit();
     let mut stored = raw_session(json!({"kind": "worktree"}), true);
     stored["autoSend"] = json!(false);
     stored["summaryUnsent"] = json!(true);
