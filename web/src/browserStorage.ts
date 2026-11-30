@@ -57,10 +57,26 @@ export function roamgateStorage(storage: Storage): RoamgateStorage {
   };
 }
 
+type WriteListener = (key: string, value: string | null) => void;
+const localWriteListeners = new Set<WriteListener>();
+
+/**
+ * This page's own writes through roamgateLocalStorage (the browser fires no
+ * `storage` event in the tab that writes).
+ */
+export function onLocalStorageWrite(listener: WriteListener): () => void {
+  localWriteListeners.add(listener);
+  return () => localWriteListeners.delete(listener);
+}
+
 function browserStorage(
   kind: "localStorage" | "sessionStorage",
 ): RoamgateStorage {
   const get = () => roamgateStorage(globalThis[kind]);
+  const wrote = (key: string, value: string | null) => {
+    if (kind !== "localStorage") return;
+    for (const listener of localWriteListeners) listener(key, value);
+  };
   return {
     keys() {
       return get().keys();
@@ -80,9 +96,11 @@ function browserStorage(
     },
     setItem(key, value) {
       get().setItem(key, value);
+      wrote(key, value);
     },
     removeItem(key) {
       get().removeItem(key);
+      wrote(key, null);
     },
     clear() {
       get().clear();
