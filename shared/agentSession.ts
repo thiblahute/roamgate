@@ -107,4 +107,12 @@ export type PublishedArtifact = {
 export type SessionArtifact = PublishedArtifact & { published_at?: string };
 
 /** A command the user can type in a Claude session: `/name`. */
-export type AgentCommand = { name: string; description: string };
+export type AgentCommand = {
+  name: string;
+  description: string;
+  /** What it takes, offered once `/name ` is typed (`/advisor opus`). */
+  args?: readonly AgentCommandArgument[];
+};
+
+/** One of the values a command takes. */
+export type AgentCommandArgument = { name: string; description: string };
