@@ -6,6 +6,17 @@ version with the inventory digest the check computes (`inventory: <sha256>`,
 also in `contract.json`), what changed, and the family it concerns, so the
 Rust owner of that family can take it over.
 
+## 1.59
+
+inventory: a06e376bd046708d5af229d42685f7cee78748934619734d248079f74b21ca8f
+
+The one-line installers set up Herdr, which `roamgate herdr setup` can now
+start without a user service.
+
+- cli: `roamgate herdr setup --no-service` starts `herdr server` in the
+  background instead of a user service (containers, machines without a user
+  service manager); it does not start again after a reboot. Family: herdr.
+
 ## 1.58
 
 inventory: 03238ac03bba417704ef9f480b1a1dc3afd81d153f1c4c241ed7ed86f64b5255
