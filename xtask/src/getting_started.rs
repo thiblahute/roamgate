@@ -3,8 +3,14 @@
 //! (`curl ... | sh`, or `irm ... | iex` in Windows PowerShell) with its
 //! base a loopback mirror of this run's package and the installers
 //! (`ROAMGATE_RELEASE_BASE_URL` pointing there too), in a sandbox; then
+//! that the line also left Herdr installed and running (`roamgate herdr
+//! status`; on Windows ARM64, which has no Herdr release, its note), then
 //! the documented start (`roamgate`, on its default port) and login (the
 //! link `roamgate url` prints, opened as a browser does).
+//!
+//! The sandbox's PATH holds no herdr, as on a fresh machine, and Herdr
+//! starts in the background (`ROAMGATE_HERDR_SERVICE=0`): a user service
+//! would be the runner's (or the developer's) own, outside the sandbox.
 
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
@@ -90,11 +96,15 @@ pub fn run(proof: &GettingStarted) -> Result<()> {
     let (address, asked) = crate::proof::mirror(mirror)?;
     let base = format!("http://{address}");
 
-    let sandbox = Sandbox::new(
+    let mut sandbox = Sandbox::new(
         &dir,
         proof.exec_prefix.clone(),
-        &[(lines.variable.as_str(), base.clone())],
+        &[
+            (lines.variable.as_str(), base.clone()),
+            ("ROAMGATE_HERDR_SERVICE", "0".into()),
+        ],
     )?;
+    without_herdr_on_path(&mut sandbox);
     let line = lines.install(target, &base);
     eprintln!("xtask: getting started: $ {line}");
     let (program, args): (PathBuf, Vec<&str>) = if target.os == "win32" {
@@ -128,6 +138,53 @@ pub fn run(proof: &GettingStarted) -> Result<()> {
         proof.version
     );
     eprintln!("xtask: getting started: installed {}", bin.display());
+
+    // Herdr, set up by the same line.
+    let printed = String::from_utf8_lossy(&output.stdout).into_owned();
+    let _herdr = if target.platform == "windows-arm64" {
+        ensure!(
+            printed.contains("has no Windows ARM64 release"),
+            "the install line said nothing of Herdr on Windows ARM64"
+        );
+        eprintln!("xtask: getting started: no Herdr on Windows ARM64, as the line said");
+        None
+    } else {
+        let herdr = herdr_installed(&sandbox, target);
+        let stop = StopHerdr {
+            sandbox: &sandbox,
+            herdr: herdr.clone(),
+        };
+        ensure!(
+            herdr.exists(),
+            "the install line left no Herdr at {}",
+            herdr.display()
+        );
+        let status = sandbox.run(&bin, &["herdr", "status"])?;
+        let status = String::from_utf8_lossy(&status.stdout).into_owned();
+        if !status.starts_with("Herdr is running (version ") {
+            // What the background Herdr said.
+            let log = if target.os == "win32" {
+                herdr.with_file_name("herdr-server.log")
+            } else {
+                sandbox.home.join(".config/roamgate/herdr-server.log")
+            };
+            eprintln!(
+                "xtask: {}:\n{}",
+                log.display(),
+                std::fs::read_to_string(&log).unwrap_or_else(|error| error.to_string())
+            );
+        }
+        ensure!(
+            status.starts_with("Herdr is running (version "),
+            "Herdr is not running after the install line: {status}"
+        );
+        eprintln!(
+            "xtask: getting started: {} {}",
+            herdr.display(),
+            status.lines().next().unwrap_or_default()
+        );
+        Some(stop)
+    };
 
     // `roamgate`, as documented: no options, the default port, which must
     // be free (another Roamgate there would answer for this one).
@@ -187,6 +244,56 @@ pub fn run(proof: &GettingStarted) -> Result<()> {
         target.platform, proof.version, lines.start, lines.url
     );
     Ok(())
+}
+
+/// Where `roamgate herdr setup` puts Herdr under the sandbox's home.
+fn herdr_installed(sandbox: &Sandbox, target: &Target) -> PathBuf {
+    if target.os == "win32" {
+        let dir = sandbox.home.join("AppData/Roaming/roamgate/herdr");
+        // The one version directory the setup made.
+        std::fs::read_dir(&dir)
+            .ok()
+            .and_then(|mut entries| entries.next())
+            .and_then(Result::ok)
+            .map(|entry| entry.path().join("herdr.exe"))
+            .unwrap_or_else(|| dir.join("herdr.exe"))
+    } else {
+        sandbox.home.join(".local/bin/herdr")
+    }
+}
+
+/// The sandbox's PATH without the directories holding a herdr: the
+/// runner's (or the developer's) own Herdr would be used as is.
+fn without_herdr_on_path(sandbox: &mut Sandbox) {
+    if !sandbox.prefix.is_empty() {
+        return;
+    }
+    let separator = if cfg!(windows) { ';' } else { ':' };
+    for (key, value) in &mut sandbox.env {
+        if key == "PATH" {
+            *value = value
+                .split(separator)
+                .filter(|dir| {
+                    !["herdr", "herdr.exe"]
+                        .iter()
+                        .any(|name| Path::new(dir).join(name).exists())
+                })
+                .collect::<Vec<_>>()
+                .join(&separator.to_string());
+        }
+    }
+}
+
+/// Stops the sandbox's Herdr server when dropped.
+struct StopHerdr<'a> {
+    sandbox: &'a Sandbox,
+    herdr: PathBuf,
+}
+
+impl Drop for StopHerdr<'_> {
+    fn drop(&mut self) {
+        let _ = self.sandbox.run(&self.herdr, &["server", "stop"]);
+    }
 }
 
 /// [`run`] in a container of `image`: the line runs there.
