@@ -21,6 +21,7 @@ use crate::server_config::{ConfigRuntime, load_server_config};
 pub struct HerdrSettings {
     pub guard: SetupGuard,
     pub socket_path: String,
+    pub client_socket_path: String,
 }
 
 use roamgate_herdr::bootstrap::{
@@ -31,7 +32,8 @@ use roamgate_herdr::release::{
     InstallHerdr, VERIFIED_HERDR_VERSION, default_download, install_verified_herdr,
 };
 use roamgate_herdr::service::{
-    HerdrServiceDeps, current_uid, herdr_service_status, install_herdr_service,
+    BackgroundSockets, HerdrServiceDeps, current_uid, herdr_service_status, install_herdr_service,
+    start_herdr_in_background,
 };
 
 /// `roamgate herdr --help`.
@@ -40,7 +42,7 @@ pub fn herdr_help() -> String {
         "Install and start the local Herdr server.
 
 Usage:
-  roamgate herdr setup
+  roamgate herdr setup [--no-service]
   roamgate herdr status
 
 Setup installs the Roamgate-verified Herdr {VERIFIED_HERDR_VERSION} release
@@ -48,6 +50,10 @@ when no herdr binary is found, then installs and starts a user service running
 `herdr server` (systemd user service on Linux, launchd LaunchAgent on macOS,
 per-user Task Scheduler task on Windows). An existing herdr binary is used as
 is and never replaced. Status prints the detected state.
+
+--no-service starts `herdr server` in the background instead of a user service
+(containers, machines without a user service manager); it does not start again
+after a reboot.
 "
     )
 }
@@ -142,8 +148,15 @@ impl HerdrCli {
         // loadServerConfig of the words after the action: it may end the
         // command (a bad flag, --help, an invalid setting) and creates the
         // generated login token when no password is set.
+        // --no-service is setup's own; the other words are the server's.
+        let background = action == "setup" && args[1..].iter().any(|arg| arg == "--no-service");
+        let rest: Vec<String> = args[1..]
+            .iter()
+            .filter(|arg| !(action == "setup" && *arg == "--no-service"))
+            .cloned()
+            .collect();
         let config = match load_server_config(
-            &args[1..],
+            &rest,
             self.env.as_ref(),
             &self.config_runtime(),
             &self.version,
@@ -159,8 +172,9 @@ impl HerdrCli {
                 has_explicit_client_socket_path: config.has_explicit_client_socket_path,
             },
             socket_path: config.socket_path,
+            client_socket_path: config.client_socket_path,
         };
-        match self.act(action, settings, &mut printed).await {
+        match self.act(action, settings, background, &mut printed).await {
             Ok(()) => printed.exit(0),
             Err(message) => {
                 printed.error(&format!("roamgate herdr: {message}"));
@@ -174,6 +188,7 @@ impl HerdrCli {
         &self,
         action: &str,
         settings: HerdrSettings,
+        background: bool,
         printed: &mut Printed,
     ) -> Result<(), String> {
         let clock = self.clock.clone();
@@ -213,7 +228,14 @@ impl HerdrCli {
             ));
             return Ok(());
         }
-        let outcome = setup_herdr(&self.setup(settings.guard, ping_herdr)).await?;
+        // Started without a service, Herdr is told the sockets Roamgate
+        // pings: on Windows it may not find the configuration directory
+        // Roamgate derives from APPDATA.
+        let sockets = background.then(|| BackgroundSockets {
+            socket_path: settings.socket_path.clone(),
+            client_socket_path: settings.client_socket_path.clone(),
+        });
+        let outcome = setup_herdr(&self.setup(settings.guard, ping_herdr, sockets)).await?;
         match outcome {
             SetupOutcome::AlreadyRunning { version, protocol } => printed.log(&format!(
                 "Herdr is already running (version {version}, protocol {protocol})."
@@ -224,10 +246,15 @@ impl HerdrCli {
                 version,
                 ..
             } => {
-                printed.log(&if installed {
-                    format!("Installed Herdr {version} and started it as a user service.")
+                let how = if background {
+                    "in the background (no user service: it does not start again after a reboot)"
                 } else {
-                    format!("Started Herdr {version} as a user service.")
+                    "as a user service"
+                };
+                printed.log(&if installed {
+                    format!("Installed Herdr {version} and started it {how}.")
+                } else {
+                    format!("Started Herdr {version} {how}.")
                 });
                 printed.log(&format!("Binary: {}", binary_path.display()));
             }
@@ -235,9 +262,15 @@ impl HerdrCli {
         Ok(())
     }
 
-    /// Setup on this process: the verified release, the user service, the
+    /// Setup on this process: the verified release, the user service (or,
+    /// with `background`'s sockets, `herdr server` started without one), the
     /// clock's waits.
-    pub fn setup(&self, guard: SetupGuard, ping: Ping) -> Setup {
+    pub fn setup(
+        &self,
+        guard: SetupGuard,
+        ping: Ping,
+        background: Option<BackgroundSockets>,
+    ) -> Setup {
         let locations = self.locations();
         let install = Arc::new(InstallHerdr {
             platform: self.platform.clone(),
@@ -266,6 +299,9 @@ impl HerdrCli {
                 })
             }),
             install_service: Arc::new(move |binary| {
+                if let Some(sockets) = &background {
+                    return start_herdr_in_background(&binary, &home, sockets, run.as_ref());
+                }
                 install_herdr_service(
                     &binary,
                     &HerdrServiceDeps {
@@ -359,6 +395,12 @@ mod tests {
         let printed = cli.run(&args(&["setup"])).await;
         assert_eq!(printed.code, 1);
         assert!(printed.stderr.starts_with(
+            "roamgate herdr: managed Herdr setup only supports the default Herdr socket paths"
+        ));
+        // --no-service is setup's: the guard still applies.
+        let background = cli.run(&args(&["setup", "--no-service"])).await;
+        assert_eq!(background.code, 1);
+        assert!(background.stderr.starts_with(
             "roamgate herdr: managed Herdr setup only supports the default Herdr socket paths"
         ));
         let bad = cli.run(&args(&["status", "--nope"])).await;
