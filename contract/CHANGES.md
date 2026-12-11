@@ -6,6 +6,19 @@ version with the inventory digest the check computes (`inventory: <sha256>`,
 also in `contract.json`), what changed, and the family it concerns, so the
 Rust owner of that family can take it over.
 
+## 1.122
+
+inventory: e47d99e9dbfc25f5c297cdfbeac476b7afa87e4c0d02d66517cbb538ca5fee17
+
+maki's tool calls read in plain words.
+
+- vectors `tool-summary`: maki's `batch` says its calls, "N tools: ...",
+  each as it would read alone (its bash, read, write, edit, grep, glob,
+  web and task calls as Claude's, the others by name and argument);
+  `todo_write` reads as TodoWrite, `task` as Task. The history's tool
+  entries (`agent_history.get`, `agent_task.get`) carry these summaries.
+  Family: agent_sessions.
+
 ## 1.121
 
 inventory: e47d99e9dbfc25f5c297cdfbeac476b7afa87e4c0d02d66517cbb538ca5fee17
