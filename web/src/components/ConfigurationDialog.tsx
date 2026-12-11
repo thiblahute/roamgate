@@ -55,6 +55,7 @@ import {
 } from "../useConnectionClient";
 import { AgentIntegrationsSettings } from "./AgentIntegrationsSettings";
 import { AgyPluginSettings } from "./AgyPluginSettings";
+import { MakiIntegrationSettings } from "./MakiIntegrationSettings";
 import { ClaudeModSettings } from "./ClaudeModSettings";
 import { AgentAutoRenameSettings } from "./AgentAutoRenameSettings";
 import { ClaudeStartSettings } from "./ClaudeStartSettings";
@@ -895,6 +896,12 @@ export function ConfigurationDialog({
                   />
                   <AgyPluginSettings
                     key={`agy-plugin-${connectionClientScopeKey(
+                      connectionClient,
+                      connectionClient.serverRuntimeGeneration,
+                    )}`}
+                  />
+                  <MakiIntegrationSettings
+                    key={`maki-integration-${connectionClientScopeKey(
                       connectionClient,
                       connectionClient.serverRuntimeGeneration,
                     )}`}

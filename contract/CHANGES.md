@@ -6,6 +6,33 @@ version with the inventory digest the check computes (`inventory: <sha256>`,
 also in `contract.json`), what changed, and the family it concerns, so the
 Rust owner of that family can take it over.
 
+## 1.113
+
+inventory: f064f80b8d154b5de127fc9c8c63f11f062eb81f5e02e2647a1127cfd20e4dd9
+
+maki sessions get Roamgate's tools and rules, as AGY sessions get them from
+Roamgate's AGY plugin.
+
+- rpc `maki_integration.status` / `.install` / `.uninstall` (new,
+  connection scope, this machine only): Roamgate's maki integration, in
+  maki's configuration directory (`$XDG_CONFIG_HOME/maki`, else
+  `~/.config/maki`): `[mcp.roamgate]` in `mcp.toml` (`roamgate-review mcp
+  --agent maki`, `ROAMGATE_MCP_RULES=1`, `always_load`), `default =
+  "allow"` under `[mcp.roamgate]` in `permissions.toml`, the review skill
+  as `skills/roamgate-review/SKILL.md` and Roamgate's rules as a marked
+  block of `AGENTS.md`, every other entry kept, written with the trusted
+  folders' compare-and-swap; uninstall takes out only those. Reply:
+  `available`, `installed`, `current`, `permission`, and `maki_version`,
+  `reason` when known. Family: review (the Integrations rows).
+- agent socket: a request with `via: maki-mcp` and no `agent` (`roamgate-
+  review mcp --agent maki`) is named like the mod's, `Maki` instead of
+  `Claude`. Family: review.
+- `roamgate-review mcp`: `--agent agy|maki` (AGY without it) says whose
+  server it is (its `via`, the tool names its instructions map to); the
+  session it runs for is `ROAMGATE_AGENT_SESSION`, else the older
+  `ROAMGATE_AGY_SESSION`. Conversation mode's ACP `mcpServers` set the
+  former. Family: agent_chat.
+
 ## 1.112
 
 inventory: 2ee601f0ccf5dad317af00259ffc5874e7413df6afd89d99ee20da977a33a87c
