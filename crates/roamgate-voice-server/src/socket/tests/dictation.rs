@@ -125,6 +125,24 @@ async fn partials_show_the_whole_dictation_finish_gives_the_cleaned_text_with_it
 }
 
 #[tokio::test]
+async fn a_dictation_is_no_call() {
+    let live = Arc::new(Mutex::new(Vec::new()));
+    let told = live.clone();
+    let Dictating { helper, socket, .. } = dictating_with(Some(FakeDictation::new()), |options| {
+        options.on_call_live = Arc::new(move |up| lock(&told).push(up));
+    });
+    let ws = Socket::new();
+    say(&socket, &ws, listen(json!({"language": "fr"})));
+    helper.emit(json!({"event": "speech_start"}));
+    helper.emit(json!({"event": "partial", "text": "demain"}));
+    say(&socket, &ws, json!({"op": "finish"}));
+    helper.emit(json!({"event": "final", "text": "demain"}));
+    settle().await;
+    assert_eq!(finals(&ws), 1);
+    assert!(lock(&live).is_empty());
+}
+
+#[tokio::test]
 async fn a_pause_never_finishes_a_dictation_however_long() {
     let Dictating { helper, socket, .. } = dictating(Some(FakeDictation::new()));
     let ws = Socket::new();
