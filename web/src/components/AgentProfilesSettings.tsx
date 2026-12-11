@@ -49,6 +49,8 @@ export type ProfileRow = {
   label?: string;
   /** An account profile's sign-in: its id, directory and state. */
   account?: ProfileAccountView;
+  /** maki's `provider/model`. */
+  model?: string;
 };
 type ProfilesState = {
   profiles: ProfileRow[];
@@ -61,7 +63,7 @@ type ProfilesState = {
 };
 type Models = {
   models: string[];
-  source: "server" | "aliases";
+  source: "server" | "aliases" | "maki";
   missing: { slot: string; model: string }[];
   error?: string;
 };
@@ -74,10 +76,11 @@ export function profilesUpdate(state: ProfilesState) {
   return {
     list: state.profiles
       .filter((each) => !each.builtin)
-      .map(({ name, agent, command, env, unset, account }) => ({
+      .map(({ name, agent, command, env, unset, account, model }) => ({
         name,
         agent,
         ...(command ? { command } : {}),
+        ...(model ? { model } : {}),
         env: env.map(({ name: key, value, file }) =>
           file !== undefined ? { name: key, file } : { name: key, value },
         ),
@@ -350,6 +353,7 @@ export function AgentProfilesSettings() {
                 </label>
                 <span className="agent-profiles-env">
                   {profile.command ? `${profile.command} ` : ""}
+                  {profile.model ? `${profile.model} ` : ""}
                   {profile.env.length
                     ? profile.env.map((each) => each.name).join(", ")
                     : profile.builtin
@@ -1162,7 +1166,15 @@ function ProfileEditor({
       const env = current.env.filter((each) => each.name !== name);
       return { ...current, env: row ? [...env, row] : env };
     });
-  const others = draft.env.filter((each) => !SLOT_NAMES.has(each.name));
+  const maki = draft.agent === "maki";
+  const program = maki
+    ? "maki"
+    : draft.agent === "codex"
+      ? "codex"
+      : draft.agent === "agy"
+        ? "agy"
+        : "claude";
+  const others = draft.env.filter((each) => maki || !SLOT_NAMES.has(each.name));
   const listId = `profile-models-${saved || "new"}`;
 
   return (
@@ -1191,44 +1203,55 @@ function ProfileEditor({
         Agent
         <select
           value={draft.agent}
-          onChange={(event) =>
-            setDraft({ ...draft, agent: event.target.value })
-          }
+          onChange={(event) => {
+            const agent = event.target.value;
+            // maki names its model and has no accounts; the others neither.
+            const { model, account, ...rest } = draft;
+            setDraft({
+              ...rest,
+              agent,
+              ...(agent === "maki" ? (model ? { model } : {}) : {}),
+              ...(agent !== "maki" && account ? { account } : {}),
+            });
+          }}
         >
           <option value="claude">Claude Code</option>
           <option value="codex">Codex</option>
           <option value="agy">Antigravity</option>
+          <option value="maki">maki</option>
         </select>
       </label>
       <label>
-        Program <small>(empty: claude)</small>
+        Program <small>(empty: {program})</small>
         <input
           value={draft.command ?? ""}
-          placeholder="claude"
+          placeholder={program}
           spellCheck={false}
           onChange={(event) =>
             setDraft({ ...draft, command: event.target.value || undefined })
           }
         />
       </label>
-      <label>
-        Account <small>(an id: its own sign-in; empty: none)</small>
-        <input
-          value={draft.account?.id ?? ""}
-          placeholder="work"
-          pattern="[a-z0-9][a-z0-9_\-]{0,39}"
-          maxLength={40}
-          spellCheck={false}
-          onChange={(event) =>
-            setDraft({
-              ...draft,
-              account: event.target.value
-                ? { id: event.target.value }
-                : undefined,
-            })
-          }
-        />
-      </label>
+      {maki ? null : (
+        <label>
+          Account <small>(an id: its own sign-in; empty: none)</small>
+          <input
+            value={draft.account?.id ?? ""}
+            placeholder="work"
+            pattern="[a-z0-9][a-z0-9_\-]{0,39}"
+            maxLength={40}
+            spellCheck={false}
+            onChange={(event) =>
+              setDraft({
+                ...draft,
+                account: event.target.value
+                  ? { id: event.target.value }
+                  : undefined,
+              })
+            }
+          />
+        </label>
+      )}
       <fieldset>
         <legend>
           Models{" "}
@@ -1240,7 +1263,9 @@ function ProfileEditor({
               title={
                 models?.source === "aliases"
                   ? "Claude's own aliases"
-                  : "Ask the profile's server for its models again"
+                  : models?.source === "maki"
+                    ? "Ask maki for its models again"
+                    : "Ask the profile's server for its models again"
               }
               disabled={modelsBusy}
               onClick={() => void loadModels(true)}
@@ -1263,7 +1288,25 @@ function ProfileEditor({
             {models.missing.map((each) => each.model).join(", ")}
           </em>
         ) : null}
-        {MODEL_SLOTS.map((slot) => (
+        {maki ? (
+          <label>
+            Model{" "}
+            <small>(provider/model, maki's --model; empty: its last)</small>
+            <input
+              list={listId}
+              spellCheck={false}
+              value={draft.model ?? ""}
+              placeholder="anthropic/claude-sonnet-4-6"
+              onChange={(event) =>
+                setDraft({
+                  ...draft,
+                  model: event.target.value.trim() || undefined,
+                })
+              }
+            />
+          </label>
+        ) : null}
+        {(maki ? [] : MODEL_SLOTS).map((slot) => (
           <label key={slot.env}>
             {slot.label} <small>{slot.env}</small>
             <input

@@ -6,6 +6,25 @@ version with the inventory digest the check computes (`inventory: <sha256>`,
 also in `contract.json`), what changed, and the family it concerns, so the
 Rust owner of that family can take it over.
 
+## 1.114
+
+inventory: f064f80b8d154b5de127fc9c8c63f11f062eb81f5e02e2647a1127cfd20e4dd9
+
+A launch profile can start maki, on the provider and model it names.
+
+- schemas `AgentProfile` and `ProfileView` (shared/agentProfiles.ts):
+  `agent` may be `maki`, and a maki profile's `model` (`provider/model`,
+  one word) is the model it starts on; another agent's profile naming a
+  model, or a maki profile naming an account, is refused. Family:
+  settings.
+- rpc `agent_profile.launch`: a maki profile types `maki --model
+  <provider/model>` (its program, without a model when it names none).
+  Family: agent_profile.
+- rpc `settings.profiles.models`: a maki profile's models are what its
+  program lists (`maki --no-plugins models`, run here with the profile's
+  environment), `source: "maki"`, and `missing` names its `model` when
+  maki no longer lists it. Family: settings.
+
 ## 1.113
 
 inventory: f064f80b8d154b5de127fc9c8c63f11f062eb81f5e02e2647a1127cfd20e4dd9
