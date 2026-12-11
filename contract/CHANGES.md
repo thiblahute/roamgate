@@ -6,6 +6,30 @@ version with the inventory digest the check computes (`inventory: <sha256>`,
 also in `contract.json`), what changed, and the family it concerns, so the
 Rust owner of that family can take it over.
 
+## 1.118
+
+inventory: 83df35a0eee88f81d90bbaff728cab37b893d698f3721a0b29c2c79fc9fd7568
+
+maki's subagents are tasks with their own transcript, and what maki writes
+into the user's turn is not shown as the user's words.
+
+- rpc `agent_tasks.get`, `agent_task.get` and the workspace tree's task
+  summaries: a maki session's `task` calls (alone or in a `batch`) are
+  `agent` tasks, `agentId` the `sub_msg` stream maki records for each
+  (named in the meta's `subagents`, else the call's id), completed by a
+  foreground call's result or by the observation maki writes when a
+  background one ends (`settles: {task, end}`), its result the summary.
+  `agent_task.get` pages the subagent's own messages (its stream; else
+  its prompt and result). Family: agent_sessions.
+- rpc `agent_history.get` (and its stream): maki's `context_update`
+  messages are a `context` notice ("Model: provider/model"), a background
+  task's observation a `task` notice with its result, and its internal
+  receipts and empty nudges are left out; none is a user message. Times
+  are each message's own `created_at` (maki 0.7). Family: agent_sessions.
+- rpc `agent_session.get` and its kin: a maki pane's live session is the
+  one its process holds open only once that session has a log (maki 0.7
+  locks a new one first). Family: agent_sessions.
+
 ## 1.117
 
 inventory: 83df35a0eee88f81d90bbaff728cab37b893d698f3721a0b29c2c79fc9fd7568
