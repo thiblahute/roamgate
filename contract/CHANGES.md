@@ -6,6 +6,19 @@ version with the inventory digest the check computes (`inventory: <sha256>`,
 also in `contract.json`), what changed, and the family it concerns, so the
 Rust owner of that family can take it over.
 
+## 1.119
+
+inventory: 59af54ffa95effba134582f65caf772b00d8c1f9fc1d9cb655059f8ccf436e41
+
+Whether a call is up, for what runs outside the server: the voice
+socket keeps `voice-call.json` in the data root while a call is up. The
+helper's unit runs for dictation and transcription too, so whether it
+runs says nothing about a call.
+
+- storage `file:voice-call.json`: `{pid, since}`, written as the first
+  call starts, removed as the last one ends and as the voice server
+  starts; a pid that no longer runs is no call. Family: voice.
+
 ## 1.118
 
 inventory: 83df35a0eee88f81d90bbaff728cab37b893d698f3721a0b29c2c79fc9fd7568
