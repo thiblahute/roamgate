@@ -2435,6 +2435,7 @@ export default function App() {
       connectionId: connectionClient.connectionId,
       paneId: activePane.pane_id,
       to,
+      agent: chat?.agent ?? activePane.agent,
       busy:
         to === "conversation"
           ? kind === "working" || kind === "blocked"
@@ -3829,6 +3830,7 @@ export default function App() {
             connectionId: connectionClient.connectionId,
             paneId: targetPane.pane_id,
             to: "conversation",
+            agent: chat.state.agent ?? targetPane.agent,
             busy: kind === "working" || kind === "blocked",
           });
         } else
