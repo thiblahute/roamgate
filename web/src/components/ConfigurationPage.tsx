@@ -30,6 +30,7 @@ import {
 } from "../useConnectionClient";
 import { appSettingsOpener } from "../androidAppSettings";
 import { AgyPluginSettings } from "./AgyPluginSettings";
+import { MakiIntegrationSettings } from "./MakiIntegrationSettings";
 import { ClaudeModSettings } from "./ClaudeModSettings";
 import { ClaudeStartSettings } from "./ClaudeStartSettings";
 import { ConversationIdleSettings } from "./ConversationIdleSettings";
@@ -289,6 +290,9 @@ export function ConfigurationPage({
           <>
             <AgentAutoRenameSettings key={`auto-rename-${scope}`} />
             <AgyPluginSettings key={`AgyPluginSettings-${scope}`} />
+            <MakiIntegrationSettings
+              key={`MakiIntegrationSettings-${scope}`}
+            />
             <ClaudeModSettings key={`ClaudeModSettings-${scope}`} />
             <ClaudeStartSettings key={`ClaudeStartSettings-${scope}`} />
             <ConversationIdleSettings
