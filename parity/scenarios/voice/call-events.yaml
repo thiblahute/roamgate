@@ -4,7 +4,8 @@ description: >
   A listening on the call's microphone is told when its stream stalls
   (5 s on the server's clock) and finishes 20 s later with what was heard.
   The helper making the call again (call_restarted), a call error, and the
-  call ending in the helper reach the page.
+  call ending in the helper reach the page. voice-call.json is there while
+  the call is up and gone once it ended.
 server:
   env: { HTTPS_PROXY: "http://127.0.0.1:9", https_proxy: "http://127.0.0.1:9" }
   files:
@@ -44,6 +45,12 @@ steps:
     socket: page
     message: { event: call_audio, webrtc: true }
     save: { call: /call }
+  # A call is up: voice-call.json says so, for the deploy.
+  - assert_file:
+      {
+        path: .config/roamgate/voice-call.json,
+        json: { pid: "{{integer}}", since: "{{integer}}", $exact: true },
+      }
   - send: { op: listen, call: "${call}" }
     socket: page
   - expect_push: "event:listening"
@@ -103,3 +110,6 @@ steps:
             },
         }
     socket: page
+  # Its end removes voice-call.json.
+  - assert_absent: .config/roamgate/voice-call.json
+    within_ms: 5000

@@ -26,6 +26,7 @@ use roamgate_base::paths::DataContext;
 use roamgate_channel::family::{CoreFamily, FamilyContext};
 use roamgate_channel::peer::{BodyReceiver, BoxFuture, HttpRequest, HttpResponse, IncomingCall};
 use roamgate_channel::protocol::RpcError;
+use roamgate_voice_server::call_marker::{CallMarker, call_file};
 use roamgate_voice_server::companion::answers::answers_dir;
 use roamgate_voice_server::companion::claude::{ClaudeCommand, ResolveCommand};
 use roamgate_voice_server::companion::errands::{
@@ -483,6 +484,20 @@ impl VoiceServer {
                 on_call_ended: {
                     let memory = memory.clone();
                     Arc::new(move || memory.call_ended())
+                },
+                // voice-call.json: whether a call is up, for the deploy
+                // (the helper's unit is up for a dictation too).
+                on_call_live: {
+                    let marker = CallMarker::new(call_file(&data));
+                    if let Err(error) = marker.clear() {
+                        eprintln!("[voice] {}: {error}", marker.path().display());
+                    }
+                    let clock = clock.clone();
+                    Arc::new(move |live| {
+                        if let Err(error) = marker.set(live, clock.now()) {
+                            eprintln!("[voice] {}: {error}", marker.path().display());
+                        }
+                    })
                 },
                 log: log.clone(),
                 errors: errors.clone(),

@@ -70,6 +70,7 @@ struct Setup {
     background: Option<CallBackground>,
     errors: Option<ErrorSink>,
     ended: Option<Arc<AtomicUsize>>,
+    live: Option<Arc<Mutex<Vec<bool>>>>,
 }
 
 impl Default for Setup {
@@ -80,6 +81,7 @@ impl Default for Setup {
             background: Some(background()),
             errors: None,
             ended: None,
+            live: None,
         }
     }
 }
@@ -110,6 +112,9 @@ async fn started(setup: Setup) -> Started {
         options.on_call_ended = Arc::new(move || {
             ended.fetch_add(1, Ordering::SeqCst);
         });
+    }
+    if let Some(live) = setup.live {
+        options.on_call_live = Arc::new(move |up| lock(&live).push(up));
     }
     let socket = VoiceSocket::new(Arc::new(helper), options);
     let page = Socket::new();
@@ -164,6 +169,34 @@ async fn hanging_up_tells_the_end_of_the_call_a_newer_call_does_not() {
     );
     settle().await;
     assert_eq!(ended.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn the_outside_is_told_a_call_is_up_until_the_last_one_ends() {
+    let live = Arc::new(Mutex::new(Vec::new()));
+    let ready = started(Setup {
+        ice_address: None,
+        live: Some(live.clone()),
+        ..Setup::default()
+    })
+    .await;
+    assert_eq!(*lock(&live), [true]);
+    // A newer call replaces it: a call is up all along.
+    let other = Socket::new();
+    say(
+        &ready.socket,
+        &other,
+        json!({"op": "call_audio", "on": true}),
+    );
+    settle().await;
+    assert_eq!(*lock(&live), [true]);
+    say(
+        &ready.socket,
+        &other,
+        json!({"op": "call_audio", "on": false}),
+    );
+    settle().await;
+    assert_eq!(*lock(&live), [true, false]);
 }
 
 #[tokio::test]

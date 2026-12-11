@@ -189,6 +189,10 @@ pub struct VoiceSocketOptions {
     pub connect_upstream: ConnectUpstream,
     /// A call is over, for good: not replaced by a newer one.
     pub on_call_ended: Arc<dyn Fn() + Send + Sync>,
+    /// A first call starts (true) or the last one is gone (false): what
+    /// tells the outside a call is up (`call_marker`). Called with the
+    /// socket's state held, so in order.
+    pub on_call_live: Arc<dyn Fn(bool) + Send + Sync>,
     pub clock: SharedClock,
     /// The voice's timing lines (the server's logger, child `voice`).
     pub log: Logger,
@@ -207,6 +211,7 @@ impl VoiceSocketOptions {
             ice_address: Arc::new(|| None),
             connect_upstream: signalling::connect_upstream(),
             on_call_ended: Arc::new(|| {}),
+            on_call_live: Arc::new(|_| {}),
             clock,
             log: Logger::silent(),
             errors: Arc::new(|line| eprintln!("{line}")),
@@ -418,6 +423,7 @@ impl Shared {
             };
             core.handle(input);
         }
+        core.note_live();
         let after = std::mem::take(&mut core.after);
         drop(core);
         for run in after {
@@ -452,6 +458,7 @@ impl VoiceSocket {
                 by_socket: HashMap::new(),
                 current: None,
                 calls: HashMap::new(),
+                live: false,
                 signalling: IndexMap::new(),
                 handoffs: IndexMap::new(),
                 upstreams: HashMap::new(),
@@ -557,6 +564,8 @@ struct Core {
     by_socket: HashMap<usize, u64>,
     current: Option<u64>,
     calls: HashMap<u64, CallState>,
+    /// Whether `on_call_live` was last told a call is up.
+    live: bool,
     signalling: IndexMap<usize, Signalling>,
     /// The handoff tokens given, single use: their call and when they expire.
     handoffs: IndexMap<String, (u64, i64)>,
@@ -602,6 +611,15 @@ impl Core {
     fn listen_sink(&self, listening: u64) -> EventSink {
         let me = self.me.clone();
         Arc::new(move |event| post(&me, Input::Listen(listening, event)))
+    }
+
+    /// Tells `on_call_live` when calls start being or stop being.
+    fn note_live(&mut self) {
+        let live = !self.calls.is_empty();
+        if live != self.live {
+            self.live = live;
+            (self.options.on_call_live)(live);
+        }
     }
 
     fn current_state(&self) -> Option<&CallState> {

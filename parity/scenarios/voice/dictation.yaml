@@ -87,3 +87,5 @@ steps:
   - expect_push: "event:final"
     socket: page
     message: { event: final, session: "${session}", text: write this down }
+  # A dictation is no call: no voice-call.json.
+  - assert_file: { path: .config/roamgate/voice-call.json, exists: false }
