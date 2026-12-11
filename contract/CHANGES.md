@@ -6,6 +6,23 @@ version with the inventory digest the check computes (`inventory: <sha256>`,
 also in `contract.json`), what changed, and the family it concerns, so the
 Rust owner of that family can take it over.
 
+## 1.117
+
+inventory: 83df35a0eee88f81d90bbaff728cab37b893d698f3721a0b29c2c79fc9fd7568
+
+maki runs in an auto mode, as Claude and AGY do: Roamgate's own, maki's
+build mode with each permission it asks judged by the permission reviewer
+before the user is asked.
+
+- schema `AgentChatCapabilities` (shared/agentChat.ts): `slashCommands`
+  may be `maki` (a maki chat offers `/mode` and `/model`, which Roamgate
+  answers, and refuses maki's TUI commands). Family: conversation.
+- rpc `agent_chat.send`: in a maki chat, `/mode build|auto|plan` is
+  answered by Roamgate (a `model_notice`, "Maki mode set to auto."):
+  `session/set_mode` with maki's mode (`auto` runs in `build`). A maki
+  session starts in `auto` unless its TUI ran with `--yolo`. Family:
+  conversation.
+
 ## 1.116
 
 inventory: 83df35a0eee88f81d90bbaff728cab37b893d698f3721a0b29c2c79fc9fd7568
@@ -41,7 +58,6 @@ Conversation mode drives maki.
 - rpc `settings.conversation.get` and `settings.conversation.update`
   (settings): `fallback_agent` may be `maki`. Family: settings.
 
-||||||| parent of 69ae8ebd92 (Show maki panes' sessions in the chat)
 ## 1.114
 
 inventory: f064f80b8d154b5de127fc9c8c63f11f062eb81f5e02e2647a1127cfd20e4dd9
