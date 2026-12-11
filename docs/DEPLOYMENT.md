@@ -1850,6 +1850,12 @@ start instead:
 ]
 ```
 
+Such a unit is up for a dictation or a transcription as well as for a
+call, so whether it runs says nothing about a call. While a call is up,
+Roamgate keeps `voice-call.json` in its data directory (`{pid, since}`,
+removed as the call ends); a script that must not cut a call (a restart of
+the server) checks that the file exists and that its `pid` still runs.
+
 The helper's standard output carries only its frames to Roamgate: anything
 else written there goes to its standard error, in Roamgate's log. A helper that writes something
 that is not a frame is restarted at once, the log showing the first bytes

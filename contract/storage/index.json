@@ -597,6 +597,12 @@
       "description": "the voice companion's taste",
       "status": "inventoried"
     },
+    "file:voice-call.json": {
+      "kind": "file",
+      "used_in": ["crates/roamgate-voice-server/src/call_marker.rs"],
+      "description": "a call is up: {pid, since}, written as the voice socket's first call starts and removed as its last one ends (the server's start removes a left one); a pid that no longer runs is no call. What tools outside the server read to know a call is live: the helper's unit is up for dictation too",
+      "status": "inventoried"
+    },
     "file:voice-gst-registry.bin": {
       "kind": "file",
       "used_in": ["server/src/voice/voice-helper.ts"],
