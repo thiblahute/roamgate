@@ -6,6 +6,25 @@ version with the inventory digest the check computes (`inventory: <sha256>`,
 also in `contract.json`), what changed, and the family it concerns, so the
 Rust owner of that family can take it over.
 
+## 1.116
+
+inventory: 83df35a0eee88f81d90bbaff728cab37b893d698f3721a0b29c2c79fc9fd7568
+
+maki panes show their session: Herdr reports a maki pane's agent and state
+from its screen, with no session id, and Roamgate reads the directory's
+newest maki session (`$XDG_STATE_HOME/maki/sessions/<id>.jsonl`).
+
+- rpc `agent_session.get`, `agent_history.get` and the history stream: the
+  agent `maki` (session `source: "maki-local"`, by the directory: the
+  newest of the session `cwd_latest.json` names and those whose header
+  names it). `agent_session.get`'s `title` is a string where the agent
+  names its session (maki's last `meta` title, Claude's), and its
+  `stats.token_usage` may carry `cached_input_tokens`. Family:
+  agent_sessions.
+- vectors `session-trajectory` (maki's records to ATIF; a server's tool
+  `server__tool` reads as `mcp__server__tool`) and `token-usage` (maki's
+  last `meta` is the running total).
+
 ## 1.115
 
 inventory: f064f80b8d154b5de127fc9c8c63f11f062eb81f5e02e2647a1127cfd20e4dd9
@@ -22,6 +41,7 @@ Conversation mode drives maki.
 - rpc `settings.conversation.get` and `settings.conversation.update`
   (settings): `fallback_agent` may be `maki`. Family: settings.
 
+||||||| parent of 69ae8ebd92 (Show maki panes' sessions in the chat)
 ## 1.114
 
 inventory: f064f80b8d154b5de127fc9c8c63f11f062eb81f5e02e2647a1127cfd20e4dd9
