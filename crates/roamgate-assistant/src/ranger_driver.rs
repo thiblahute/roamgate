@@ -51,7 +51,8 @@ impl RangerDriver {
     }
 
     /// `createRangerDriver(directory, credentialDirectory)`: Pi in the
-    /// server's sidecar, Claude Code with the default profile's command.
+    /// server's sidecar, Claude Code on Ranger's account
+    /// ([`crate::claude_driver::ranger_command_source`]).
     pub fn for_directory(
         directory: &std::path::Path,
         credential_directory: &std::path::Path,
@@ -64,7 +65,7 @@ impl RangerDriver {
         let claude = crate::claude_driver::RangerClaude::new(
             directory.to_path_buf(),
             data,
-            roamgate_claude::CommandSource::default(),
+            crate::claude_driver::ranger_command_source(false),
         );
         Self::new(Arc::new(pi), Arc::new(claude))
     }

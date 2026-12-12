@@ -75,6 +75,7 @@ import {
 import { AssistantTasks, TaskProposalCard } from "./AssistantTasks";
 import { AssistantThinking } from "./AssistantThinking";
 import { AssistantQueue } from "./AssistantQueue";
+import { RangerClaudeSettings } from "./RangerClaudeSettings";
 import { assistantMentionKey } from "../assistantMentions";
 import { rangerChatSource } from "../chatSource";
 import {
@@ -2245,6 +2246,9 @@ export function AssistantPanel({
                     </button>
                   </div>
                 </section>
+                {config.provider === CLAUDE_CODE_PROVIDER ? (
+                  <RangerClaudeSettings mobile={mobile} />
+                ) : null}
                 <section
                   className="assistant-settings-section"
                   aria-label="Workspace access"
