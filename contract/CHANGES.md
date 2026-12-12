@@ -6,6 +6,21 @@ version with the inventory digest the check computes (`inventory: <sha256>`,
 also in `contract.json`), what changed, and the family it concerns, so the
 Rust owner of that family can take it over.
 
+## 1.123
+
+inventory: b10c69208fb0ca40215e11c5a5431a97fd9606bc53a7f3e9d96200a4d047069c
+
+Conversation mode drives Codex.
+
+- schemas `ConversationAgent` (shared/agentChat.ts): `codex`, driven over
+  its app server (`codex app-server`, JSON-RPC on stdio: threads, turns,
+  approvals, `model/list`): `agent_chat.state`, `subscribe`, `handover`
+  leases and `switch_agent` name it; `agent_chat.agents` lists it.
+  `AgentChatCapabilities.slashCommands`: `codex` (its chat offers /model,
+  /effort and /mode). Family: conversation.
+- storage `data:settings.json`: `conversation.fallback_agent` may be
+  `codex`. Family: settings.
+
 ## 1.122
 
 inventory: b10c69208fb0ca40215e11c5a5431a97fd9606bc53a7f3e9d96200a4d047069c
