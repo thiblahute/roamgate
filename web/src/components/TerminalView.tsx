@@ -254,6 +254,7 @@ import {
   readTerminalInputMode,
   rememberTerminalInputMode,
 } from "../terminalInputMode";
+import { supportsAgentTasks } from "../workspaceTreeTasks";
 import "./TerminalView.css";
 
 function focusTerminalEndpoint(
@@ -1392,9 +1393,7 @@ export function TerminalView({
   const [tasksOpen, setTasksOpen] = useState(false);
   const [tasksTaskId, setTasksTaskId] = useState<string | null>(null);
   const tasksPaneId =
-    pane?.agent === "claude" || pane?.agent === "agy" || pane?.agent === "maki"
-      ? pane.pane_id
-      : null;
+    pane && supportsAgentTasks(pane.agent) ? pane.pane_id : null;
   useEffect(() => {
     if (!tasksPaneId || chatShown) {
       setTasksOpen(false);
