@@ -6,6 +6,31 @@ version with the inventory digest the check computes (`inventory: <sha256>`,
 also in `contract.json`), what changed, and the family it concerns, so the
 Rust owner of that family can take it over.
 
+## 1.122
+
+inventory: b10c69208fb0ca40215e11c5a5431a97fd9606bc53a7f3e9d96200a4d047069c
+
+Ranger reachable from the Claude app.
+
+- storage `data:settings.json`: `ranger.remote_control` on keeps Ranger's
+  chat in one `claude -p` kept open (stream-json, input left open,
+  `--replay-user-messages`) on Ranger's account with Claude as installed
+  (no ANTHROPIC_BASE_URL: Remote Control only reaches api.anthropic.com).
+  Remote Control is turned on through the control protocol
+  (`remote_control`, named "Ranger", `keep_session_on_exit`, the kept
+  session reattached). The session restarts on another model, effort,
+  approval, account or chat. A message the session replays that Ranger
+  did not write (one sent from claude.ai/code or the Claude app) joins the
+  running turn as a steer, or between turns is sent as the user's
+  message of Ranger's chat (queued behind a running turn) whose turn
+  takes over the session's answer. Family: assistant.
+- storage `data:assistant`: `claude/remote-control.json`,
+  `{bridge_session_id, session_url}`. Family: assistant.
+- rpc `bridge.assistant.*` and push `assistant`: the snapshot's
+  `remote_control`, `{state (off, starting, connecting, connected or
+  failed), name, account?, session_url?, detail?}`, on Ranger's own chat.
+  Family: assistant.
+
 ## 1.121
 
 inventory: b10c69208fb0ca40215e11c5a5431a97fd9606bc53a7f3e9d96200a4d047069c
