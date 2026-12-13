@@ -88,6 +88,7 @@ if (process.env.ROAMGATE_DICTATION_DOM_TEST !== "1") {
       // A comment editor: the microphone on it; the words go in at the
       // cursor, the loading models said meanwhile.
       let comment = "";
+      const commits: boolean[] = [];
       await React.act(async () =>
         root.render(
           <ReviewCommentEditor
@@ -97,7 +98,7 @@ if (process.env.ROAMGATE_DICTATION_DOM_TEST !== "1") {
             onChange={(text) => {
               comment = text;
             }}
-            onCommit={() => {}}
+            onCommit={(explicit) => commits.push(explicit)}
             onCancel={() => {}}
             onSuggest={() => {}}
           />,
@@ -124,6 +125,13 @@ if (process.env.ROAMGATE_DICTATION_DOM_TEST !== "1") {
       await click(onEditor()!);
       expect(comment).toBe("I think hello there");
       expect(container.querySelector(".dictation-status")).toBeNull();
+      // The text in, the microphone saves it, as Cmd/Ctrl+Enter does.
+      expect(onEditor()?.getAttribute("aria-label")).toBe("Send");
+      expect(onEditor()?.querySelector(".lucide-send")).not.toBeNull();
+      expect(commits).toEqual([]);
+      await click(onEditor()!);
+      expect(commits).toEqual([true]);
+      expect(onEditor()?.title).toBe("Dictate");
 
       // Nothing heard: said so, nothing typed.
       said = { text: "", cleaned: false, nothingHeard: true };
@@ -179,6 +187,8 @@ if (process.env.ROAMGATE_DICTATION_DOM_TEST !== "1") {
       await click(floating()!);
       expect(title).toBe("Fix the hello there bug");
       expect(input.selectionStart).toBe(19);
+      // A box with no send of its own: the microphone stays.
+      expect(floating()?.title).toBe("Dictate");
 
       // Not on a box that wants none, nor on a number.
       for (const label of ["Filter", "Count"]) {

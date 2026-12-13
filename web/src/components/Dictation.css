@@ -5,6 +5,12 @@
   border-color: var(--accent);
 }
 
+/* The dictated text is in its box: the microphone sends it. */
+.dictation-button.is-ready,
+.dictation-button.is-on-field.is-ready {
+  color: var(--accent);
+}
+
 /* On a box other than the message box: small, at its right edge. */
 .dictation-button.is-on-field {
   display: inline-grid;
