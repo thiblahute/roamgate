@@ -470,6 +470,9 @@ export function ReviewCommentEditor({
       });
       view.focus();
     },
+    // Once the dictated text is in, the microphone saves it, as
+    // Cmd/Ctrl+Enter does.
+    send: () => handlers.current.onCommit(true),
   });
   return (
     <div className={`rc-editor-box${dictateHere ? " has-dictation" : ""}`}>

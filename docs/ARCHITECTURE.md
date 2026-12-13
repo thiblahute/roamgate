@@ -4072,6 +4072,20 @@ sizes only.
 `scripts/dictate-wav.ts` dictates an audio file through a running server,
 for a corpus of dictations.
 
+On a box that sends (the message box's Send, a comment box's save),
+the page's Dictate becomes Send once the dictated text is in, until the
+box's text changes; boxes without one keep the microphone.
+
+In the Android app's WebView, the back gesture cancels the page's
+dictations (`web/src/appDictation.ts`, the app's `DictationBack.kt`):
+the page calls `window.RoamgateApp.dictating(true)` when its first
+dictation starts (from the tap until its text is in) and `false` when
+its last ends, when the bridge has `dictating`. Only in between does the
+app take the gesture: it dispatches a cancelable
+`roamgate:cancel-dictation` event on `window`, which the page prevents
+after cancelling its dictations (nothing typed). An event nobody
+prevented gives the gesture back to the WebView, which goes back.
+
 ## Voice calls
 
 A voice chat is a WebRTC call between the page and the voice helper
