@@ -3267,6 +3267,7 @@ dependencies = [
  "roamgate-agy",
  "roamgate-base",
  "roamgate-claude",
+ "roamgate-maki",
  "rustix",
  "serde",
  "serde_json",
