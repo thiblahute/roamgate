@@ -877,12 +877,16 @@ Inspector state is scoped to each checkout; see
   instead of sending it: the words show as they are heard, and when you
   press it again the cleaned text (fillers, false starts and
   self-corrections gone, spoken punctuation written, each language kept)
-  goes in at the cursor. It hides during a voice call, which listens
-  instead. The same microphone is on every comment box and shows at the
-  right edge of any other text box while it has the focus (titles,
-  settings, notes), except filters on names, such as the workspace and
-  shortcut searches. While the server loads its listening models the
-  status line says so; what is said meanwhile is still heard. The
+  goes in at the cursor. On the message box and comment boxes it then
+  becomes Send: a third tap sends the box as it is (typing in the box
+  first brings the microphone back). In the Android app, the back
+  gesture while it listens cancels the dictation, nothing typed. It
+  hides during a voice call, which listens instead. The same microphone
+  is on every comment box and shows at the right edge of any other text
+  box while it has the focus (titles, settings, notes), except filters
+  on names, such as the workspace and shortcut searches. While the
+  server loads its listening models the status line says so; what is
+  said meanwhile is still heard. The
   Android dictation app uses the same server side to type into any app
   ([protocol](docs/ARCHITECTURE.md#dictation)).
   With a router set up, voice chat reaches every agent session: each thing

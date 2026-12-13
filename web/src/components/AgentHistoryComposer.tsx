@@ -339,6 +339,9 @@ export function AgentHistoryComposer({
       );
       writeTerminalComposerSelection(draftKey, caret, caret);
     },
+    // Once the dictated text is in, the microphone sends it, as Send
+    // (Steer while the agent works) does.
+    ...(sendBlocked ? {} : { send: () => void send(false) }),
   });
   const shellCommand = shellMode ? shellLine(text) : null;
   const shellHost = shell?.host?.trim() || "this host";
