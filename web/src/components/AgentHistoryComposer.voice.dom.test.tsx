@@ -39,11 +39,15 @@ if (
         writable: true,
       });
     // The voice socket is not there: Dictate's start and finish are stubs.
-    const finish = mock(async () => ({ text: "hello there", cleaned: true }));
+    let finished: Promise<{ text: string; cleaned: boolean }> = Promise.resolve(
+      { text: "hello there", cleaned: true },
+    );
+    const finish = mock(() => finished);
+    const cancelled = mock(() => {});
     const startDictation = mock(
       async (_target: unknown, onHeard: (text: string) => void) => {
         onHeard("hello there um");
-        return { finish, cancel: () => {} };
+        return { finish, cancel: cancelled };
       },
     );
     const real = await import("../dictation");
@@ -56,6 +60,7 @@ if (
     document.body.append(container);
     const root = createRoot(container);
     const onToggle = mock(() => {});
+    const onSend = mock<(text: string) => Promise<void>>(async () => {});
     const draftKey = terminalComposerDraftKey("local", 1, "pane-voice");
     const render = (state: "off" | "listening", listen = true) =>
       React.act(async () =>
@@ -64,7 +69,7 @@ if (
             draftKey={draftKey}
             agent="claude"
             status="idle"
-            onSend={async () => {}}
+            onSend={onSend}
             onUploadImage={async () => ""}
             onError={() => {}}
             vimKeys={false}
@@ -141,10 +146,101 @@ if (
       expect(readTerminalComposerDraft(draftKey)).toBe("hello there");
       expect(onToggle).not.toHaveBeenCalled();
 
+      // The text in, the microphone is Send: tapped, the message goes, as
+      // with the box's Send, and the microphone is back.
+      expect(dictate()?.getAttribute("aria-label")).toBe("Send");
+      expect(dictate()?.querySelector(".lucide-send")).not.toBeNull();
+      expect(dictate()?.querySelector(".lucide-mic")).toBeNull();
+      expect(onSend).not.toHaveBeenCalled();
+      await click(dictate()!);
+      expect(onSend).toHaveBeenCalledTimes(1);
+      expect(onSend.mock.calls[0]?.[0]).toBe("hello there");
+      expect(readTerminalComposerDraft(draftKey)).toBe("");
+      expect(dictate()?.title).toBe("Dictate");
+      expect(dictate()?.querySelector(".lucide-mic")).not.toBeNull();
+
+      // Typed over, the dictated text is no longer as it was put: the
+      // microphone stays a microphone.
+      await click(dictate()!);
+      await click(dictate()!);
+      expect(dictate()?.getAttribute("aria-label")).toBe("Send");
+      const textarea = container.querySelector<HTMLTextAreaElement>(
+        ".agent-history-composer-field textarea",
+      )!;
+      await React.act(async () => {
+        Object.getOwnPropertyDescriptor(
+          Object.getPrototypeOf(textarea),
+          "value",
+        )?.set?.call(textarea, "hello there, and more");
+        textarea.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      expect(readTerminalComposerDraft(draftKey)).toBe("hello there, and more");
+      expect(dictate()?.title).toBe("Dictate");
+      expect(onSend).toHaveBeenCalledTimes(1);
+      await React.act(async () => {
+        Object.getOwnPropertyDescriptor(
+          Object.getPrototypeOf(textarea),
+          "value",
+        )?.set?.call(textarea, "");
+        textarea.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+
+      // In the Android app: it is told while the page dictates, and its
+      // back gesture cancels the dictation, nothing typed.
+      const dictating = mock<(on: boolean) => void>(() => {});
+      (window as unknown as { RoamgateApp: unknown }).RoamgateApp = {
+        dictating,
+      };
+      const back = () => {
+        const event = new Event("roamgate:cancel-dictation", {
+          cancelable: true,
+        });
+        window.dispatchEvent(event);
+        return event.defaultPrevented;
+      };
+      await click(dictate()!);
+      expect(dictating.mock.calls).toEqual([[true]]);
+      let handled = false;
+      await React.act(async () => {
+        handled = back();
+      });
+      expect(handled).toBe(true);
+      expect(cancelled).toHaveBeenCalledTimes(1);
+      expect(dictating.mock.calls).toEqual([[true], [false]]);
+      expect(
+        container.querySelector(".agent-history-composer-dictation"),
+      ).toBeNull();
+      expect(dictate()?.title).toBe("Dictate");
+      expect(readTerminalComposerDraft(draftKey)).toBe("");
+      // Not dictating: back is the app's (it goes back).
+      expect(back()).toBe(false);
+
+      // Cancelled while it is cleaned: its text never comes in.
+      let clean: (said: { text: string; cleaned: boolean }) => void = () => {};
+      finished = new Promise((resolve) => {
+        clean = resolve;
+      });
+      await click(dictate()!);
+      await click(dictate()!);
+      expect(dictate()?.disabled).toBe(true);
+      await React.act(async () => {
+        handled = back();
+      });
+      expect(handled).toBe(true);
+      await React.act(async () => {
+        clean({ text: "too late", cleaned: true });
+      });
+      expect(readTerminalComposerDraft(draftKey)).toBe("");
+      expect(dictate()?.title).toBe("Dictate");
+      expect(dictating.mock.calls).toEqual([[true], [false], [true], [false]]);
+      delete (window as unknown as { RoamgateApp?: unknown }).RoamgateApp;
+      finished = Promise.resolve({ text: "hello there", cleaned: true });
+
       // The call button starts the call.
+      const dictations = startDictation.mock.calls.length;
       await click(call()!);
       expect(onToggle).toHaveBeenCalledTimes(1);
-      expect(startDictation).toHaveBeenCalledTimes(1);
+      expect(startDictation).toHaveBeenCalledTimes(dictations);
 
       // During a call: neither; the call is controlled from over the chat.
       await render("listening");
