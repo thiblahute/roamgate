@@ -1,5 +1,6 @@
 import { Mic } from "lucide-react";
 import {
+  type CSSProperties,
   type MouseEvent as ReactMouseEvent,
   useEffect,
   useRef,
@@ -44,6 +45,8 @@ export type DictationStatusState = {
   loading?: boolean;
   /** Listening, the server connection still opening: the words are kept. */
   connecting?: boolean;
+  /** How loud the microphone is, 0 to 1, from its first samples. */
+  level?: number;
   error?: string;
 };
 
@@ -62,6 +65,9 @@ export type Dictation = {
    */
   listening: boolean;
 };
+
+/** The smallest change of the microphone's level that is drawn. */
+const LEVEL_STEP = 0.04;
 
 /** How long an error stays. */
 const ERROR_MS = 3000;
@@ -197,6 +203,14 @@ export function useDictation(field: DictationField): Dictation {
         {
           onConnecting: (connecting) =>
             update((now) => (now ? { ...now, connecting } : now)),
+          // Drawn only when it moves enough to be seen: ten readings a
+          // second would redraw the box for nothing.
+          onLevel: (level) =>
+            update((now) =>
+              now && Math.abs((now.level ?? 0) - level) >= LEVEL_STEP
+                ? { ...now, level }
+                : now,
+            ),
           // The connection did not open: what was said is gone.
           onFailed: (error) => {
             if (dictating && dictatingRef.current === dictating)
@@ -279,10 +293,27 @@ export function DictationButton({
 }) {
   const state = dictation.status?.error ? null : dictation.status?.state;
   const listening = state === "listening";
+  // The microphone's level, from its first samples: a ring that grows with
+  // the voice, amber while the server is still being reached (the words
+  // are kept meanwhile), so the user sees at once that they are heard.
+  const status = dictation.status;
+  const hearing =
+    !!status &&
+    !status.error &&
+    state !== "cleaning" &&
+    status.level !== undefined;
+  const waiting = hearing && !!status?.connecting;
   return (
     <button
       type="button"
-      className={`dictation-button ${className}${listening ? " is-listening" : ""}`}
+      className={`dictation-button ${className}${listening ? " is-listening" : ""}${hearing ? " is-hearing" : ""}${waiting ? " is-waiting" : ""}`}
+      style={
+        hearing
+          ? ({
+              "--dictation-level": (status?.level ?? 0).toFixed(2),
+            } as CSSProperties)
+          : undefined
+      }
       aria-label={
         listening ? "Stop dictating and put the text in the box" : "Dictate"
       }
