@@ -121,15 +121,15 @@ if (process.env.ROAMGATE_DICTATION_DOM_TEST !== "1") {
         container.querySelector(".rc-editor-box .dictation-status")
           ?.textContent,
       ).toContain("Loading the voice models");
+      // Listening: the microphone is Send, which saves the comment as
+      // Cmd/Ctrl+Enter does, in the one tap.
       expect(onEditor()?.getAttribute("aria-pressed")).toBe("true");
-      await click(onEditor()!);
-      expect(comment).toBe("I think hello there");
-      expect(container.querySelector(".dictation-status")).toBeNull();
-      // The text in, the microphone saves it, as Cmd/Ctrl+Enter does.
-      expect(onEditor()?.getAttribute("aria-label")).toBe("Send");
+      expect(onEditor()?.getAttribute("aria-label")).toBe("Send what you said");
       expect(onEditor()?.querySelector(".lucide-send")).not.toBeNull();
       expect(commits).toEqual([]);
       await click(onEditor()!);
+      expect(comment).toBe("I think hello there");
+      expect(container.querySelector(".dictation-status")).toBeNull();
       expect(commits).toEqual([true]);
       expect(onEditor()?.title).toBe("Dictate");
 
@@ -141,6 +141,8 @@ if (process.env.ROAMGATE_DICTATION_DOM_TEST !== "1") {
       expect(
         container.querySelector(".dictation-status.is-error")?.textContent,
       ).toBe("Nothing was heard");
+      // Nor is anything sent.
+      expect(commits).toEqual([true]);
       said = { text: "hello there", cleaned: true };
 
       // Any other box: the microphone shows on the focused one, and the
@@ -184,10 +186,15 @@ if (process.env.ROAMGATE_DICTATION_DOM_TEST !== "1") {
         before: "Fix the ",
         after: " bug",
       });
+      expect(floating()?.getAttribute("aria-label")).toBe(
+        "Stop dictating and put the text in the box",
+      );
+      expect(floating()?.querySelector(".lucide-mic")).not.toBeNull();
       await click(floating()!);
       expect(title).toBe("Fix the hello there bug");
       expect(input.selectionStart).toBe(19);
-      // A box with no send of its own: the microphone stays.
+      // A box with no send of its own: the microphone stays a microphone,
+      // listening too, and stopping only puts the text in.
       expect(floating()?.title).toBe("Dictate");
 
       // Not on a box that wants none, nor on a number.
