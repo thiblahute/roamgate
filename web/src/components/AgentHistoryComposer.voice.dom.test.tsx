@@ -140,22 +140,38 @@ if (
         container.querySelector(".agent-history-composer-dictation")
           ?.textContent,
       ).toContain("hello there um");
-      // Listening on a box that sends: the microphone is Send at once.
+      // Listening: the microphone still stops, and the box's Send is usable
+      // though the box is empty.
+      const sendButton = () =>
+        container.querySelector<HTMLButtonElement>(
+          ".agent-history-composer-send:not(.agent-history-composer-queue)",
+        );
       expect(dictate()?.getAttribute("aria-pressed")).toBe("true");
-      expect(dictate()?.getAttribute("aria-label")).toBe("Send what you said");
-      expect(dictate()?.querySelector(".lucide-send")).not.toBeNull();
-      expect(dictate()?.querySelector(".lucide-mic")).toBeNull();
-      expect(onSend).not.toHaveBeenCalled();
-      // One tap: listening stops, the cleaned text goes in and is sent, as
-      // with the box's Send, and the microphone is back.
+      expect(dictate()?.querySelector(".lucide-mic")).not.toBeNull();
+      expect(sendButton()?.disabled).toBe(false);
+      // The microphone: the cleaned text in the box, nothing sent.
       await click(dictate()!);
       expect(finish).toHaveBeenCalledTimes(1);
+      expect(readTerminalComposerDraft(draftKey)).toBe("hello there");
+      expect(onSend).not.toHaveBeenCalled();
       expect(onToggle).not.toHaveBeenCalled();
+      expect(dictate()?.title).toBe("Dictate");
+      await click(sendButton()!);
       expect(onSend).toHaveBeenCalledTimes(1);
-      expect(onSend.mock.calls[0]?.[0]).toBe("hello there");
+      expect(readTerminalComposerDraft(draftKey)).toBe("");
+
+      // Send while it listens: listening stops, what was said goes in and
+      // is sent, in one tap.
+      await click(dictate()!);
+      expect(sendButton()?.disabled).toBe(false);
+      await click(sendButton()!);
+      expect(finish).toHaveBeenCalledTimes(2);
+      expect(onSend).toHaveBeenCalledTimes(2);
+      expect(onSend.mock.calls[1]?.[0]).toBe("hello there");
       expect(readTerminalComposerDraft(draftKey)).toBe("");
       expect(dictate()?.title).toBe("Dictate");
-      expect(dictate()?.querySelector(".lucide-mic")).not.toBeNull();
+      // Not listening, the empty box's Send is off again.
+      expect(sendButton()?.disabled).toBe(true);
 
       // In the Android app: it is told while the page dictates, and its
       // back gesture cancels the dictation, nothing typed.
@@ -205,7 +221,7 @@ if (
       expect(readTerminalComposerDraft(draftKey)).toBe("");
       expect(dictate()?.title).toBe("Dictate");
       // Nor is anything sent.
-      expect(onSend).toHaveBeenCalledTimes(1);
+      expect(onSend).toHaveBeenCalledTimes(2);
       expect(dictating.mock.calls).toEqual([[true], [false], [true], [false]]);
       delete (window as unknown as { RoamgateApp?: unknown }).RoamgateApp;
       finished = Promise.resolve({ text: "hello there", cleaned: true });

@@ -5,12 +5,6 @@
   border-color: var(--accent);
 }
 
-/* Listening on a box that sends: the microphone sends what was said. */
-.dictation-button.is-send,
-.dictation-button.is-on-field.is-send {
-  color: var(--accent);
-}
-
 /* On a box other than the message box: small, at its right edge. */
 .dictation-button.is-on-field {
   display: inline-grid;
