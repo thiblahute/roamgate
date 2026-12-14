@@ -1017,7 +1017,14 @@ Inspector state is scoped to each checkout; see
   sends, on a phone too; it says it is thinking while it decides,
   then answers in writing as it would on a call (an answer, a web search,
   its tools, work started on a session, Ranger), and nothing is read
-  aloud. With no agent session open, it still answers; work then needs a
+  aloud. When a session it gave work to answers, it says what the answer
+  means in its own words; the session's whole answer stays in the work's
+  card, rendered as written and folded past a few lines (**Show the whole
+  answer**), and asking to see it whole shows it the same way. Numbers and
+  references are written as written (`!13460`, `#42`); only the voice reads
+  them as numbers. Telling it that it got something wrong or did not
+  answer makes it answer or redo the request you had made, never sends your
+  complaint on to a session. With no agent session open, it still answers; work then needs a
   session named. The companion remembers across calls: when you come back
   (a new call, or later, after a restart or a move to the other host) it
   knows what was said, the work it started and how it went, and what is

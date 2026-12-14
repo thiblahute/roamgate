@@ -144,8 +144,10 @@
   }
 }
 
+/* Never squeezed by the log under it: a squeezed row drew its summary
+   half hidden, over the first lines of the conversation. */
 .companion-panel-memories {
-  flex: 0 1 auto;
+  flex: 0 0 auto;
   max-height: 40%;
   overflow-y: auto;
   padding: 6px 12px;
@@ -470,4 +472,33 @@
     width: 40px;
     height: 40px;
   }
+}
+
+/* An agent's whole answer: written as it was (lists, code), folded past a
+   few lines; the companion's own words say what it means. */
+.companion-answer-body {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.companion-answer-body.is-folded {
+  max-height: 9.5em;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, #000 60%, transparent);
+  mask-image: linear-gradient(to bottom, #000 60%, transparent);
+}
+
+.companion-answer-toggle {
+  margin-top: 2px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.companion-panel-reading-head {
+  font-size: 12px;
+  opacity: 0.75;
 }
