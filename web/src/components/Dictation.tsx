@@ -28,8 +28,8 @@ export type DictationField = {
   hint?: string;
   multiLine?: boolean;
   /**
-   * The box's own send (the message box's Send): once a dictation put its
-   * text in, the microphone becomes Send until the text changes. Boxes
+   * The box's own send (the message box's Send): while a dictation listens,
+   * the microphone is Send, and one tap puts the text in and sends it. Boxes
    * without one keep the microphone.
    */
   send?: () => void;
@@ -49,17 +49,18 @@ export type DictationStatusState = {
 
 export type Dictation = {
   status: DictationStatusState | null;
-  /** Starts listening, or stops and puts the cleaned text at the cursor. */
-  toggle: () => Promise<void>;
+  /**
+   * Starts listening, or stops and puts the cleaned text at the cursor; with
+   * send, the box is then sent as well (its field's send).
+   */
+  toggle: (options?: { send?: boolean }) => Promise<void>;
   /** Drops it: nothing is typed. */
   cancel: () => void;
   /**
-   * The dictated text is in the box as it was put there, and the box can
-   * send: the button sends it (DictationButton).
+   * The box sends (its field's send): while listening, the button is Send,
+   * and one tap stops, puts the text in and sends it (DictationButton).
    */
-  ready: boolean;
-  /** Sends the box (its field's send), the microphone back. */
-  send: () => void;
+  canSend: boolean;
 };
 
 /** How long an error stays. */
@@ -82,10 +83,14 @@ export function useDictation(field: DictationField): Dictation {
   const finishingRef = useRef<Dictating | null>(null);
   // Each cancel starts a new one: a dictation of an older one types nothing.
   const generation = useRef(0);
-  // The box's text as the last dictation left it, while the box can send.
-  const [dictated, setDictated] = useState<string | null>(null);
   const errorTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const gone = useRef(false);
+  // A Send tap's dictation is in the box: sent once React has drawn it, as
+  // the box's send reads the box's text from its state.
+  const [sendAfter, setSendAfter] = useState(0);
+  useEffect(() => {
+    if (sendAfter && !gone.current) fieldRef.current.send?.();
+  }, [sendAfter]);
   const update = (
     next: (now: DictationStatusState | null) => DictationStatusState | null,
   ) => {
@@ -128,7 +133,7 @@ export function useDictation(field: DictationField): Dictation {
     if (!running) return;
     return dictationRunning(() => cancelRef.current());
   }, [running]);
-  const toggle = async () => {
+  const toggle = async (options?: { send?: boolean }) => {
     const now = statusRef.current;
     const started = generation.current;
     if (now?.state === "listening" && dictatingRef.current) {
@@ -163,11 +168,11 @@ export function useDictation(field: DictationField): Dictation {
           ),
           next.caret,
         );
-        // Now the box can be sent as it is: Send on the microphone.
-        if (fieldRef.current.send)
-          setDictated(fieldRef.current.read()?.value ?? null);
       }
       update(() => null);
+      // Send: what was said goes as it is in the box, in the one tap.
+      if (options?.send && result.text && fieldRef.current.send)
+        setSendAfter((n) => n + 1);
       return;
     }
     if (now && !now.error) return;
@@ -176,7 +181,6 @@ export function useDictation(field: DictationField): Dictation {
     const { kind, hint, multiLine } = fieldRef.current;
     if (errorTimer.current) clearTimeout(errorTimer.current);
     errorTimer.current = null;
-    setDictated(null);
     update(() => ({ state: "starting", heard: "" }));
     let dictating: Dictating | null = null;
     try {
@@ -212,18 +216,7 @@ export function useDictation(field: DictationField): Dictation {
       fail((error as Error).message || "Dictation failed");
     }
   };
-  // Send while the box holds what the dictation left in it: typing, or
-  // the box sent and emptied, brings the microphone back.
-  const ready =
-    dictated !== null &&
-    !status &&
-    !!field.send &&
-    field.read()?.value === dictated;
-  const send = () => {
-    setDictated(null);
-    fieldRef.current.send?.();
-  };
-  return { status, toggle, cancel, ready, send };
+  return { status, toggle, cancel, canSend: !!field.send };
 }
 
 /** What the status line says. */
@@ -266,7 +259,8 @@ const keepFocus = (event: ReactMouseEvent<HTMLButtonElement>) =>
 
 /**
  * Dictate, the microphone on a box: tapped, it listens; tapped again, the
- * text goes in the box and, on a box that sends, it becomes Send.
+ * text goes in the box. On a box that sends it is Send while it listens:
+ * one tap stops, puts what was said in the box and sends it.
  */
 export function DictationButton({
   dictation,
@@ -281,15 +275,16 @@ export function DictationButton({
 }) {
   const state = dictation.status?.error ? null : dictation.status?.state;
   const listening = state === "listening";
-  if (dictation.ready)
+  if (listening && dictation.canSend)
     return (
       <button
         type="button"
-        className={`dictation-button ${className} is-ready`}
-        aria-label="Send"
-        title="Send: the dictated text as it is in the box"
+        className={`dictation-button ${className} is-listening is-send`}
+        aria-label="Send what you said"
+        aria-pressed={true}
+        title="Send: stop listening and send what you said"
         onMouseDown={onMouseDown}
-        onClick={dictation.send}
+        onClick={() => void dictation.toggle({ send: true })}
       >
         <Send size={size} aria-hidden="true" />
       </button>

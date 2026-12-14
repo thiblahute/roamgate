@@ -5,9 +5,9 @@
   border-color: var(--accent);
 }
 
-/* The dictated text is in its box: the microphone sends it. */
-.dictation-button.is-ready,
-.dictation-button.is-on-field.is-ready {
+/* Listening on a box that sends: the microphone sends what was said. */
+.dictation-button.is-send,
+.dictation-button.is-on-field.is-send {
   color: var(--accent);
 }
 

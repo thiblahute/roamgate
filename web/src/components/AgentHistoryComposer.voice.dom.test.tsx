@@ -1,6 +1,6 @@
-import { inIsolatedChild } from "../testIsolated";
 import { expect, mock, test } from "bun:test";
 import * as React from "react";
+import { inIsolatedChild } from "../testIsolated";
 
 if (
   inIsolatedChild(
@@ -140,50 +140,22 @@ if (
         container.querySelector(".agent-history-composer-dictation")
           ?.textContent,
       ).toContain("hello there um");
+      // Listening on a box that sends: the microphone is Send at once.
       expect(dictate()?.getAttribute("aria-pressed")).toBe("true");
-      await click(dictate()!);
-      expect(finish).toHaveBeenCalledTimes(1);
-      expect(readTerminalComposerDraft(draftKey)).toBe("hello there");
-      expect(onToggle).not.toHaveBeenCalled();
-
-      // The text in, the microphone is Send: tapped, the message goes, as
-      // with the box's Send, and the microphone is back.
-      expect(dictate()?.getAttribute("aria-label")).toBe("Send");
+      expect(dictate()?.getAttribute("aria-label")).toBe("Send what you said");
       expect(dictate()?.querySelector(".lucide-send")).not.toBeNull();
       expect(dictate()?.querySelector(".lucide-mic")).toBeNull();
       expect(onSend).not.toHaveBeenCalled();
+      // One tap: listening stops, the cleaned text goes in and is sent, as
+      // with the box's Send, and the microphone is back.
       await click(dictate()!);
+      expect(finish).toHaveBeenCalledTimes(1);
+      expect(onToggle).not.toHaveBeenCalled();
       expect(onSend).toHaveBeenCalledTimes(1);
       expect(onSend.mock.calls[0]?.[0]).toBe("hello there");
       expect(readTerminalComposerDraft(draftKey)).toBe("");
       expect(dictate()?.title).toBe("Dictate");
       expect(dictate()?.querySelector(".lucide-mic")).not.toBeNull();
-
-      // Typed over, the dictated text is no longer as it was put: the
-      // microphone stays a microphone.
-      await click(dictate()!);
-      await click(dictate()!);
-      expect(dictate()?.getAttribute("aria-label")).toBe("Send");
-      const textarea = container.querySelector<HTMLTextAreaElement>(
-        ".agent-history-composer-field textarea",
-      )!;
-      await React.act(async () => {
-        Object.getOwnPropertyDescriptor(
-          Object.getPrototypeOf(textarea),
-          "value",
-        )?.set?.call(textarea, "hello there, and more");
-        textarea.dispatchEvent(new Event("input", { bubbles: true }));
-      });
-      expect(readTerminalComposerDraft(draftKey)).toBe("hello there, and more");
-      expect(dictate()?.title).toBe("Dictate");
-      expect(onSend).toHaveBeenCalledTimes(1);
-      await React.act(async () => {
-        Object.getOwnPropertyDescriptor(
-          Object.getPrototypeOf(textarea),
-          "value",
-        )?.set?.call(textarea, "");
-        textarea.dispatchEvent(new Event("input", { bubbles: true }));
-      });
 
       // In the Android app: it is told while the page dictates, and its
       // back gesture cancels the dictation, nothing typed.
@@ -232,6 +204,8 @@ if (
       });
       expect(readTerminalComposerDraft(draftKey)).toBe("");
       expect(dictate()?.title).toBe("Dictate");
+      // Nor is anything sent.
+      expect(onSend).toHaveBeenCalledTimes(1);
       expect(dictating.mock.calls).toEqual([[true], [false], [true], [false]]);
       delete (window as unknown as { RoamgateApp?: unknown }).RoamgateApp;
       finished = Promise.resolve({ text: "hello there", cleaned: true });
