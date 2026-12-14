@@ -12,6 +12,7 @@ import {
   VoiceChannel,
 } from "./voiceChannel";
 import { Downsampler, STREAM_RATE, TAP_WORKLET } from "./voiceChat";
+import { VoiceLevel } from "./voiceLevel";
 import { activeMicrophoneConstraints } from "./webrtcCall";
 
 /** Audio is sent in pieces this long. */
@@ -133,6 +134,11 @@ export type DictationOptions = {
   onConnecting?: (connecting: boolean) => void;
   /** It failed once listening (the connection did not open): all dropped. */
   onFailed?: (error: Error) => void;
+  /**
+   * How loud the microphone is, 0 to 1, ten times a second from its first
+   * samples, before the server answers (voiceLevel.ts).
+   */
+  onLevel?: (level: number) => void;
   /** The voice socket; by default this page's /api/voice/ws. */
   connect?: () => ChannelSocket;
 };
@@ -306,10 +312,13 @@ export async function startDictation(
       microphone.connect(tap);
       tap.connect(mute).connect(context.destination);
       const downsampler = new Downsampler(context.sampleRate);
+      const meter = new VoiceLevel(context.sampleRate);
       const chunkSamples = (STREAM_RATE * CHUNK_MS) / 1000;
       tap.port.onmessage = (event: MessageEvent<Float32Array>) => {
         if (!streaming) return;
         firstSamples();
+        const level = meter.push(event.data);
+        if (level !== undefined) options.onLevel?.(level);
         for (const sample of downsampler.push(event.data)) chunk.push(sample);
         if (chunk.length >= chunkSamples) {
           const samples = Int16Array.from(chunk);
