@@ -177,6 +177,7 @@ pub fn request(
                 id: id.clone(),
             })
             .collect(),
+        swaps: Vec::new(),
     }
 }
 
