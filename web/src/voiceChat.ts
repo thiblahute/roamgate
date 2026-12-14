@@ -9,7 +9,7 @@ import {
   playbackRateFor,
 } from "../../shared/speechRate";
 import { marked, type Token, type Tokens } from "marked";
-import { markdownToSpeech } from "./markdownToSpeech";
+import { markdownToSpeech, speechRefs } from "./markdownToSpeech";
 import { highlightReading } from "./readingHighlight";
 import { speechPlayback } from "./speechPlayback";
 import { setVoiceFronting, voiceFronting } from "./voiceFrontFlag";
@@ -1333,7 +1333,7 @@ async function fetchOneSpeech(
     method: "POST",
     headers: { ...VOICE_HEADERS, "content-type": "application/json" },
     body: JSON.stringify({
-      text,
+      text: speechRefs(text),
       ...(language ? { language } : {}),
       ...(reading ? { reading } : {}),
       rate: speechRate,
