@@ -4110,8 +4110,10 @@ sizes only.
 for a corpus of dictations.
 
 On a box that sends (the message box's Send, a comment box's save),
-the page's Dictate becomes Send once the dictated text is in, until the
-box's text changes; boxes without one keep the microphone.
+the page's Dictate is Send while it listens: one tap finishes the
+dictation, puts its cleaned text at the cursor and sends the box (nothing
+is sent when nothing was heard or the dictation was cancelled); boxes
+without one keep the microphone, which stops and puts the text in.
 
 In the Android app's WebView, the back gesture cancels the page's
 dictations (`web/src/appDictation.ts`, the app's `DictationBack.kt`):
