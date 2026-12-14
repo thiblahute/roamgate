@@ -11,12 +11,12 @@ import { getCM, Vim, vim } from "@replit/codemirror-vim";
 import { type RefObject, useLayoutEffect, useRef } from "react";
 import { useSpeechEngine } from "../speechEngine";
 import { DictationButton, DictationStatus, useDictation } from "./Dictation";
+import { keepAboveKeyboard } from "./keepAboveKeyboard";
 import {
   IMAGE_UPLOADING,
   imageUploadPending,
   imageUploadToken,
 } from "./reviewImageUpload";
-import { keepAboveKeyboard } from "./keepAboveKeyboard";
 import { defineExCommands, vimExEditors } from "./vimEx";
 import "./ReviewCard.css";
 
@@ -470,9 +470,6 @@ export function ReviewCommentEditor({
       });
       view.focus();
     },
-    // Once the dictated text is in, the microphone saves it, as
-    // Cmd/Ctrl+Enter does.
-    send: () => handlers.current.onCommit(true),
   });
   return (
     <div className={`rc-editor-box${dictateHere ? " has-dictation" : ""}`}>

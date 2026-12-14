@@ -1,4 +1,4 @@
-import { Mic, Send } from "lucide-react";
+import { Mic } from "lucide-react";
 import {
   type MouseEvent as ReactMouseEvent,
   useEffect,
@@ -28,9 +28,9 @@ export type DictationField = {
   hint?: string;
   multiLine?: boolean;
   /**
-   * The box's own send (the message box's Send): while a dictation listens,
-   * the microphone is Send, and one tap puts the text in and sends it. Boxes
-   * without one keep the microphone.
+   * The box's own send (the message box's Send): a dictation finished with
+   * send (the box's Send tapped while it listens) puts its text in and sends
+   * the box with it.
    */
   send?: () => void;
 };
@@ -57,10 +57,10 @@ export type Dictation = {
   /** Drops it: nothing is typed. */
   cancel: () => void;
   /**
-   * The box sends (its field's send): while listening, the button is Send,
-   * and one tap stops, puts the text in and sends it (DictationButton).
+   * Listening: the box's own Send may finish it and send what was said in
+   * one tap (toggle with send), the microphone still only stops it.
    */
-  canSend: boolean;
+  listening: boolean;
 };
 
 /** How long an error stays. */
@@ -216,7 +216,12 @@ export function useDictation(field: DictationField): Dictation {
       fail((error as Error).message || "Dictation failed");
     }
   };
-  return { status, toggle, cancel, canSend: !!field.send };
+  return {
+    status,
+    toggle,
+    cancel,
+    listening: !!status && !status.error && status.state === "listening",
+  };
 }
 
 /** What the status line says. */
@@ -259,8 +264,7 @@ const keepFocus = (event: ReactMouseEvent<HTMLButtonElement>) =>
 
 /**
  * Dictate, the microphone on a box: tapped, it listens; tapped again, the
- * text goes in the box. On a box that sends it is Send while it listens:
- * one tap stops, puts what was said in the box and sends it.
+ * text goes in the box (the box's own Send, tapped meanwhile, sends it too).
  */
 export function DictationButton({
   dictation,
@@ -275,20 +279,6 @@ export function DictationButton({
 }) {
   const state = dictation.status?.error ? null : dictation.status?.state;
   const listening = state === "listening";
-  if (listening && dictation.canSend)
-    return (
-      <button
-        type="button"
-        className={`dictation-button ${className} is-listening is-send`}
-        aria-label="Send what you said"
-        aria-pressed={true}
-        title="Send: stop listening and send what you said"
-        onMouseDown={onMouseDown}
-        onClick={() => void dictation.toggle({ send: true })}
-      >
-        <Send size={size} aria-hidden="true" />
-      </button>
-    );
   return (
     <button
       type="button"
