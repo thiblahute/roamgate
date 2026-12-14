@@ -4119,11 +4119,11 @@ sizes only.
 `scripts/dictate-wav.ts` dictates an audio file through a running server,
 for a corpus of dictations.
 
-On a box that sends (the message box's Send, a comment box's save),
-the page's Dictate is Send while it listens: one tap finishes the
-dictation, puts its cleaned text at the cursor and sends the box (nothing
-is sent when nothing was heard or the dictation was cancelled); boxes
-without one keep the microphone, which stops and puts the text in.
+While the message box's Dictate listens, its Send (Steer) stays usable:
+tapped, it finishes the dictation, puts the cleaned text at the cursor
+and sends the box once React has drawn it (nothing is sent when nothing
+was heard or the dictation was cancelled). The microphone only stops the
+dictation and puts the text in.
 
 In the Android app's WebView, the back gesture cancels the page's
 dictations (`web/src/appDictation.ts`, the app's `DictationBack.kt`):

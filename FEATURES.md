@@ -878,9 +878,9 @@ Inspector state is scoped to each checkout; see
   instead of sending it: the words show as they are heard, and when you
   press it again the cleaned text (fillers, false starts and
   self-corrections gone, spoken punctuation written, each language kept)
-  goes in at the cursor. On the message box and comment boxes it is
-  Send while it listens: one tap stops, puts the cleaned text in and
-  sends it, so what you said goes in a single tap. In the Android app, the back
+  goes in at the cursor. While it listens, the message box's Send stays
+  usable: tapped, it stops the dictation and sends what you said in one
+  tap, while the microphone itself only stops it. In the Android app, the back
   gesture while it listens cancels the dictation, nothing typed. It
   hides during a voice call, which listens instead. The same microphone
   is on every comment box and shows at the right edge of any other text
