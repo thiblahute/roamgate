@@ -1259,3 +1259,40 @@ fn is_read_with_its_change_and_only_a_known_one() {
         json!({"to": "current"})
     );
 }
+
+/// 2026-12-14 21:00Z: "Fait moi un resume" got a summary cut at 400
+/// characters, in the middle of "je t'ai fait".
+#[test]
+fn a_long_reply_is_kept_whole_or_cut_at_a_whole_sentence() {
+    let summary = "D'après la session misc, Xavier Claessens poste tel quel ce que Claude lui sort comme commentaires GitLab, sans le vérifier ni écrire sa propre réponse. C'est le cas sur la MR !13460. Slomo le lui a déjà reproché, ça continue, alors il veut que quelqu'un d'autre lui en parle, et Arun propose de fixer des règles de bonne conduite. Désolé pour tout à l'heure, je t'ai fait tourner en rond.";
+    let route = parsed(&json!({"to": "self", "reply": summary}).to_string());
+    assert_eq!(route["reply"], json!(summary));
+
+    let long = "Une phrase entière. ".repeat(80);
+    let clipped = clip_reply(&long);
+    assert!(clipped.encode_utf16().count() <= 1200);
+    assert!(clipped.ends_with("entière."), "{clipped}");
+
+    let no_stop = "mot ".repeat(400);
+    let clipped = clip_reply(&no_stop);
+    assert!(clipped.ends_with("mot…"), "{clipped}");
+    assert_eq!(
+        early_reply(&format!(r#"{{"to": "self", "reply": "{}""#, long.trim())).map(|e| e.reply),
+        Some(clip_reply(&long))
+    );
+}
+
+/// The Companion's misreadings of 2026-12-14: a complaint about it sent to
+/// a session as work, "answer my question" read whole, a merge request's
+/// number spelled out in the chat.
+#[test]
+fn the_prompt_keeps_complaints_and_summaries_for_itself_and_writes_numbers() {
+    prompt_has("Mais ça n'a absolument rien à voir avec ma question");
+    prompt_has("never send them, nor anything made from them, to a session");
+    prompt_has("if I am asking something you need to answer it");
+    prompt_has("Never answer a complaint with a whole answer read out");
+    prompt_has("fais-moi un résumé");
+    prompt_has("is never \"read\": it is \"self\"");
+    prompt_has("la MR !13460");
+    prompt_has("never spelled out in words");
+}

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { chunkSpeech, markdownToSpeech } from "./markdownToSpeech";
+import { chunkSpeech, markdownToSpeech, speechRefs } from "./markdownToSpeech";
 
 test("formats paragraphs, headings, emphasis, quotes, lists and tasks structurally", () => {
   expect(
@@ -109,4 +109,18 @@ test("long responses remain intact and chunks prefer paragraph and sentence boun
   expect(chunkSpeech("😀".repeat(20), 9).join("")).toBe("😀".repeat(20));
   expect(chunkSpeech("")).toEqual([]);
   expect(() => chunkSpeech("text", 0)).toThrow();
+});
+
+test("a merge request's or issue's number is read as a number, written as written", () => {
+  expect(speechRefs("C'est le cas sur la MR !13460.")).toBe(
+    "C'est le cas sur la MR 13460.",
+  );
+  expect(speechRefs("Voir #42 et (!7)")).toBe("Voir 42 et (7)");
+  // Not a reference: left alone.
+  expect(speechRefs("Super !")).toBe("Super !");
+  expect(speechRefs("a#1")).toBe("a#1");
+  expect(markdownToSpeech("La MR **!13460** est prête.")).toContain("13460");
+  expect(markdownToSpeech("La MR **!13460** est prête.")).not.toContain(
+    "!13460",
+  );
 });

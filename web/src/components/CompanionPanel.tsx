@@ -54,6 +54,7 @@ import { subscribeVoiceFronting, voiceFronting } from "../voiceFrontFlag";
 import { companionChipText, hearingNow } from "./CompanionChip";
 import { useCompanionReading } from "./CompanionReading";
 import { type CompanionReading, isBeingSaid } from "../companionReading";
+import { CompanionAnswer } from "./CompanionAnswer";
 import { CompanionMemories } from "./CompanionMemories";
 import {
   CallAppButton,
@@ -585,11 +586,22 @@ export function CompanionPanel({
                     </p>
                   ) : null}
                   {entry.answer ? (
-                    <CompanionLineText
+                    <CompanionAnswer
                       className="companion-panel-answer"
                       text={entry.answer}
                     />
                   ) : null}
+                </li>
+              ) : entry.kind === "answer" ? (
+                <li key={entry.id} className="companion-panel-line is-answer">
+                  <span className="companion-panel-time">
+                    {clock(entry.at)}
+                  </span>
+                  <span className="companion-panel-who">{name}</span>
+                  <p className="companion-panel-reading-head">
+                    {entry.agent}'s answer, whole:
+                  </p>
+                  <CompanionAnswer text={entry.text} />
                 </li>
               ) : (
                 <li

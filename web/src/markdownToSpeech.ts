@@ -5,6 +5,15 @@ const MAX_TABLE_ROWS = 12;
 const MAX_TABLE_COLUMNS = 6;
 const MAX_TABLE_CELL = 160;
 
+/**
+ * Written references read as their number: "!13460" (a merge request),
+ * "#42" (an issue). Text shown is written as usual; only speech drops the
+ * sign, which the voice would otherwise read or trip on.
+ */
+export function speechRefs(text: string): string {
+  return text.replace(/(^|[\s([])[!#](\d+)\b/g, "$1$2");
+}
+
 function spokenText(text: string, decodeEntities = true): string {
   const entities: Record<string, string> = {
     amp: "&",
@@ -24,7 +33,7 @@ function spokenText(text: string, decodeEntities = true): string {
         )
     : text;
   // Only omit long ASCII values; prose in other languages may have no spaces.
-  return decoded
+  return speechRefs(decoded)
     .replace(/https?:\/\/[^\s<>]+/gi, (url) => {
       try {
         return `link to ${new URL(url).hostname}`;

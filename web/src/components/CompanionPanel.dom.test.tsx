@@ -27,6 +27,7 @@ if (
       Event: browser.Event,
       KeyboardEvent: browser.KeyboardEvent,
       Text: browser.Text,
+      DOMParser: browser.DOMParser,
       getSelection: () => browser.getSelection(),
       getComputedStyle: browser.getComputedStyle.bind(browser),
       IS_REACT_ACT_ENVIRONMENT: true,
@@ -263,7 +264,9 @@ if (
             job.querySelector(".companion-panel-session")?.textContent,
             job.querySelector(".companion-panel-status")?.textContent,
             job.querySelector(".companion-panel-words")?.textContent,
-            job.querySelector(".companion-panel-answer")?.textContent ?? "",
+            (
+              job.querySelector(".companion-panel-answer")?.textContent ?? ""
+            ).trim(),
           ].join(" | "),
         );
       expect(shown()).toEqual([
@@ -506,6 +509,62 @@ if (
       unmount: () => act(async () => root.unmount()),
     };
   }
+
+  test("an agent's whole answer is rendered as written and folded, never pasted as a flat line", async () => {
+    await installBrowser();
+    const React = await import("react");
+    const { act } = React;
+    const { createRoot } = await import("react-dom/client");
+    const companion = await import("../companionCall");
+    const { setVoiceFronting } = await import("../voiceFrontFlag");
+    const { CompanionPanel } = await import("./CompanionPanel");
+    companion.__resetCompanionCallForTests();
+    setVoiceFronting(true);
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    try {
+      await act(async () => {
+        root.render(<CompanionPanel onClose={() => {}} />);
+      });
+      const long = [
+        "**Why it bothers him**",
+        "",
+        ...Array.from({ length: 12 }, (_, at) => `- point ${at + 1}`),
+      ].join("\n");
+      await act(async () => {
+        companion.logCompanion({ kind: "answer", agent: "misc", text: long });
+        companion.logCompanion({ kind: "said", text: "Short." });
+      });
+      const card = host.querySelector(".companion-panel-line.is-answer")!;
+      expect(
+        card.querySelector(".companion-panel-reading-head")?.textContent,
+      ).toBe("misc's answer, whole:");
+      // Its list stays a list, its bold stays bold.
+      expect(card.querySelectorAll("li")).toHaveLength(12);
+      expect(card.querySelector("strong")?.textContent).toBe(
+        "Why it bothers him",
+      );
+      const body = card.querySelector(".companion-answer-body")!;
+      expect(body.classList.contains("is-folded")).toBe(true);
+      const toggle = card.querySelector(
+        ".companion-answer-toggle",
+      ) as HTMLButtonElement;
+      expect(toggle.textContent).toBe("Show the whole answer");
+      await act(async () => toggle.click());
+      expect(body.classList.contains("is-folded")).toBe(false);
+      expect(toggle.getAttribute("aria-expanded")).toBe("true");
+      // A short one is not folded.
+      await act(async () => {
+        companion.logCompanion({ kind: "answer", agent: "gst", text: "Oui." });
+      });
+      const cards = host.querySelectorAll(".companion-panel-line.is-answer");
+      expect(cards[1]!.querySelector(".companion-answer-toggle")).toBeNull();
+    } finally {
+      await act(async () => root.unmount());
+      host.remove();
+    }
+  });
 
   test("asked with Vim keys: the companion's box is the agent chats' Vim box, focused in insert mode, and Enter sends", async () => {
     const text = await import("../companionText");
