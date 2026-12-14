@@ -6,6 +6,26 @@ version with the inventory digest the check computes (`inventory: <sha256>`,
 also in `contract.json`), what changed, and the family it concerns, so the
 Rust owner of that family can take it over.
 
+## 1.113
+
+inventory: a7e4cf07031ec2f410b3f22b09f980ecd5034dc8113bb9e766616f36a261391f
+
+Reactions on a conversation's messages.
+
+- rpc `agent_chat.react`: puts an emoji on a message of the pane's
+  conversation (`on`, by default) or takes it off; replies with the
+  session's reactions. Family: agent_chat.
+- push `event:agent_chat.reactions`: the session's reactions changed, all
+  of them. `AgentChatState.reactions` has them on a subscription. Family:
+  agent_chat.
+- storage `data:conversation-reactions`: one file per agent session.
+  Family: conversation.
+- The reactions not told yet go to the agent before the user's next
+  message (a turn's or one that steers it), as a `<roamgate-reactions>`
+  block that the history shows as a "reactions" notice
+  (`injectedMessage`, vectors `vectors/agent-message.json`). Family:
+  agent_sessions.
+
 ## 1.112
 
 inventory: 2ee601f0ccf5dad317af00259ffc5874e7413df6afd89d99ee20da977a33a87c
