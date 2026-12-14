@@ -121,16 +121,13 @@ if (process.env.ROAMGATE_DICTATION_DOM_TEST !== "1") {
         container.querySelector(".rc-editor-box .dictation-status")
           ?.textContent,
       ).toContain("Loading the voice models");
-      // Listening: the microphone is Send, which saves the comment as
-      // Cmd/Ctrl+Enter does, in the one tap.
+      // Listening: the microphone stops, and the text goes in, nothing saved.
       expect(onEditor()?.getAttribute("aria-pressed")).toBe("true");
-      expect(onEditor()?.getAttribute("aria-label")).toBe("Send what you said");
-      expect(onEditor()?.querySelector(".lucide-send")).not.toBeNull();
-      expect(commits).toEqual([]);
+      expect(onEditor()?.querySelector(".lucide-mic")).not.toBeNull();
       await click(onEditor()!);
       expect(comment).toBe("I think hello there");
       expect(container.querySelector(".dictation-status")).toBeNull();
-      expect(commits).toEqual([true]);
+      expect(commits).toEqual([]);
       expect(onEditor()?.title).toBe("Dictate");
 
       // Nothing heard: said so, nothing typed.
@@ -141,8 +138,7 @@ if (process.env.ROAMGATE_DICTATION_DOM_TEST !== "1") {
       expect(
         container.querySelector(".dictation-status.is-error")?.textContent,
       ).toBe("Nothing was heard");
-      // Nor is anything sent.
-      expect(commits).toEqual([true]);
+      expect(commits).toEqual([]);
       said = { text: "hello there", cleaned: true };
 
       // Any other box: the microphone shows on the focused one, and the
@@ -193,8 +189,7 @@ if (process.env.ROAMGATE_DICTATION_DOM_TEST !== "1") {
       await click(floating()!);
       expect(title).toBe("Fix the hello there bug");
       expect(input.selectionStart).toBe(19);
-      // A box with no send of its own: the microphone stays a microphone,
-      // listening too, and stopping only puts the text in.
+      // Stopping only puts the text in.
       expect(floating()?.title).toBe("Dictate");
 
       // Not on a box that wants none, nor on a number.

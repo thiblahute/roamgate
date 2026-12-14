@@ -1,17 +1,3 @@
-import { useRenderTrace } from "../renderTrace";
-import { voiceFronting } from "../voiceFrontFlag";
-import { enterChatParts, scrollChatPage } from "./chatPaging";
-import {
-  Suspense,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type MouseEvent as ReactMouseEvent,
-} from "react";
-import { useVimKeys } from "../vimKeys";
-import { lazyWithReload } from "../lazyWithReload";
 import {
   AtSign,
   Camera,
@@ -28,15 +14,40 @@ import {
   TriangleAlert,
   X,
 } from "lucide-react";
+import {
+  type MouseEvent as ReactMouseEvent,
+  Suspense,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { shellLine } from "../../../shared/bashMode";
+import { openAssistant } from "../assistant";
+import { adjustAssistantMentions } from "../assistantMentions";
+import { messageImagePieces } from "../chatImages";
+import { type AgentCommandWithArgs, matchCommands } from "../claudeCommands";
+import {
+  attachmentDisplay,
+  type ComposerAttachment,
+  type ComposerAttachmentKind,
+  rememberComposerAttachment,
+  withoutAttachment,
+} from "../composerAttachments";
+import { useLayoutPreferences } from "../layoutPreferences";
+import { lazyWithReload } from "../lazyWithReload";
+import { openMrReviews } from "../mrReviewsOpen";
+import { setPaneView } from "../paneView";
+import { useRenderTrace } from "../renderTrace";
 import { shortCwd } from "../shortCwd";
 import { detectShortcutPlatform } from "../shortcutBindings";
-import { useLayoutPreferences } from "../layoutPreferences";
 import {
   shortcutLabel,
   shortcutMatches,
   useShortcutPreferences,
 } from "../shortcutPreferences";
+import { store } from "../store";
 import {
   beginTerminalComposerUpload,
   finishTerminalComposerUpload,
@@ -55,41 +66,30 @@ import {
   writeTerminalComposerSelection,
 } from "../terminalComposer";
 import { terminalUploadedPathsText } from "../terminalFileDrop";
-import { messageImagePieces } from "../chatImages";
 import {
   tooManyImagesMessage,
   uploadedPaths,
   uploadFailureMessage,
   uploadInOrder,
 } from "../uploadInOrder";
-import { UploadProgressBar, useUploadProgress } from "./UploadProgressBar";
-import {
-  attachmentDisplay,
-  type ComposerAttachment,
-  type ComposerAttachmentKind,
-  rememberComposerAttachment,
-  withoutAttachment,
-} from "../composerAttachments";
-import { type AgentCommandWithArgs, matchCommands } from "../claudeCommands";
-import { agentPromptWarning, agentStateKind } from "./agentSession";
-import { useTouchReleaseSubmit } from "./useTouchReleaseSubmit";
-import { DictationButton, DictationStatus, useDictation } from "./Dictation";
+import { useVimKeys } from "../vimKeys";
 import type { Heard } from "../voiceChat";
+import { voiceFronting } from "../voiceFrontFlag";
 import {
   type RouterNoteTarget,
   showRouterNote,
   useRouterNote,
 } from "../voiceRoute";
-import { openAssistant } from "../assistant";
-import { adjustAssistantMentions } from "../assistantMentions";
+import { agentPromptWarning, agentStateKind } from "./agentSession";
+import { enterChatParts, scrollChatPage } from "./chatPaging";
+import { DictationButton, DictationStatus, useDictation } from "./Dictation";
 import {
   type ComposerMentions,
   type MentionField,
   useMentionPicker,
 } from "./MessageMentions";
-import { openMrReviews } from "../mrReviewsOpen";
-import { setPaneView } from "../paneView";
-import { store } from "../store";
+import { UploadProgressBar, useUploadProgress } from "./UploadProgressBar";
+import { useTouchReleaseSubmit } from "./useTouchReleaseSubmit";
 
 /** Shows where a card's full answer is: Ranger's chat, or a session's. */
 function openRouterNote(target: RouterNoteTarget) {
@@ -105,11 +105,13 @@ function openRouterNote(target: RouterNoteTarget) {
   setPaneView(target.connectionId, target.paneId, "chat");
   void store.jumpToConnectionPane(target.connectionId, target.paneId);
 }
+
 import type { VoiceState } from "./useVoiceChat";
 import "./AgentHistoryComposer.css";
 
 // CodeMirror comes with the first box that needs Vim keys.
 import type { ComposerVimHandle } from "./ComposerVimEditor";
+
 const ComposerVimEditor = lazyWithReload("composer-vim-editor", () =>
   import("./ComposerVimEditor").then((module) => ({
     default: module.ComposerVimEditor,
@@ -339,8 +341,8 @@ export function AgentHistoryComposer({
       );
       writeTerminalComposerSelection(draftKey, caret, caret);
     },
-    // Once the dictated text is in, the microphone sends it, as Send
-    // (Steer while the agent works) does.
+    // Send (Steer while the agent works) tapped while it listens: the
+    // dictated text goes in and is sent with it.
     ...(sendBlocked ? {} : { send: () => void send(false) }),
   });
   const shellCommand = shellMode ? shellLine(text) : null;
@@ -1499,9 +1501,18 @@ export function AgentHistoryComposer({
               ? "Steer: join the current answer after its next step (Enter)"
               : sendTitle
           }
-          disabled={sendDisabled || confirming || sendBlocked}
+          // While a dictation listens, Send stays usable: it finishes the
+          // dictation and sends what was said, in one tap; the microphone
+          // still only stops it.
+          disabled={
+            (sendDisabled && !dictation.listening) || confirming || sendBlocked
+          }
           onMouseDown={keepTextareaFocus}
-          {...touchSubmit.buttonProps(() => void send(false))}
+          {...touchSubmit.buttonProps(() =>
+            dictation.listening
+              ? void dictation.toggle({ send: true })
+              : void send(false),
+          )}
         >
           {shellMode ? (
             <Terminal size={13} aria-hidden="true" />
