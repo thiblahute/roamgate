@@ -47,6 +47,17 @@ export type CompanionLogEntry =
   | {
       id: number;
       at: number;
+      /**
+       * An agent's answer shown whole, as the user asked to see it: its
+       * text as written (markdown), folded in the panel.
+       */
+      kind: "answer";
+      agent: string;
+      text: string;
+    }
+  | {
+      id: number;
+      at: number;
       kind: "job";
       /**
        * `<connection>/<pane>`, or "ranger" and "reviews" for Ranger and the
@@ -250,6 +261,7 @@ export function setCompanionLine(line: string | null) {
 export function logCompanion(
   entry:
     | { kind: "heard" | "said"; text: string }
+    | { kind: "answer"; agent: string; text: string }
     | Omit<Extract<CompanionLogEntry, { kind: "job" }>, "id" | "at">
     | CompanionWebEntry,
   at = Date.now(),
@@ -302,6 +314,8 @@ export function companionRecent(
           return `- The user${ago(entry.at)}: ${JSON.stringify(clip(entry.text))}`;
         case "said":
           return `- You said${ago(entry.at)}: ${JSON.stringify(clip(entry.text))}`;
+        case "answer":
+          return `- You showed ${entry.agent}'s answer whole${ago(entry.at)}: ${JSON.stringify(clip(entry.text))}`;
         case "job":
           return `- You gave ${entry.label}${ago(entry.at)}: ${JSON.stringify(clip(entry.words))}, ${entry.status}${
             entry.answer ? `: ${JSON.stringify(clip(entry.answer))}` : ""
