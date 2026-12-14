@@ -4124,6 +4124,14 @@ and sends the box once React has drawn it (nothing is sent when nothing
 was heard or the dictation was cancelled). The microphone only stops the
 dictation and puts the text in.
 
+The page measures the microphone's level where it takes its samples
+(`web/src/voiceLevel.ts`, the scale of the Android app's `level.rs`: the
+RMS of each 100 ms in dBFS, -55 dB reading 0 and -18 dB reading 1, rising
+at once and falling slowly) and reports it from the first samples, before
+the server answers (`DictationOptions.onLevel`). Dictate draws it as a ring
+that grows with the voice, amber while the connection is still opening;
+a change under 0.04 is not redrawn.
+
 In the Android app's WebView, the back gesture cancels the page's
 dictations (`web/src/appDictation.ts`, the app's `DictationBack.kt`):
 the page calls `window.RoamgateApp.dictating(true)` when its first

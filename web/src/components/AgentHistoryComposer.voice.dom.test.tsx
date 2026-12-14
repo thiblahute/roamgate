@@ -44,8 +44,16 @@ if (
     );
     const finish = mock(() => finished);
     const cancelled = mock(() => {});
+    // What the dictation was told to report: its level and connection.
+    let options: import("../dictation").DictationOptions = {};
     const startDictation = mock(
-      async (_target: unknown, onHeard: (text: string) => void) => {
+      async (
+        _target: unknown,
+        onHeard: (text: string) => void,
+        _onLoading?: unknown,
+        given: import("../dictation").DictationOptions = {},
+      ) => {
+        options = given;
         onHeard("hello there um");
         return { finish, cancel: cancelled };
       },
@@ -140,6 +148,32 @@ if (
         container.querySelector(".agent-history-composer-dictation")
           ?.textContent,
       ).toContain("hello there um");
+      // The microphone's level: a ring that grows with the voice, amber
+      // while the server is still being reached, from the first samples.
+      expect(dictate()?.classList.contains("is-hearing")).toBe(false);
+      await React.act(async () => {
+        options.onConnecting?.(true);
+        options.onLevel?.(0.5);
+      });
+      expect(dictate()?.classList.contains("is-hearing")).toBe(true);
+      expect(dictate()?.classList.contains("is-waiting")).toBe(true);
+      expect(dictate()?.style.getPropertyValue("--dictation-level")).toBe(
+        "0.50",
+      );
+      await React.act(async () => {
+        options.onConnecting?.(false);
+        options.onLevel?.(0.9);
+      });
+      expect(dictate()?.classList.contains("is-waiting")).toBe(false);
+      expect(dictate()?.style.getPropertyValue("--dictation-level")).toBe(
+        "0.90",
+      );
+      // A change too small to see is not drawn.
+      await React.act(async () => options.onLevel?.(0.92));
+      expect(dictate()?.style.getPropertyValue("--dictation-level")).toBe(
+        "0.90",
+      );
+
       // Listening: the microphone still stops, and the box's Send is usable
       // though the box is empty.
       const sendButton = () =>
@@ -152,6 +186,8 @@ if (
       // The microphone: the cleaned text in the box, nothing sent.
       await click(dictate()!);
       expect(finish).toHaveBeenCalledTimes(1);
+      // Being cleaned, then done: no ring.
+      expect(dictate()?.classList.contains("is-hearing")).toBe(false);
       expect(readTerminalComposerDraft(draftKey)).toBe("hello there");
       expect(onSend).not.toHaveBeenCalled();
       expect(onToggle).not.toHaveBeenCalled();

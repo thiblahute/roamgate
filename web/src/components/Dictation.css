@@ -5,6 +5,28 @@
   border-color: var(--accent);
 }
 
+/* The microphone's level (voiceLevel.ts), from its first samples: a ring
+   that grows with the voice, thin in silence so the open microphone shows,
+   amber while the server is still being reached. */
+.dictation-button.is-hearing {
+  --dictation-ring: var(--accent);
+  box-shadow: 0 0 0 calc(1px + var(--dictation-level, 0) * 6px)
+    color-mix(in srgb, var(--dictation-ring) 45%, transparent);
+  transition: box-shadow 90ms ease-out;
+}
+
+.dictation-button.is-hearing.is-waiting {
+  --dictation-ring: var(--warning-text);
+  color: var(--warning-text);
+  border-color: var(--warning-text);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dictation-button.is-hearing {
+    transition: none;
+  }
+}
+
 /* On a box other than the message box: small, at its right edge. */
 .dictation-button.is-on-field {
   display: inline-grid;

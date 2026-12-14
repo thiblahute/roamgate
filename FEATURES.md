@@ -879,7 +879,10 @@ Inspector state is scoped to each checkout; see
   self-corrections gone, spoken punctuation written, each language kept)
   goes in at the cursor. While it listens, the message box's Send stays
   usable: tapped, it stops the dictation and sends what you said in one
-  tap, while the microphone itself only stops it. In the Android app, the back
+  tap, while the microphone itself only stops it. From the first word a
+  ring around the microphone grows with your voice, amber while the
+  server is still being reached, so you see at once that you are heard.
+  In the Android app, the back
   gesture while it listens cancels the dictation, nothing typed. It
   hides during a voice call, which listens instead. The same microphone
   is on every comment box and shows at the right edge of any other text
