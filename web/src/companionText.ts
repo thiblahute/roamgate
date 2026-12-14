@@ -45,6 +45,7 @@ import {
   REVIEWS_VOICE_SESSION,
   routeSpeech,
   type VoiceRoute,
+  tellVoiceEvent,
   type VoiceSessionInfo,
   voiceSessionId,
   voiceSessions,
@@ -80,10 +81,19 @@ export type CompanionTextDeps = {
   withImages: typeof wordsWithImages;
   /** The answers that came while the user was away (voiceWaiting.ts). */
   waiting: WaitingDeps;
+  /**
+   * What the companion says of a session's answer, in its own words
+   * (the front, as on a call); "" to say nothing.
+   */
+  tell: typeof tellVoiceEvent;
+  /** Whether a call is up: its answers are told there already. */
+  inCall: () => boolean;
 };
 
 const defaults: CompanionTextDeps = {
   route: routeSpeech,
+  tell: tellVoiceEvent,
+  inCall: () => companionCallState().open,
   forward: forwardWork,
   waiting: waitingDeps,
   follow: followErrand,
@@ -205,14 +215,24 @@ export async function sendCompanionText(
     }
     void deps
       .follow(job, () => {})
-      .then((answer) =>
+      .then(async (answer) => {
+        // Kept as written: the panel shows it folded, rendered.
         updateCompanionJob(
           logged,
-          answer
-            ? { status: "answered", answer: plainText(answer) }
-            : { status: "no answer" },
-        ),
-      );
+          answer ? { status: "answered", answer } : { status: "no answer" },
+        );
+        // The companion tells what it means in its own words, as on a
+        // call; a call up tells it there already.
+        if (!answer || deps.inCall()) return;
+        const { reply } = await deps.tell(
+          answer,
+          current,
+          sessions,
+          stateForFront(current, sessions),
+          { kind: "answer", agent: label },
+        );
+        if (reply.trim()) say(reply.trim());
+      });
     return route;
   }
   switch (route.to) {
@@ -241,16 +261,21 @@ export async function sendCompanionText(
               deps.waiting,
             )
           : null;
-      const answer = taken
-        ? { agent: taken.label, text: plainText(taken.answer) }
-        : own;
-      say(
-        answer
-          ? `${answer.agent}: ${answer.text}`
-          : french
+      const answer = taken ? { agent: taken.label, text: taken.answer } : own;
+      // Shown whole as written, folded: never pasted as the companion's
+      // own words.
+      if (answer)
+        logCompanion({
+          kind: "answer",
+          agent: answer.agent,
+          text: answer.text,
+        });
+      else
+        say(
+          french
             ? "Je n'ai pas encore de réponse à lire."
             : "There is no answer to read yet.",
-      );
+        );
       return route;
     }
     case "dismiss":

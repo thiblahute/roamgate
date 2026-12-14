@@ -56,6 +56,8 @@ function setup(route: VoiceRoute) {
     },
     show: (connectionId, paneId) =>
       calls.push(`show ${connectionId}/${paneId}`),
+    tell: async () => ({ reply: "" }),
+    inCall: () => false,
   };
   return { calls, deps };
 }
@@ -138,6 +140,54 @@ describe("typing to the companion", () => {
     expect(lines()).toEqual([
       "heard: Lance les tests du serveur.",
       "said: Je lance ça.",
+      "job local/w2:p2 answered: Lance les tests du serveur.",
+    ]);
+  });
+
+  test("a session's answer is told in the companion's words, kept whole in its card", async () => {
+    const { calls, deps } = setup({
+      to: "send",
+      pane: "local/w2:p2",
+      reply: "Je demande.",
+    } as VoiceRoute);
+    const told: string[] = [];
+    deps.follow = async () =>
+      "- Xavier posts **Claude** output as review replies\n- slomo objects";
+    deps.tell = async (event, _current, _sessions, _context, about) => {
+      told.push(`${about?.kind} ${about?.agent}: ${event}`);
+      return {
+        reply:
+          "D'après roamgate, Xavier colle ce que Claude écrit dans ses revues, et slomo n'en veut plus.",
+      };
+    };
+    await sendCompanionText("Qu'est-ce qui se passe avec Xavier ?", deps);
+    await settle();
+    expect(told).toEqual([
+      "answer roamgate: - Xavier posts **Claude** output as review replies\n- slomo objects",
+    ]);
+    const log = companionCallState().log;
+    const job = log.find((entry) => entry.kind === "job");
+    expect(job && job.kind === "job" ? job.answer : null).toBe(
+      "- Xavier posts **Claude** output as review replies\n- slomo objects",
+    );
+    expect(lines().slice(-1)).toEqual([
+      "said: D'après roamgate, Xavier colle ce que Claude écrit dans ses revues, et slomo n'en veut plus.",
+    ]);
+    expect(calls.filter((call) => call.startsWith("forward"))).toHaveLength(1);
+  });
+
+  test("on a call, a session's answer is told there, not again here", async () => {
+    const { deps } = setup({ to: "current", reply: "Je lance ça." });
+    let asked = 0;
+    deps.tell = async () => {
+      asked += 1;
+      return { reply: "Ça passe." };
+    };
+    deps.inCall = () => true;
+    await sendCompanionText("Lance les tests du serveur.", deps);
+    await settle();
+    expect(asked).toBe(0);
+    expect(lines().slice(-1)).toEqual([
       "job local/w2:p2 answered: Lance les tests du serveur.",
     ]);
   });
@@ -262,8 +312,9 @@ describe("typing to the companion", () => {
     const byJob = setup({ to: "read", job: "55fe1613" });
     await sendCompanionText("lis-la", { ...byJob.deps, waiting });
     await settle();
+    // Shown whole, as written, never pasted as the companion's words.
     expect(lines().slice(-1)).toEqual([
-      "said: roamgate: La page a rechargé sur un déploiement.",
+      "answer: La page a **rechargé** sur un déploiement.",
     ]);
     expect(waitingCalls).toEqual(["text 55fe1613", "heard 55fe1613"]);
     // Or its agent; or nothing else kept here: the latest waiting one.
@@ -274,7 +325,7 @@ describe("typing to the companion", () => {
     });
     await settle();
     expect(lines().slice(-1)).toEqual([
-      "said: roamgate: La page a rechargé sur un déploiement.",
+      "answer: La page a **rechargé** sur un déploiement.",
     ]);
     expect(waitingCalls.slice(2)).toEqual([
       "list",
