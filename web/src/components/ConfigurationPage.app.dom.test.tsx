@@ -41,7 +41,7 @@ if (process.env.ROAMGATE_CONFIG_APP_DOM_TEST !== "1") {
         writable: true,
       });
     }
-    const { ConfigurationDialog } = await import("./ConfigurationDialog");
+    const { ConfigurationPage } = await import("./ConfigurationPage");
     const { createRoot } = await import("react-dom/client");
     const { act } = React;
     const noop = () => {};
@@ -67,8 +67,8 @@ if (process.env.ROAMGATE_CONFIG_APP_DOM_TEST !== "1") {
       onTerminalThemeSelectionChange: noop,
       onCustomTerminalThemesChange: noop,
       onClose: noop,
-      initialTab: "Connection",
-    } as unknown as React.ComponentProps<typeof ConfigurationDialog>;
+      initialSection: "Connection",
+    } as unknown as React.ComponentProps<typeof ConfigurationPage>;
     const entry = () =>
       Array.from(document.querySelectorAll("button")).find((button) =>
         button.textContent?.includes("Android app settings"),
@@ -79,7 +79,7 @@ if (process.env.ROAMGATE_CONFIG_APP_DOM_TEST !== "1") {
       document.body.appendChild(container);
       const root = createRoot(container);
       await act(async () => {
-        root.render(<ConfigurationDialog {...props} />);
+        root.render(<ConfigurationPage {...props} />);
       });
       return () => {
         act(() => root.unmount());

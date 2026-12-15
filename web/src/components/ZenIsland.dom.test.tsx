@@ -293,7 +293,7 @@ if (
     );
     document.elementFromPoint = () => null;
 
-    const configuration = {} as React.ComponentProps<typeof ConfigMenu>;
+    const triggerRef = React.createRef<HTMLButtonElement>();
     const App = ({
       zen,
       docked = false,
@@ -304,7 +304,8 @@ if (
       <div className={`app${zen ? " zen" : ""}`}>
         <header className="topbar">
           <ConfigMenu
-            {...configuration}
+            triggerRef={triggerRef}
+            onOpenConfiguration={() => {}}
             zenMode={zen}
             onZenModeChange={() => {}}
             onShowShortcuts={() => {}}
@@ -371,7 +372,7 @@ if (
       expect(opened.parentElement).toBe(document.querySelector(".app"));
       expect(topbar().contains(document.activeElement)).toBe(false);
       expect(document.activeElement).toBe(button);
-      expect(opened.textContent).toContain("Configuration");
+      expect(opened.textContent).toContain("Preferences");
       expect(opened.textContent).toContain("Zen mode");
       // Under the button, its right edge on the button's.
       expect(opened.style.left).toBe(`${928 - 380}px`);

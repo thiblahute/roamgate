@@ -37,7 +37,7 @@ A Web/PWA client for a running [Herdr](https://herdr.dev) server.
   When a view with its own header fills the top of the screen (the expanded
   inspector, the review, a pane's chat, a file's Review only bar), those two
   buttons sit at the end of that header instead of hanging over it.
-- **Configuration > Integrations > Automatic tab renaming** names default tabs
+- **Preferences > Integrations > Automatic tab renaming** names default tabs
   from the focused agent's bound session title, or its own terminal title.
   Existing custom labels are preserved. After a bridge restart, previously named
   tabs are also preserved rather than adopted again. The setting is shared by
@@ -110,7 +110,7 @@ connection you are on.
 
 ### Workspace Scope
 
-**Switch between workspaces** in Menu → Configuration → Behavior turns the
+**Switch between workspaces** in Menu → Preferences → Behavior turns the
 switcher into a workspace switcher: one entry per workspace, most recently used
 first across every connection, landing on the pane you last used there. One
 press returns to the workspace you were on just before; each extra press while
@@ -147,7 +147,7 @@ wherever it lives.
 - Scroll with wheel, trackpad, touch, or page shortcuts. Mouse-aware apps
   receive clicks and drags; hold Option (macOS) or Shift to select text instead.
 - On macOS, Option types characters (`@`, `[`, `~` on many layouts) by default.
-  **Menu > Configuration > Behavior > Option key as Alt in terminals** makes it
+  **Menu > Preferences > Behavior > Option key as Alt in terminals** makes it
   send Alt-modified keys instead, for shell and Herdr Alt bindings.
 - Paste images or drop files onto a pane to upload them to that pane's host and
   insert their quoted paths (without pressing Enter). Dropping explorer rows
@@ -691,7 +691,7 @@ Inspector state is scoped to each checkout; see
   commands that match what follows (Claude Code's own, then the session's
   skills and custom commands, read from its transcript); a click, or the
   arrows and Tab or Enter, fill in `/name`, Enter on a whole name sends it,
-  and Esc closes the list. **Vim keys** in Configuration > Behavior (on by
+  and Esc closes the list. **Vim keys** in Preferences > Behavior (on by
   default; one setting for every device, which the review's `:vim` and
   `:set novim` change too) makes chat message boxes Vim editors: insert mode
   first, `:w` sends, Alt+Enter queues while the agent answers (and sends
@@ -732,7 +732,7 @@ Inspector state is scoped to each checkout; see
   at a time, at the server's reading speed, and the sentence being read is
   highlighted; otherwise the browser's speech synthesis reads, with the voice
   and speaking rate saved for this browser (unavailable voices fall back to
-  the browser default). **Configuration > Speech** says which
+  the browser default). **Preferences > Speech** says which
   engine reads and whether voice chat can listen, sets the browser voice and
   rate, and with the server engine its reading speed and whether this browser
   reads with its own voices instead. **Set up voice** there (or
@@ -782,7 +782,7 @@ Inspector state is scoped to each checkout; see
   A menu shows as a question even before the agent's hooks report it blocked
   (a new session asking to trust its folder). Each pane
   remembers its view; until switched, an agent pane opens as a chat on a
-  phone, and on the desktop as **Open agents as a chat** in Configuration >
+  phone, and on the desktop as **Open agents as a chat** in Preferences >
   Behavior (off by default) says. Review
   feedback sent to a pane shown as a chat is pre-filled in its message box;
   its **Send** button sends it at once.
@@ -807,7 +807,7 @@ Inspector state is scoped to each checkout; see
   (Esc, or `d` on a permission card) puts either away unanswered: the agent
   is told the user dismissed it and goes on, and its chat shows the step as
   _Dismissed_. In conversation mode (Claude and AGY), a permission nobody
-  answers in time (15 minutes by default; **Configuration > Integrations >
+  answers in time (15 minutes by default; **Preferences > Integrations >
   Deny unanswered permissions**, or never) is denied: its card goes, and the
   agent is told nobody answered, to do the work another way if it can, and
   otherwise to say in the chat what it needs and go on with the rest. A
@@ -1199,7 +1199,7 @@ Inspector state is scoped to each checkout; see
   table once it is complete, a code block announced once its fence closes;
   speaking up while Claude only writes interrupts the turn and starts the
   next one, while it runs a tool steers that turn, and "stop" interrupts it.
-  **Start claude in conversation mode** (Configuration > Integrations, off
+  **Start claude in conversation mode** (Preferences > Integrations, off
   by default): a `claude` you start by hand in a Herdr pane, here or on an
   SSH host, goes to conversation mode as soon as it is up, with the flags
   it was started with (`--model`, `--permission-mode`, `-c`, `--resume`);
@@ -1208,7 +1208,7 @@ Inspector state is scoped to each checkout; see
   `ROAMGATE_CLAUDE_START=terminal claude`, and for a session just handed
   back. See [Starting claude in conversation
 mode](docs/DEPLOYMENT.md#starting-claude-in-conversation-mode).
-  **Agent profiles** (Configuration > Integrations): run Claude Code
+  **Agent profiles** (Preferences > Integrations): run Claude Code
   against another backend (an Anthropic-compatible gateway, its models in
   each of Claude Code's model slots, its token in a secret file), picked
   from the gateway's own model list. The default profile starts new
@@ -1295,7 +1295,7 @@ profiles](docs/DEPLOYMENT.md#account-profiles).
   the conversation, waking it. Only once per reset, and not if you resumed
   it already. **Resume now** sends it at once; **Don't resume** leaves that
   session to you (**Resume at the reset** undoes it). Ranger sees the pause
-  too. The switch, the margin and the message are in Configuration >
+  too. The switch, the margin and the message are in Preferences >
   Integrations; see [Resuming after a usage
 limit](docs/DEPLOYMENT.md#resuming-after-a-usage-limit).
   A message queued in a Claude chat can be taken back before the agent
@@ -1306,7 +1306,7 @@ limit](docs/DEPLOYMENT.md#resuming-after-a-usage-limit).
   conversation process** and why, with **Recover**, which ends that process
   and resumes the session in a new one with the queued messages; messages
   that wait 30 seconds with Claude not at work show the same warning.
-  **Stop idle conversations** (Configuration > Integrations, after 30
+  **Stop idle conversations** (Preferences > Integrations, after 30
   minutes by default): a conversation idle that long has its headless
   Claude stopped to free its memory, the pane and its chat staying as they
   are. The next message of any kind (typed, spoken, a review comment, the
@@ -1326,12 +1326,12 @@ limit](docs/DEPLOYMENT.md#resuming-after-a-usage-limit).
   its own terminal flags. An agent the session's host does not have is
   shown as **Not installed on** that host and cannot be picked; the
   running agent is never stopped for it. **Share trusted folders between
-  agents** (Configuration > Integrations, on by default): a folder you
+  agents** (Preferences > Integrations, on by default): a folder you
   trusted in Claude, Codex, AGY or Pi (or a folder above it, or a
   worktree's main repository) is marked trusted in the agent Roamgate starts
   or switches to there, so it does not ask again, on every machine; the
   list of each machine's trusted folders is there too, and **Remove**
-  untrusts one in every agent of that machine. **At a usage limit** (Configuration >
+  untrusts one in every agent of that machine. **At a usage limit** (Preferences >
   Integrations, **Wait** by default): a conversation that hits its usage
   limit continues on the agent chosen there instead of waiting for the
   reset, which is then not resumed (an agent the host does not have is
@@ -1439,7 +1439,7 @@ limit](docs/DEPLOYMENT.md#resuming-after-a-usage-limit).
   Enter then pick one. They work from the chat's message box too, and
   are rebindable like the other shortcuts; the header's buttons name
   them in their tooltips.
-- **Claude Code mod**: Configuration > Integrations > Claude Code mod
+- **Claude Code mod**: Preferences > Integrations > Claude Code mod
   installs, on this machine or an SSH host, a Claude Code mod that runs
   inside each Claude session in a Herdr pane. What Roamgate has for a
   session (review and chat comments, other sessions' messages, companion
@@ -1457,7 +1457,7 @@ limit](docs/DEPLOYMENT.md#resuming-after-a-usage-limit).
   NEW`, a merge request URL) and `/threads` lists the threads waiting for
   that session's answer. See [Claude Code
 mod](docs/DEPLOYMENT.md#claude-code-mod).
-- **Menu > Configuration > Integrations** installs, updates, or removes Herdr's
+- **Menu > Preferences > Integrations** installs, updates, or removes Herdr's
   bundled agent integrations (not the agents themselves). See
   [version lookup](docs/ARCHITECTURE.md#agent-integrations).
 
@@ -1573,7 +1573,8 @@ A failed teardown stops removal. See
 
 Opt in per checkout to fetch and merge `origin`'s default branch every 10
 minutes while the workspace is open. Dirty or detached checkouts are skipped,
-conflicts are aborted, and nothing is ever pushed.
+conflicts are aborted, and nothing is ever pushed. Manage saved repositories
+under **Preferences > Automatic branch updates**.
 
 ## File Explorer and Preview
 
@@ -1813,7 +1814,7 @@ again, and comments follow their code or show as outdated.
 - Vim-style keys throughout: counts, `gg`/`G`, Ctrl-d/u/f/b, `{`/`}` hunks, `]`/`[`
   files, word motions, `*`/`#` and `/`/`?` search, `:` commands, `zo`/`zO`/`zR`
   to show more context. Comments are written in a Vim editor (`:novim`, as
-  Configuration's **Vim keys** switch off, on every device, makes it a plain
+  Preferences' **Vim keys** switch off, on every device, makes it a plain
   one, the other keys stay);
   on touch screens its **Esc** button stands in for the missing key.
   `j`/`k` stop on each message under a line as on a line, so `r`, `e` and `dd`
@@ -2905,9 +2906,17 @@ tags or state.
 - Stage, unstage, mark resolved, discard, or delete from file/folder menus.
   Destructive actions require confirmation and are rejected if the file changed.
 
+## Preferences
+
+Open **Menu > Preferences** to edit settings. Select a category in the left
+sidebar or use the category picker at the top on narrow screens. Use **Back to
+workspace**, Esc, or browser Back to return to your session. Save any pending
+edits before switching categories. **Preferences > Speech** holds dictation,
+read-aloud and the server's voices.
+
 ## Mobile and PWA
 
-- **Configuration > Appearance > Layout** selects Automatic, Mobile, or Desktop
+- **Preferences > Layout** selects Automatic, Mobile, or Desktop
   (`?layout=mobile|desktop|auto` overrides it).
 - Agent panes have a **Chat** button immediately to the right of **Direct**
   in the bottom bar. It opens Agent History for reading and replying in a
@@ -2936,7 +2945,7 @@ tags or state.
 - Touch scrolls without opening the keyboard. Long-press selects text for
   **Copy**, **Add comment**, or link actions.
 - Floating terminal shortcuts (a `2×8` grid plus side buttons) are customizable
-  under **Configuration > Behavior > Mobile terminal shortcuts** and can be
+  under **Preferences > Mobile terminal shortcuts** and can be
   dragged to either edge.
 - **Message…** is the editable draft in the bottom bar, with IME,
   dictation, images, and multiline input. Tapping it raises the keyboard and
@@ -2978,7 +2987,7 @@ tags or state.
   executable, even when its default command is not detected on the server.
   Commands are saved in this browser per connection and agent; **Reset** restores
   the detected command. Agent status reporting uses its existing Herdr integration.
-- **Agent submit keys**: **Configuration > Integrations** sets each agent's
+- **Agent submit keys**: **Preferences > Integrations** sets each agent's
   **Submit key** (Enter, Shift+Enter, Alt+Enter, Ctrl+Enter or
   Cmd/Super+Enter), the key composer and chat messages to it end with,
   kept in this browser. Shells and other agents keep Enter. A modified key
@@ -2998,7 +3007,7 @@ tags or state.
   screen capture; each install is notified with the agent's name, and the
   app lists what it installed. A job for a phone that is away waits for
   it 30 minutes. See [phone jobs](docs/ARCHITECTURE.md#phone-jobs).
-- **Configuration > Instance > Title suffix** names each server (for example
+- **Preferences > Instance > Title suffix** names each server (for example
   `Roamgate · Home`); see [instance naming](docs/DEPLOYMENT.md#pwa-instance-names).
 
 ## History and backup
@@ -3009,7 +3018,7 @@ file whose `git log` is its history (who changed what, when), review threads
 with their comments and screenshots, settings without secrets, connections,
 the Reviews' state, the companion's memories and the voice settings. It is
 on by default and commits a few seconds after a change; secrets never go
-in. Configuration, Instance, **History and backup** shows the last commit,
+in. Preferences, Instance, **History and backup** shows the last commit,
 the size and anything kept out, moves it, or commits now; `roamgate history
 status|commit` does the same from a terminal
 ([deployment](docs/DEPLOYMENT.md#local-history)).
@@ -3059,12 +3068,13 @@ search the same way. See
   server. The Inbox badge counts unread events, and **Unread only** filters
   the list. Opening the original session or choosing **Mark as read** clears
   that event's unread status across browsers on the same Roamgate instance.
-- Themes, accents, interface scale (80–150%), terminal font, font size, and
-  terminal color themes. Preferences sync across tabs in the same browser.
+- **Preferences > Appearance** controls the app theme, accent color, and
+  interface scale (80–150%). **Preferences > Terminal** controls the terminal
+  font, text size, and color themes. Preferences sync across tabs in the same browser.
 - A black background option turns the dark theme pure black with neutral
   greys, and the default dark terminal with it; with the default accent,
   highlights are grey too.
-- A flat desktop style (**Layout Preferences > Desktop style**) runs the
+- A flat desktop style (**Preferences > Layout > Desktop style**) runs the
   sidebar, tab bar and panes edge to edge with 1px dividers, marks the active
   split pane with an accent line, and squares every corner except status
   dots and spinners. Phones keep the standard look.
@@ -3144,7 +3154,7 @@ sharing access.
 
 On desktop, press `Cmd+Shift+K` (`Ctrl+Alt+Shift+K` on Windows/Linux) or choose
 **Menu > Shortcut cheat sheet** for the app's shortcuts. Edit bindings under
-**Menu > Configuration > Behavior > Keyboard shortcuts** (up to three per
+**Menu > Preferences > Keyboard shortcuts** (up to three per
 action, with JSON import/export).
 
 The cheat sheet and every view's own keys (`?`, or its **Keys** button, in

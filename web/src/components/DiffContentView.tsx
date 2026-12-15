@@ -5845,7 +5845,7 @@ function DiffContentViewInner({
   useEffect(() => {
     if (embedded || mobile) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || document.querySelector(".shortcut-modal"))
+      if (e.defaultPrevented || document.querySelector(".configuration-page"))
         return;
       if (!shortcutMatches(e, "preview.search")) return;
       const section = sectionRef.current;

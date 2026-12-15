@@ -308,7 +308,11 @@ export function CommandCombobox({
       // long chat's page more than the key itself.
       if (e.defaultPrevented || !shortcutMatches(e, "command.menu") || e.repeat)
         return;
-      if (document.querySelector(".modal-backdrop, .pane-jump-backdrop"))
+      if (
+        document.querySelector(
+          ".configuration-page, .modal-backdrop, .pane-jump-backdrop",
+        )
+      )
         return;
       // A message box (composer, review comment) lets it through: it edits
       // nothing there.

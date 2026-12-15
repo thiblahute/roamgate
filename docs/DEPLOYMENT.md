@@ -704,7 +704,7 @@ not set up by this command.
 
 ## PWA instance names
 
-**Configuration > Instance > Title suffix** turns `Roamgate` into, for example,
+**Preferences > Instance > Title suffix** turns `Roamgate` into, for example,
 `Roamgate · Home` in the page title and PWA name, so several servers are easy to
 tell apart. The suffix (up to 32 characters) is saved on the server and shared by
 all viewers. Set it before installing the PWA; already installed apps (especially
@@ -806,7 +806,7 @@ Roamgate, it returns at once.
 
 ### Starting claude in conversation mode
 
-**Configuration > Integrations > Start claude in conversation mode** (the
+**Preferences > Integrations > Start claude in conversation mode** (the
 `claude_start_mode` key of `settings.json`: `terminal`, the default, or
 `conversation`) makes a `claude` started by hand in a Herdr pane go to
 conversation mode once it is up. Nothing is set up by hand: once the
@@ -849,7 +849,7 @@ chat's switch, takes a session back to the terminal as usual.
 
 ### Claude Code mod
 
-**Configuration > Integrations > Claude Code mod** installs Roamgate's
+**Preferences > Integrations > Claude Code mod** installs Roamgate's
 Claude Code mod on the connection's host (this machine, or the SSH host).
 It needs Claude Code 2.1.304 or newer (`claude update`) and a Unix host.
 **Install** runs Claude Code's own command there:
@@ -884,7 +884,7 @@ its own mods keeps it from loading; Roamgate then types as before.
 
 ### Stopping idle conversations
 
-**Configuration > Integrations > Stop idle conversations** (the
+**Preferences > Integrations > Stop idle conversations** (the
 `conversation.idle_stop_minutes` key of `settings.json`, a whole number of
 minutes from 0 to 1440, 30 by default, 0 for never) stops the headless
 claude of a conversation-mode session that sat idle that long, checked once
@@ -903,7 +903,7 @@ another session's message reached it in the last 10 minutes.
 
 ### Denying unanswered permissions
 
-**Configuration > Integrations > Deny unanswered permissions** (the
+**Preferences > Integrations > Deny unanswered permissions** (the
 `conversation.permission_timeout_seconds` key of `settings.json`, a whole
 number of seconds from 0 to 86400, 900 by default, 0 for never) is how long
 a permission a conversation-mode agent (Claude or AGY) asks for waits in the
@@ -932,7 +932,7 @@ and `bypassPermissions` modes.
 When a Claude session stops on a usage limit (the 5-hour or the weekly
 one), in a terminal or in conversation mode, on any connection, Roamgate
 resumes it once the limit resets. Set it in
-**Configuration > Integrations > Resume sessions after a usage limit**, or
+**Preferences > Integrations > Resume sessions after a usage limit**, or
 under `limit_resume` in `settings.json`:
 
 ```json
@@ -972,7 +972,7 @@ A profile says how Roamgate starts Claude Code: mostly the environment it
 starts with (another endpoint, its token, the models of Claude Code's model
 slots), and optionally another program. The built-in **Claude** profile is
 plain `claude`; with no other profile, every agent starts exactly as it
-always did. Edit them in **Configuration > Integrations > Agent profiles**,
+always did. Edit them in **Preferences > Integrations > Agent profiles**,
 or under `profiles` in `settings.json`:
 
 ```json
@@ -1151,7 +1151,7 @@ account (see "Your own sign-in").
 
 #### Signing in
 
-**Configuration > Integrations > Agent profiles** shows each account's
+**Preferences > Integrations > Agent profiles** shows each account's
 sign-in (`settings.profiles.get`: its directory and `auth`) with **Sign
 in** (again) and **Sign out** buttons; the profile editor's **Account**
 field makes a profile an account profile. Wherever an account is said to
@@ -1445,7 +1445,7 @@ none. agy accounts stay on the machine that holds them.
 
 #### Moving from clauth
 
-When `~/.clauth` is there, **Configuration > Integrations > Agent
+When `~/.clauth` is there, **Preferences > Integrations > Agent
 profiles** offers its accounts (`agent_profile.import.scan`): "clauth
 accounts found: import them?", a checklist of its Claude and Codex
 profiles (API key profiles are not accounts and are left out), and your
@@ -1576,7 +1576,7 @@ does not build for Windows yet.
 
 ### Voice setup assistant
 
-`roamgate setup voice`, or **Set up voice** in Configuration > Speech, sets
+`roamgate setup voice`, or **Set up voice** in Preferences > Speech, sets
 up the models: it detects the hardware (the GPUs with `nvidia-smi`,
 `rocm-smi` and Linux's `/sys/class/drm`, `system_profiler` on macOS, and
 PowerShell's video controllers on Windows; the memory and the CPU),
@@ -1685,7 +1685,7 @@ roamgate voice profile low-gpu models --reset
 roamgate voice gaming on|off|status [--now]          # the same, --by gaming
 ```
 
-**Configuration > Speech > Gaming: light voice models** turns it on or off
+**Preferences > Speech > Gaming: light voice models** turns it on or off
 from the page (off there lets every holder go) and says who holds it and
 what the running helper has. When the profile changes, a helper doing
 nothing stops at once and the next voice request starts one with the right
@@ -1948,7 +1948,7 @@ Voice cloning with Pocket TTS needs the gated `kyutai/pocket-tts` weights
 (their terms accepted on Hugging Face), which are not used.
 
 The stock speakers are listed and chosen from the Speech section of
-Configuration next to the cloned voices and Kokoro, when a Qwen3-TTS
+Preferences next to the cloned voices and Kokoro, when a Qwen3-TTS
 CustomVoice model is found: `"stock_model"`, else the first Qwen3-TTS model
 of `tts_models` that is one, else a `*CustomVoice*` directory next to them
 (`Qwen3-TTS-12Hz-1.7B-CustomVoice` beside the Base model). Its
@@ -1961,7 +1961,7 @@ for the others load both models. The models no longer read with are kept
 as `"clone_model"` and `"stock_model"`, so voices can still be recorded and
 chosen again.
 
-Voices are cloned from the Speech section of Configuration with a Qwen3-TTS Base
+Voices are cloned from the Speech section of Preferences with a Qwen3-TTS Base
 model (`"clone_model"`, or the first Qwen3-TTS model of `tts_models` that is
 a Base model): the helper reads the recording (any format GStreamer
 decodes), cuts its silences, transcribes it (with Parakeet or Whisper), and
@@ -2016,7 +2016,7 @@ requests do; nothing of it is logged or kept.
 
 `"speech_rate"` (0.5 to 2, 1.2 by default) is how fast replies are read, as
 a multiple of the voice's own pace; the voice card's speed button and
-**Configuration > Speech** change it and write it back to
+**Preferences > Speech** change it and write it back to
 `voice.json`, for every browser. A page asks for each sentence at its
 reading speed and the server makes it at that speed, keeping its pitch;
 speech comes with the rate it was made at (`X-Voice-Native-Rate`, 1 for
@@ -2543,7 +2543,7 @@ after the first). Nothing is pushed anywhere: it does not survive the loss
 of the disk.
 
 - **Where**: `~/.config/roamgate/history` (`%APPDATA%\roamgate\history` on
-  Windows). Configuration, Instance, **History and backup** shows its status
+  Windows). Preferences, Instance, **History and backup** shows its status
   (last commit, size, files per area, what was kept out or failed) and sets
   another location (an absolute path; `~` works) or turns it off; this is
   `history: {"location": "...", "enabled": false}` in `settings.json`. A new
@@ -2728,7 +2728,7 @@ to return to Herdr's default.
 ## Worktree command
 
 To create worktrees with your own tool instead of Herdr, set a command in
-**Configuration > Instance** (the default) or in a repository's worktree
+**Preferences > Instance** (the default) or in a repository's worktree
 dialog (**Worktree command**, which wins). For example:
 
 ```sh

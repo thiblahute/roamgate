@@ -143,7 +143,7 @@ function blankProfile(): ProfileRow {
   return { name: "", agent: "claude", builtin: false, env: [], unset: [] };
 }
 
-/** Configuration > Integrations: the agent profiles and their default. */
+/** Preferences > Integrations: the agent profiles and their default. */
 export function AgentProfilesSettings() {
   const client = useConnectionClient();
   const ready = useConnectionReady(client);

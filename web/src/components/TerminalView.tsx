@@ -1336,7 +1336,12 @@ export function TerminalView({
       // The shortcut first: a page-wide query on every key typed costs a
       // long chat's page more than the key itself.
       if (e.defaultPrevented || !shortcutMatches(e, "terminal.history")) return;
-      if (document.querySelector(".modal-backdrop, .command-popover")) return;
+      if (
+        document.querySelector(
+          ".configuration-page, .modal-backdrop, .command-popover",
+        )
+      )
+        return;
       if (
         isEditableElement(e.target) &&
         !(e.target as HTMLElement).closest(".xterm")
@@ -1365,7 +1370,7 @@ export function TerminalView({
         e.defaultPrevented ||
         !shortcutMatches(e, "pane.chat") ||
         document.querySelector(
-          ".modal-backdrop, .agent-tasks-backdrop, .command-popover",
+          ".configuration-page, .modal-backdrop, .agent-tasks-backdrop, .command-popover",
         )
       )
         return;

@@ -1,15 +1,19 @@
-import type { ConfigurationTab } from "./components/ConfigurationDialog";
+import type { ConfigurationSection } from "./components/ConfigurationPage";
 
-/** The event the configuration menu answers by opening its dialog. */
+/** The event the configuration menu answers by opening the Preferences page. */
 export const OPEN_CONFIGURATION = "roamgate:open-configuration";
 
 /**
- * Opens the configuration dialog, on a tab, from anywhere: the phone's
+ * Opens the Preferences page, on a section, from anywhere: the phone's
  * menu has no top bar button to reach it. A module of its own, so what
  * opens it does not load the menu.
  */
-export function openConfiguration(tab: ConfigurationTab = "Appearance") {
-  window.dispatchEvent(new CustomEvent(OPEN_CONFIGURATION, { detail: tab }));
+export function openConfiguration(
+  section: ConfigurationSection = "Appearance",
+) {
+  window.dispatchEvent(
+    new CustomEvent(OPEN_CONFIGURATION, { detail: section }),
+  );
 }
 
 /** The event the application menu answers by opening. */

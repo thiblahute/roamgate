@@ -1,8 +1,7 @@
 import { useCloseGlobalMenuForDialog } from "./useCloseGlobalMenuForDialog";
-import { lazyWithReload } from "../lazyWithReload";
-import type { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
 import { createPortal } from "react-dom";
-import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ChartGantt,
   Gauge,
@@ -43,22 +42,13 @@ import { useLayoutPreferences } from "../layoutPreferences";
 import { shortcutLabel, useShortcutPreferences } from "../shortcutPreferences";
 import { shallowEqual, store, useStoreSelector } from "../store";
 import { useConnectionClient } from "../useConnectionClient";
-import type {
-  ConfigurationProps,
-  ConfigurationTab,
-} from "./ConfigurationDialog";
-import { OPEN_APP_MENU, OPEN_CONFIGURATION } from "../configurationOpen";
-import { ConfigurationLoadingDialog } from "./ConfigurationLoadingDialog";
+import type { ConfigurationSection } from "./ConfigurationPage";
+import { OPEN_APP_MENU } from "../configurationOpen";
 import { HerdrSetupCard } from "./HerdrSetupCard";
 import { MobileSheetHandle } from "./MobileSheetHandle";
 import "./ConfigMenu.css";
 import { type ComponentPropsWithRef, useLayoutEffect } from "react";
 
-const ConfigurationDialog = lazyWithReload("configuration", () =>
-  import("./ConfigurationDialog").then((module) => ({
-    default: module.ConfigurationDialog,
-  })),
-);
 const APP_VERSION = packageJson.version;
 const RELEASES_URL = "https://github.com/powerfooI/roamgate/releases";
 export const CONFIG_MENU_ID = "roamgate-config-menu";
@@ -107,7 +97,9 @@ export function reloadApplicationPage(
   target.reload();
 }
 
-type ConfigMenuProps = ConfigurationProps & {
+type ConfigMenuProps = {
+  triggerRef: RefObject<HTMLButtonElement | null>;
+  onOpenConfiguration: (section: ConfigurationSection) => void;
   zenMode: boolean;
   onZenModeChange: (zenMode: boolean) => void;
   onShowShortcuts: () => void;
@@ -117,7 +109,8 @@ export function ConfigMenu({
   zenMode,
   onZenModeChange,
   onShowShortcuts,
-  ...configuration
+  triggerRef,
+  onOpenConfiguration,
 }: ConfigMenuProps) {
   const s = useStoreSelector(
     (state) => ({
@@ -147,18 +140,6 @@ export function ConfigMenu({
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   useCloseGlobalMenuForDialog(open, setOpen);
   const [expanded, setExpanded] = useState(false);
-  const [configurationTab, setConfigurationTab] =
-    useState<ConfigurationTab | null>(null);
-  useEffect(() => {
-    const show = (event: Event) => {
-      setOpen(false);
-      setConfigurationTab(
-        (event as CustomEvent<ConfigurationTab>).detail ?? "Appearance",
-      );
-    };
-    window.addEventListener(OPEN_CONFIGURATION, show);
-    return () => window.removeEventListener(OPEN_CONFIGURATION, show);
-  }, []);
   useEffect(() => {
     // Zen's menu button opens (or closes) this menu without the hidden top
     // bar: under that button, which keeps the focus. Without one, focus goes
@@ -177,7 +158,7 @@ export function ConfigMenu({
     };
     window.addEventListener(OPEN_APP_MENU, show);
     return () => window.removeEventListener(OPEN_APP_MENU, show);
-  }, []);
+  }, [triggerRef]);
   const [connectionDetailsOpen, setConnectionDetailsOpen] = useState(false);
   const [health, setHealth] = useState<{
     socket?: string;
@@ -192,7 +173,6 @@ export function ConfigMenu({
   const [herdrUnavailable, setHerdrUnavailable] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
   const anchorRef = useRef<HTMLElement | null>(null);
   anchorRef.current = anchor;
   /** Focus back on the button the menu was opened from. */
@@ -202,15 +182,11 @@ export function ConfigMenu({
       if (from?.isConnected) from.focus({ preventScroll: true });
       else triggerRef.current?.focus();
     });
-  }, []);
+  }, [triggerRef]);
   const closeMenu = () => {
     setOpen(false);
     refocus();
   };
-  const closeConfiguration = useCallback(() => {
-    setConfigurationTab(null);
-    refocus();
-  }, [refocus]);
   // Opened from Zen's button: under it, out of the hidden top bar (a phone
   // keeps its bottom sheet).
   const anchored = open && !!anchor && !layout.mobile;
@@ -356,12 +332,12 @@ export function ConfigMenu({
               <div className="config-section">
                 <ConfigMenuItem
                   icon={<Settings size={15} />}
-                  label="Configuration"
-                  description="Appearance, behavior, connections, and agent integrations"
+                  label="Preferences"
+                  description="Appearance, shortcuts, connections, and integrations"
                   className="config-menu-item-row"
                   onClick={() => {
                     setOpen(false);
-                    setConfigurationTab("Appearance");
+                    onOpenConfiguration("Appearance");
                   }}
                 />
                 {voiceFronting() ? (
@@ -627,7 +603,7 @@ export function ConfigMenu({
                           label={name}
                           onClick={() => {
                             setOpen(false);
-                            setConfigurationTab(name);
+                            onOpenConfiguration(name);
                           }}
                         />
                       ))}
@@ -639,24 +615,6 @@ export function ConfigMenu({
           </MenuSurface>
         ) : null}
       </div>
-      {/* Escape both topbar120 and the transformed phone app context. This
-          includes loading and all Configuration detail dialogs. */}
-      {configurationTab
-        ? createPortal(
-            <Suspense
-              fallback={
-                <ConfigurationLoadingDialog onClose={closeConfiguration} />
-              }
-            >
-              <ConfigurationDialog
-                {...configuration}
-                initialTab={configurationTab}
-                onClose={closeConfiguration}
-              />
-            </Suspense>,
-            document.body,
-          )
-        : null}
     </>
   );
 }

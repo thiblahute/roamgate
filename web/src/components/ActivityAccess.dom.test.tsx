@@ -56,12 +56,13 @@ if (
     window.addEventListener("keydown", onKey, { capture: true });
 
     let exits = 0;
-    const configuration = {} as React.ComponentProps<typeof ConfigMenu>;
+    const triggerRef = React.createRef<HTMLButtonElement>();
     const App = ({ zen }: { zen: boolean }) => (
       <div className={`app${zen ? " zen" : ""}`}>
         <header className="topbar">
           <ConfigMenu
-            {...configuration}
+            triggerRef={triggerRef}
+            onOpenConfiguration={() => {}}
             zenMode={zen}
             onZenModeChange={() => {}}
             onShowShortcuts={() => {}}
