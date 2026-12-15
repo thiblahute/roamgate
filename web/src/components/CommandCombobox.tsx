@@ -29,6 +29,7 @@ import { latestMrInbox, loadMrInbox } from "../mrReviews";
 import { openWork, WORK_ENTRY } from "../workOpen";
 import { forgeRefLabel } from "../../../shared/forge";
 import { voiceFronting } from "../voiceFrontFlag";
+import { formatShortcut } from "../shortcutBindings";
 import { endpointCreationReason } from "../store";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -37,7 +38,6 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUp,
-  ChevronsUpDown,
   FileDiff,
   FileText,
   Folder,
@@ -60,6 +60,7 @@ import {
   MoveUp,
   PanelTop,
   PictureInPicture2,
+  Search,
   SplitSquareHorizontal,
   SplitSquareVertical,
   Waypoints,
@@ -202,7 +203,8 @@ export function CommandCombobox({
   onOpenDiffViewer?: (workspaceId?: string) => void;
   onShowShortcuts?: () => void;
 }) {
-  useShortcutPreferences();
+  const { preset, platform } = useShortcutPreferences();
+  const menuShortcut = preset.bindings["command.menu"][0];
   const workspaceTree = useWorkspaceTree();
   const s = useStoreSelector(
     (state) => ({
@@ -1299,18 +1301,24 @@ export function CommandCombobox({
         <PopoverTrigger asChild>
           <button
             type="button"
-            className={`topbar-button command-trigger ${open ? "is-active" : ""}`}
-            aria-label="Open command menu"
+            className="topbar-button command-trigger"
+            aria-label="Search actions or files"
             title={shortcutTitle("Open command menu", "command.menu")}
           >
-            <Keyboard size={15} />
-            <span>Actions</span>
-            <ChevronsUpDown size={14} />
+            <Search size={16} aria-hidden="true" />
+            <span>Search actions or files</span>
+            {menuShortcut ? (
+              <kbd aria-hidden="true">
+                {formatShortcut(menuShortcut, platform)}
+              </kbd>
+            ) : null}
           </button>
         </PopoverTrigger>
         <PopoverContent
           className="command-popover"
-          align="end"
+          aria-label="Command menu"
+          align="center"
+          collisionPadding={8}
           onCloseAutoFocus={(event) => {
             if (document.querySelector(".modal-backdrop:not([hidden])"))
               event.preventDefault();
@@ -1322,6 +1330,7 @@ export function CommandCombobox({
             onSearch={setSearch}
             onRun={(action) => action.run && run(action.run)}
             placeholder="Search actions or enter file path..."
+            label="Search actions or files"
             numbered
           />
         </PopoverContent>

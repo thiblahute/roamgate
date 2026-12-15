@@ -1,12 +1,14 @@
 import { Suspense, useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
+  Compass,
   GitBranch,
   Keyboard,
   LayoutDashboard,
   Palette,
   Plug,
   Server,
+  ShieldCheck,
   SlidersHorizontal,
   Smartphone,
   Speech,
@@ -51,6 +53,7 @@ import {
   type AppearanceSettingsProps,
 } from "./AppearanceSettings";
 import { BehaviorSettings } from "./BehaviorSettings";
+import { AssistantSettings, isAssistantSection } from "./AssistantSettings";
 import { TerminalTransportSettings } from "./TerminalTransportSettings";
 import { LayoutSettings } from "./LayoutSettings";
 import { InstanceNameSettings } from "./InstanceNameSettings";
@@ -92,6 +95,8 @@ const sections = [
   { name: "Behavior", icon: SlidersHorizontal },
   { name: "Keyboard shortcuts", icon: Keyboard, group: "Input" },
   { name: "Mobile terminal shortcuts", icon: Smartphone },
+  { name: "Models & credentials", icon: Compass, group: "Ranger" },
+  { name: "Workspace access", icon: ShieldCheck },
   { name: "Instance", icon: Server, group: "Server" },
   { name: "Connection", icon: Wifi },
   { name: "Automatic branch updates", icon: GitBranch },
@@ -159,7 +164,17 @@ export function ConfigurationPage({
   const connectionLabel = connection?.label ?? "Current connection";
 
   useEffect(() => {
+    // The Ranger pages share a draft, so their scroll container stays mounted.
+    if (!isAssistantSection(section)) return;
+    const main = pageRef.current?.querySelector(".configuration-main");
+    if (main) main.scrollTop = 0;
+  }, [section]);
+
+  useEffect(() => {
     pageRef.current?.focus({ preventScroll: true });
+    pageRef.current
+      ?.querySelector(".configuration-nav [aria-current]")
+      ?.scrollIntoView({ block: "nearest" });
     // Editors, confirmations and open popovers get the first Escape.
     const onKey = (event: KeyboardEvent) => {
       // Keep the workspace's window listeners idle even when an editor loses focus.
@@ -192,6 +207,10 @@ export function ConfigurationPage({
       "Presets sync across browsers connected to this Roamgate server.",
     "Mobile terminal shortcuts":
       "Choose a slot, then a preset or custom key. Save shortcuts to apply your changes.",
+    "Models & credentials":
+      "Connect Ranger to a provider and choose the model for new messages.",
+    "Workspace access":
+      "Choose which workspaces Ranger can read and manage across all connections.",
     Instance: "Use Save to apply each change to this Roamgate instance.",
     Connection: `These settings apply to ${connectionLabel} and are shared by its viewers.`,
     "Automatic branch updates": `Saved configurations on ${connectionLabel} run while their workspaces are open.`,
@@ -207,6 +226,9 @@ export function ConfigurationPage({
         return <AppearanceSettings {...props} />;
       case "Behavior":
         return <BehaviorSettings />;
+      case "Models & credentials":
+      case "Workspace access":
+        return <AssistantSettings section={section} />;
       case "Instance":
         return (
           <>
@@ -374,13 +396,16 @@ export function ConfigurationPage({
             className="configuration-picker"
             contentClassName="configuration-options"
             aria-label="Preference categories"
-            options={sections.map(({ name }) => ({ value: name, label: name }))}
+            options={sections.map(({ name }) => ({
+              value: name,
+              label: isAssistantSection(name) ? `Ranger · ${name}` : name,
+            }))}
             value={section}
             onChange={(name) => setSection(name as ConfigurationSection)}
           />
         </aside>
         <main
-          key={section}
+          key={isAssistantSection(section) ? "Ranger" : section}
           className="configuration-main"
           aria-labelledby="configuration-heading"
         >
