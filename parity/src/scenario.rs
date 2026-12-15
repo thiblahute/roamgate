@@ -2335,12 +2335,35 @@ impl Runner {
         Ok(())
     }
 
+    /// The POSIX shell's command line for a script: `sh -c <script>`, or on
+    /// Windows a file of it (Git Bash reads its command line with rules of
+    /// its own that turn a script's `\\` into `\`); the file goes with the
+    /// returned path.
+    fn shell_command(
+        &self,
+        script: &str,
+    ) -> Result<(Vec<String>, Vec<String>, Option<tempfile::TempPath>)> {
+        let shell = crate::paths::posix_shell();
+        if !cfg!(windows) {
+            return Ok((vec![shell, "-c".to_owned()], vec![script.to_owned()], None));
+        }
+        let mut file = tempfile::Builder::new()
+            .prefix(".parity-sh-")
+            .suffix(".sh")
+            .tempfile()?;
+        std::io::Write::write_all(&mut file, script.as_bytes())?;
+        let path = file.into_temp_path();
+        let arg = path.to_string_lossy().replace('\\', "/");
+        Ok((vec![shell], vec![arg], Some(path)))
+    }
+
     /// Whether a shell command holds (exits 0) in the run's root, with
     /// the server's environment (`skip_unless`).
     async fn holds(&self, command: &str) -> Result<bool> {
+        let (shell, args, _script) = self.shell_command(command)?;
         let output = crate::cli::run(
-            &[crate::paths::posix_shell(), "-c".to_owned()],
-            &[command.to_owned()],
+            &shell,
+            &args,
             &self.step_env(&Map::new()),
             &self.run.root,
             None,
@@ -2355,9 +2378,10 @@ impl Runner {
     async fn sh(&mut self, step: &Map<String, Value>) -> Result<()> {
         let command = str_of(&step["sh"]).context("sh: a command")?.to_owned();
         let env = self.step_env(step);
+        let (shell, args, _script) = self.shell_command(&command)?;
         let output = crate::cli::run(
-            &[crate::paths::posix_shell(), "-c".to_owned()],
-            std::slice::from_ref(&command),
+            &shell,
+            &args,
             &env,
             &self.run.root,
             get(step, "stdin").and_then(Value::as_str),
