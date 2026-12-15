@@ -475,8 +475,11 @@ const CODEX_V7: &str = "01a23cff-d163-7603-bc3f-75cfa4512992";
 const CODEX_V4: &str = "00000000-0000-4000-8000-000000000001";
 
 fn rollout(root: &Path, dir: &str, id: &str) -> PathBuf {
-    let path = root
-        .join(dir)
+    // One folder per part, as the walk names them on Windows too.
+    let path = dir
+        .split('/')
+        .filter(|part| !part.is_empty())
+        .fold(root.to_path_buf(), |path, part| path.join(part))
         .join(format!("rollout-2026-12-03T14-42-07-{id}.jsonl"));
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(&path, "{}\n").unwrap();
