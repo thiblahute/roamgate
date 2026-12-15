@@ -4509,6 +4509,21 @@ push providers with a 10-second deadline, 4 concurrent requests, and a
 256-message memory queue. Failures are logged, not replayed. See
 [delivery limits](./DEPLOYMENT.md#web-push-notifications).
 
+The task inbox (roamgate-notify's `task_inbox`) stores the newest 500
+received task events from the last 24 hours in a private SQLite file next to
+the server's settings file (`<settings.json>.task-inbox.sqlite`). The
+authenticated inbox endpoint (`/api/notifications/inbox`) shares the same
+history across clients, regardless of Web Push enrollment. The history
+contains event labels, routing metadata, and instance-wide read state. An
+event is kept as it arrives; the pane's terminal and the workspace's label
+Herdr gives afterwards are added to its row. The browser refreshes the
+unread count while visible and loads full entries while the inbox is open.
+An entry's target is given only while its connection is ready and still
+connects to the same destination (its recovery fingerprint); opening it
+checks the terminal ID before navigating with the current runtime
+generation. A successful open marks the entry read. Manual marking also
+works for entries whose original session is unavailable.
+
 ### Notification feed
 
 Every notification goes through one source

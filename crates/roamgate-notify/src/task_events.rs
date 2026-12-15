@@ -187,6 +187,13 @@ impl TaskEventTracker {
         );
         event.insert("workspaceId".into(), pane.fields["workspace_id"].clone());
         event.insert("paneId".into(), pane.fields["pane_id"].clone());
+        if let Some(terminal) = pane
+            .fields
+            .get("terminal_id")
+            .filter(|terminal| terminal.as_str().is_some_and(|id| !id.is_empty()))
+        {
+            event.insert("terminalId".into(), terminal.clone());
+        }
         if let Some(tab) = pane.fields.get("tab_id").filter(|tab| tab.is_string()) {
             event.insert("tabId".into(), tab.clone());
         }
@@ -294,7 +301,7 @@ mod tests {
     use super::*;
 
     fn pane() -> Value {
-        json!({ "pane_id": "p1", "workspace_id": "w1", "tab_id": "t1", "agent": "Example agent", "agent_status": "working" })
+        json!({ "pane_id": "p1", "workspace_id": "w1", "tab_id": "t1", "terminal_id": "term-1", "agent": "Example agent", "agent_status": "working" })
     }
 
     fn event(status: &str) -> Value {
@@ -334,7 +341,7 @@ mod tests {
         assert_eq!(kinds(&events), ["blocked", "completed"]);
         assert_eq!(
             events[0],
-            json!({ "kind": "blocked", "workspaceId": "w1", "paneId": "p1", "tabId": "t1", "agent": "Example agent" })
+            json!({ "kind": "blocked", "workspaceId": "w1", "paneId": "p1", "terminalId": "term-1", "tabId": "t1", "agent": "Example agent" })
         );
     }
 
@@ -349,6 +356,7 @@ mod tests {
             "data": { "pane_id": "p1", "workspace_id": "w1", "agent_status": "done" },
         }));
         assert_eq!(events[0]["tabId"], "t1");
+        assert_eq!(events[0]["terminalId"], "term-1");
         assert_eq!(events[0]["agent"], "Example agent");
     }
 

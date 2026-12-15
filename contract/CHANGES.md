@@ -6,6 +6,27 @@ version with the inventory digest the check computes (`inventory: <sha256>`,
 also in `contract.json`), what changed, and the family it concerns, so the
 Rust owner of that family can take it over.
 
+## 1.131
+
+inventory: 5d690f4bb82d43960eb8a346d4081e9ee198a0593bba55ba981de146082b90aa
+
+The task inbox, shared by every client (upstream main's #629 and #632).
+
+- http `/api/notifications/inbox`: GET lists the task events of the last
+  24 hours (the newest 500), newest first, each with its read state and,
+  while its connection is ready and connects to what it did, its target
+  (`TaskInboxEntry` of shared/taskInbox.ts), and the unread count;
+  `?summary=1` gives the count alone. POST `{id}` marks an entry read for
+  every client: `x-roamgate-inbox: 1`, a same-site request and JSON, a
+  body of at most 128 bytes, else 403 or 400. Family: notifications.
+- storage `file:settings.json.task-inbox.sqlite` and its table `events`
+  (sqlite/task-inbox.sql): next to settings.json, 0600, user_version 1; a
+  file of the Bun server is taken as it is. Family: notifications.
+- schemas: `TaskEvent.terminalId`, the terminal of the pane a task event
+  is about; shared/taskInbox.ts's types.
+- wire: the reverse target `notifications.inbox_connections` (the ready
+  connections, their recovery fingerprints and generations).
+
 ## 1.130
 
 inventory: a42e7760701135ad57ce7c31d5cd1af48ba06e75e24381a79881aa48d7c6b200

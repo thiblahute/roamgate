@@ -8,6 +8,8 @@
 //! - [`crypto`]: VAPID and the aes128gcm encoding, as `web-push` does them.
 //! - [`payload`]: what a notification says.
 //! - [`task_events`]: an agent finishing or blocking, from Herdr's events.
+//! - [`task_inbox`]: the last day's task events, shared by every client,
+//!   with their read state.
 //! - [`listener`]: Herdr's semantic notifications, on a passive endpoint
 //!   shell kept connected.
 //! - [`service`]: the feed and Web Push together, started and stopped with
@@ -24,4 +26,5 @@ pub mod listener;
 pub mod payload;
 pub mod service;
 pub mod task_events;
+pub mod task_inbox;
 pub mod web_push;

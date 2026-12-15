@@ -556,6 +556,12 @@
       "description": "see data:settings.json (the CLI resolves it on its own)",
       "status": "inventoried"
     },
+    "file:settings.json.task-inbox.sqlite": {
+      "kind": "file",
+      "used_in": ["crates/roamgate-notify/src/task_inbox.rs"],
+      "description": "the task inbox (next to settings.json, <settings.json>.task-inbox.sqlite, 0600): the task events of the last 24 hours, the newest 500, with the connection each came from, its recovery fingerprint and the instance-wide read state; user_version 1 (a file of the Bun server, version 0 with the same table, is taken as it is and isRead added in place)",
+      "status": "inventoried"
+    },
     "file:snapshot.db": {
       "kind": "file",
       "used_in": ["server/src/archive/sync.ts"],
@@ -742,6 +748,13 @@
       "used_in": ["server/src/assistant/task-storage.ts"],
       "sql": "sqlite/tasks.sql",
       "description": "a table; its DDL and PRAGMAs in the sql file",
+      "status": "inventoried"
+    },
+    "sqlite:notifications/task_inbox.rs:events": {
+      "kind": "sqlite",
+      "used_in": ["crates/roamgate-notify/src/task_inbox.rs"],
+      "sql": "sqlite/task-inbox.sql",
+      "description": "the task inbox's events, one row each: kind, agent, title, the connection (id, recovery fingerprint, label), workspace and tab labels, workspace, pane and terminal ids, isRead",
       "status": "inventoried"
     },
     "sqlite:review/storage.ts:sessions": {

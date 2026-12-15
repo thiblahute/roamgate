@@ -362,6 +362,71 @@ paths:
           {
             description: "Not logged in, bad options, or a setup of that connection runs.",
           }
+  /api/notifications/inbox:
+    get:
+      summary: "The task inbox: the task events of the last 24 hours (newest 500), newest first, with their read state; summary=1 gives the unread count alone. Each entry's target only while its connection is ready and connects to what it did. Another method than GET and POST answers 405 (Allow: GET, POST)."
+      x-status: typed
+      parameters:
+        - name: summary
+          in: query
+          required: false
+          schema: { type: string }
+      responses:
+        "200":
+          description: The entries and the unread count, or with summary=1 the count alone.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    required: [entries, unreadCount]
+                    properties:
+                      entries:
+                        type: array
+                        items:
+                          {
+                            "$ref": "../schemas/shared/taskInbox.schema.json#/$defs/TaskInboxEntry",
+                          }
+                      unreadCount: { type: integer, minimum: 0 }
+                    additionalProperties: false
+                  - type: object
+                    required: [unreadCount]
+                    properties:
+                      unreadCount: { type: integer, minimum: 0 }
+                    additionalProperties: false
+        "401": { description: Not logged in. }
+        "503": &inboxError
+          description: "The inbox's storage failed (Task inbox unavailable)"
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  required: [error],
+                  properties: { error: { type: string } },
+                  additionalProperties: false,
+                }
+    post:
+      summary: Marks an entry read for every client; needs x-roamgate-inbox 1, same site, JSON, a body of at most 128 bytes
+      x-status: typed
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id:
+                  {
+                    type: number,
+                    description: "a positive safe integer, else 400",
+                  }
+      responses:
+        "204": { description: "Marked read (or already read, or gone)." }
+        "400": *inboxError
+        "401": { description: Not logged in. }
+        "403": *inboxError
+        "503": *inboxError
   /api/notifications/push:
     get:
       summary: The Web Push state, VAPID public key

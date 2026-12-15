@@ -66,8 +66,12 @@
     "notifications": {
       "note": "the feed socket stays terminated in Bun until phase 7",
       "rpc": ["bridge.notifications."],
-      "http": ["/api/notifications/push"],
-      "files": ["data:notifications.json", "data:web-push.json"]
+      "http": ["/api/notifications/push", "/api/notifications/inbox"],
+      "files": [
+        "data:notifications.json",
+        "data:web-push.json",
+        "file:settings.json.task-inbox.sqlite"
+      ]
     },
     "work": {
       "rpc": ["bridge.work."],

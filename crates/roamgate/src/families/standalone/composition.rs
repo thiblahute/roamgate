@@ -15,6 +15,7 @@ use roamgate_base::log::{Logger, RecoveryReporter};
 use roamgate_channel::family::FamilyContext;
 use roamgate_connections::agent_tab_title::{AgentTabTitleOptions, AgentTabTitleReader, RunOutput};
 use roamgate_connections::manager::sanitize_connection_error;
+use roamgate_connections::profiles::connection_recovery_fingerprint;
 use roamgate_connections::routing::serialize_herdr_event_envelope;
 use roamgate_connections::tab_auto_rename::{TabAutoRenamer, TabAutoRenamerOptions, TabHerdr};
 use roamgate_herdr::control::{BeforeSend, HerdrClient};
@@ -22,6 +23,7 @@ use roamgate_herdr::endpoint::creation::{EmptyWorkspaceCreator, assert_creation_
 use roamgate_http::terminal::bridge::{BridgeOptions, TerminalBridge, TerminalSink};
 use roamgate_notify::listener::{HerdrNotificationListener, ListenerOptions};
 use roamgate_notify::task_events::{TaskEventTracker, TaskNotificationSource};
+use roamgate_notify::task_inbox::{Metadata, Source};
 use serde_json::{Map, Value, json};
 
 use super::{Layer, fields, logger};
@@ -161,17 +163,24 @@ impl Tasks {
             .is_some_and(|generation| generation == self.herdr.generation)
     }
 
-    /// index.ts `onTaskEvent`: the feed and Web Push get it.
+    /// index.ts `onTaskEvent`: the task inbox, the feed and Web Push get
+    /// it, while the generation is current.
     fn publish(self: &Arc<Self>, event: &Value) {
+        if !self.current() {
+            return;
+        }
+        let received_at = self.cx.clock.now();
         let mut task = event.as_object().cloned().unwrap_or_default();
         task.insert("connectionId".into(), json!(self.herdr.id));
         let profiles = self.layer.host.profiles();
+        let label = profiles
+            .iter()
+            .find(|profile| profile.get("id").and_then(Value::as_str) == Some(&self.herdr.id))
+            .and_then(|profile| profile.get("label").and_then(Value::as_str))
+            .unwrap_or(&self.identity_label)
+            .to_owned();
+        self.keep_in_inbox(event, &label, received_at);
         if profiles.len() > 1 {
-            let label = profiles
-                .iter()
-                .find(|profile| profile.get("id").and_then(Value::as_str) == Some(&self.herdr.id))
-                .and_then(|profile| profile.get("label").and_then(Value::as_str))
-                .unwrap_or(&self.identity_label);
             task.insert("connectionLabel".into(), json!(label));
         }
         task.insert("runtimeGeneration".into(), json!(self.herdr.generation));
@@ -182,6 +191,91 @@ impl Tasks {
             json!({}),
             Some(Arc::new(move || this.current())),
         );
+    }
+
+    /// Keeps the event in the task inbox, then adds the pane's terminal and
+    /// the workspace's label Herdr gives when the event lacks them.
+    fn keep_in_inbox(self: &Arc<Self>, event: &Value, connection_label: &str, received_at: i64) {
+        let inbox = super::super::notifications::task_inbox(&self.cx);
+        let source = Source {
+            connection_id: self.herdr.id.clone(),
+            fingerprint: self
+                .layer
+                .host
+                .profile(&self.herdr.id)
+                .map(|profile| connection_recovery_fingerprint(&profile))
+                .unwrap_or_default(),
+            connection_label: connection_label.to_owned(),
+        };
+        let event = event.clone();
+        let this = self.clone();
+        tokio::spawn(async move {
+            let text = |key: &str| {
+                event
+                    .get(key)
+                    .and_then(Value::as_str)
+                    .filter(|value| !value.is_empty())
+            };
+            let workspace = text("workspaceId").map(str::to_owned);
+            let pane = text("paneId")
+                .filter(|_| workspace.is_some() && text("terminalId").is_none())
+                .map(str::to_owned);
+            let labelled = text("workspaceLabel").is_some();
+            let enrich = async {
+                let (pane_result, workspace_result) = tokio::join!(
+                    async {
+                        match &pane {
+                            Some(pane) => this
+                                .herdr
+                                .call("pane.get", json!({"pane_id": pane}), 3_000, false)
+                                .await
+                                .ok(),
+                            None => None,
+                        }
+                    },
+                    async {
+                        match &workspace {
+                            Some(workspace) if !labelled => this
+                                .herdr
+                                .call(
+                                    "workspace.get",
+                                    json!({"workspace_id": workspace}),
+                                    3_000,
+                                    false,
+                                )
+                                .await
+                                .ok(),
+                            _ => None,
+                        }
+                    },
+                );
+                let pane = pane_result.as_ref().map(|result| &result["pane"]);
+                Metadata {
+                    terminal_id: pane
+                        .filter(|pane| {
+                            this.current()
+                                && pane.get("workspace_id").and_then(Value::as_str)
+                                    == workspace.as_deref()
+                        })
+                        .and_then(|pane| pane.get("terminal_id").and_then(Value::as_str))
+                        .map(str::to_owned),
+                    workspace_label: workspace_result
+                        .as_ref()
+                        .and_then(|result| result["workspace"]["label"].as_str())
+                        .map(str::to_owned),
+                }
+            };
+            match inbox
+                .inbox
+                .add(&event, &source, received_at, Some(enrich))
+                .await
+            {
+                Ok(()) => {
+                    inbox.recovery.recovered(None);
+                }
+                Err(error) => inbox.failed(&error),
+            }
+        });
     }
 
     /// Conversation mode's own prompt notification says it

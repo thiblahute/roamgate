@@ -1684,6 +1684,9 @@
         "paneId": {
           "type": "string"
         },
+        "terminalId": {
+          "type": "string"
+        },
         "tabId": {
           "type": "string"
         },

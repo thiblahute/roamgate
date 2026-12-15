@@ -177,6 +177,29 @@ pub(super) const TARGETS: &[(&str, Target)] = &[
             ))
         })
     }),
+    // The task inbox's targets: each ready connection, what it connects to
+    // (its recovery fingerprint) and its generation.
+    ("notifications.inbox_connections", |layer, _, _| {
+        Box::pin(async move {
+            Ok(Value::Array(
+                layer
+                    .host
+                    .profiles()
+                    .iter()
+                    .filter(|item| item.get("state").and_then(Value::as_str) == Some("ready"))
+                    .filter_map(|item| {
+                        let id = item.get("id").and_then(Value::as_str)?;
+                        let profile = layer.host.profile(id)?;
+                        Some(json!({
+                            "id": id,
+                            "fingerprint": roamgate_connections::profiles::connection_recovery_fingerprint(&profile),
+                            "generation": item.get("generation").cloned().unwrap_or(Value::Null),
+                        }))
+                    })
+                    .collect(),
+            ))
+        })
+    }),
     ("notifications.current", |_, _, args| {
         Box::pin(async move {
             Ok(json!(
