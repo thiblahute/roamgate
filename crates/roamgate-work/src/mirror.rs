@@ -1080,9 +1080,16 @@ impl GitHubMirror {
         if !self.inner.pending.lock().unwrap().insert(project.clone()) {
             return;
         }
-        let mirror = self.clone();
+        // The wait holds the mirror weakly: dropped meanwhile (its board
+        // gone), the run does not happen and its store is closed now.
+        let delay = self.inner.delay;
+        let weak = Arc::downgrade(&self.inner);
         tokio::spawn(async move {
-            tokio::time::sleep(mirror.inner.delay).await;
+            tokio::time::sleep(delay).await;
+            let Some(inner) = weak.upgrade() else {
+                return;
+            };
+            let mirror = GitHubMirror { inner };
             mirror.inner.pending.lock().unwrap().remove(&project);
             mirror.sync_quietly(&project).await;
         });
@@ -1155,10 +1162,15 @@ impl GitHubMirror {
         {
             return;
         }
-        let mirror = self.clone();
+        // Weakly, as a scheduled run: the poll ends with its mirror.
+        let weak = Arc::downgrade(&self.inner);
         tokio::spawn(async move {
             loop {
                 tokio::time::sleep(every).await;
+                let Some(inner) = weak.upgrade() else {
+                    return;
+                };
+                let mirror = GitHubMirror { inner };
                 if mirror.inner.stopped.load(Ordering::SeqCst) {
                     return;
                 }
