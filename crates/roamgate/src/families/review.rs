@@ -1149,7 +1149,9 @@ mod tests {
 
     #[tokio::test]
     async fn live_review_ids_keeps_work_effort_and_chat_images() {
-        let dir = tempfile::tempdir().unwrap();
+        // Removed after the runtime too: its tasks keep reviews.sqlite open,
+        // which Windows does not delete.
+        let dir = roamgate_base::stale_temp::tempdir_until_thread_exit();
         let storage = ReviewStorage::open(
             &DataContext::new(dir.path(), roamgate_base::paths::Platform::Unix, None),
             dir.path(),
