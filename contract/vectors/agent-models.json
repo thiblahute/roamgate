@@ -551,8 +551,8 @@
       "calls": [
         {
           "fn": "agentModels.shortModelName",
-          "args": ["igalia/glm-5p3"],
-          "result": "igalia · GLM 5p3"
+          "args": ["initech/glm-5p3"],
+          "result": "initech · GLM 5p3"
         },
         {
           "fn": "agentModels.shortModelName",
@@ -571,13 +571,13 @@
         },
         {
           "fn": "agentModels.shortModelName",
-          "args": ["igalia/glm-5p3[1m]"],
-          "result": "igalia · GLM 5p3 1M"
+          "args": ["initech/glm-5p3[1m]"],
+          "result": "initech · GLM 5p3 1M"
         },
         {
           "fn": "agentModels.shortModelParts",
-          "args": ["igalia/glm-5p3"],
-          "result": { "provider": "igalia", "name": "GLM 5p3" }
+          "args": ["initech/glm-5p3"],
+          "result": { "provider": "initech", "name": "GLM 5p3" }
         }
       ]
     },

@@ -13,7 +13,7 @@ fn settings(return_after_reset: bool) -> Value {
         "version": 1,
         "profiles": normalize_profiles_settings(Some(&json!({
             "list": [{
-                "name": "Igalia GLM",
+                "name": "Initech GLM",
                 "agent": "claude",
                 "env": {"ANTHROPIC_BASE_URL": "https://gw.example", "ANTHROPIC_MODEL": "glm-5p3"},
             }],
@@ -255,7 +255,7 @@ async fn get_the_sessions_profile_the_others_and_its_usage_limit() {
         result["profiles"],
         json!([
             {"name": "Claude", "agent": "claude", "label": "Claude", "default": true, "kind": "launch", "default_launch": true},
-            {"name": "Igalia GLM", "agent": "claude", "label": "GLM 5p3", "default": false, "kind": "launch"},
+            {"name": "Initech GLM", "agent": "claude", "label": "GLM 5p3", "default": false, "kind": "launch"},
         ])
     );
     // Its two choices: no account of its own, launched as installed.
@@ -270,7 +270,7 @@ async fn switch_in_the_terminal_remembered_then_the_tui_restarts() {
     let store = store_with(None);
     let result = call(
         "agent_profile.switch",
-        json!({"pane_id": "p", "profile": "Igalia GLM", "resets_at": system_ms() + 60_000}),
+        json!({"pane_id": "p", "profile": "Initech GLM", "resets_at": system_ms() + 60_000}),
         &host,
         &store,
     )
@@ -282,7 +282,7 @@ async fn switch_in_the_terminal_remembered_then_the_tui_restarts() {
     // A launch profile: the session's launch choice, on no account.
     let choice = store.get(Some("s-1")).unwrap();
     assert_eq!(choice["profile"], Value::Null);
-    assert_eq!(choice["launch"], json!("Igalia GLM"));
+    assert_eq!(choice["launch"], json!("Initech GLM"));
     assert_eq!(choice["return_to"], json!("Claude"));
     // Back to the default: the choice goes.
     call(
@@ -303,7 +303,7 @@ async fn switch_in_conversation_mode_restarts_its_process() {
     let store = store_with(None);
     call(
         "agent_profile.switch",
-        json!({"pane_id": "p", "profile": "Igalia GLM"}),
+        json!({"pane_id": "p", "profile": "Initech GLM"}),
         &host,
         &store,
     )
@@ -320,7 +320,7 @@ async fn a_refused_switch_leaves_the_session_as_it_was() {
     store.set("s-1", Some("Claude-old"), None, None);
     let result = call(
         "agent_profile.switch",
-        json!({"pane_id": "p", "profile": "Igalia GLM"}),
+        json!({"pane_id": "p", "profile": "Initech GLM"}),
         &host,
         &store,
     )
@@ -365,7 +365,7 @@ async fn switch_checks_the_pane_still_runs_the_session_it_was_asked_for() {
     let store = store_with(None);
     let error = call(
         "agent_profile.switch",
-        json!({"pane_id": "p", "profile": "Igalia GLM", "session_id": "other"}),
+        json!({"pane_id": "p", "profile": "Initech GLM", "session_id": "other"}),
         &host,
         &store,
     )
@@ -392,13 +392,13 @@ async fn launch_plain_claude_types_as_before_a_profile_a_token() {
     assert_eq!(
         call(
             "agent_profile.launch",
-            json!({"pane_id": "p", "profile": "Igalia GLM"}),
+            json!({"pane_id": "p", "profile": "Initech GLM"}),
             &host,
             &store
         )
         .await
         .unwrap(),
-        json!({"text": "launch TOKEN", "profile": "Igalia GLM"})
+        json!({"text": "launch TOKEN", "profile": "Initech GLM"})
     );
     let launches = host.launches.lock().unwrap();
     assert_eq!(launches.len(), 1);
@@ -488,8 +488,8 @@ async fn a_running_session_is_switched_one_gone_just_forgets() {
     let store = store_with(Some(Arc::new(move || {
         read.load(std::sync::atomic::Ordering::SeqCst)
     })));
-    store.set("s-1", Some("Igalia GLM"), Some((10, "Claude")), None);
-    store.set("s-2", Some("Igalia GLM"), Some((10, "Claude")), None);
+    store.set("s-1", Some("Initech GLM"), Some((10, "Claude")), None);
+    store.set("s-2", Some("Initech GLM"), Some((10, "Claude")), None);
     now.store(20, std::sync::atomic::Ordering::SeqCst);
     let connection = Arc::new(Connection {
         panes: vec![("p1".into(), "s-1".into())],
@@ -504,11 +504,11 @@ async fn a_running_session_is_switched_one_gone_just_forgets() {
 #[tokio::test]
 async fn nothing_happens_with_the_setting_off() {
     let store = store_with(Some(Arc::new(|| 20)));
-    store.set("s-1", Some("Igalia GLM"), Some((10, "Claude")), None);
+    store.set("s-1", Some("Initech GLM"), Some((10, "Claude")), None);
     return_after_reset(&settings(false), &store, &[], &|_, _| {}).await;
     assert_eq!(
         store.get(Some("s-1")).unwrap()["profile"],
-        json!("Igalia GLM")
+        json!("Initech GLM")
     );
 }
 
@@ -518,7 +518,7 @@ async fn back_on_claude_after_kimi_started_on_its_claude_model_until_it_answered
     *host.tail.lock().unwrap() =
         Some([answer("claude-opus-5-5"), answer("kimi-k3p1-pro")].join("\n"));
     let store = store_with(None);
-    store.set("s-1", Some("Igalia GLM"), None, None);
+    store.set("s-1", Some("Initech GLM"), None, None);
     call(
         "agent_profile.switch",
         json!({"pane_id": "p", "profile": "Claude"}),
@@ -607,7 +607,7 @@ async fn get_says_the_model_the_session_runs_the_surest_first() {
     *host.usage.lock().unwrap() = None;
     // Nothing answered yet: the profile's own model.
     *host.tail.lock().unwrap() = Some(String::new());
-    store.set("s-1", Some("Igalia GLM"), None, None);
+    store.set("s-1", Some("Initech GLM"), None, None);
     assert_eq!(model(&host, &store).await, json!("glm-5p3"));
 }
 
@@ -640,7 +640,7 @@ async fn a_refused_switch_keeps_the_one_time_model_it_had() {
     store.set("s-1", None, None, Some("claude-opus-5-5"));
     call(
         "agent_profile.switch",
-        json!({"pane_id": "p", "profile": "Igalia GLM"}),
+        json!({"pane_id": "p", "profile": "Initech GLM"}),
         &host,
         &store,
     )
@@ -848,7 +848,7 @@ async fn a_maki_launch_profile_types_maki_on_its_model() {
     {
         let mut settings = host.settings.lock().unwrap();
         let list = settings["profiles"]["list"].as_array_mut().unwrap();
-        list.push(json!({"name": "Kimi", "agent": "maki", "model": "igalia/kimi-k3"}));
+        list.push(json!({"name": "Kimi", "agent": "maki", "model": "initech/kimi-k3"}));
     }
     let store = store_with(None);
     let reply = call(
@@ -863,7 +863,7 @@ async fn a_maki_launch_profile_types_maki_on_its_model() {
     let launches = host.launches.lock().unwrap();
     assert_eq!(
         launches[0].1.argv,
-        vec!["maki", "--model", "igalia/kimi-k3"]
+        vec!["maki", "--model", "initech/kimi-k3"]
     );
     assert_eq!(launches[0].1.agent, "maki");
 }

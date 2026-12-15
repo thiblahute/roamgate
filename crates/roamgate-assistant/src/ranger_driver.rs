@@ -339,8 +339,8 @@ mod tests {
         let pi = Fake {
             name: "pi",
             catalog: Some(json!({
-                "providers": [{"id": "igalia", "label": "Igalia", "methods": [], "configured": true}],
-                "models": [{"provider": "igalia", "id": "ember-1", "label": "ember-1", "thinking_levels": []}],
+                "providers": [{"id": "initech", "label": "Initech", "methods": [], "configured": true}],
+                "models": [{"provider": "initech", "id": "ember-1", "label": "ember-1", "thinking_levels": []}],
             })),
             fails: pi_fails,
             steers: true,
@@ -404,7 +404,7 @@ mod tests {
     #[tokio::test]
     async fn offers_claude_code_next_to_pi_s_providers() {
         let catalog = fakes(false, true, None).driver.catalog("pi").await.unwrap();
-        assert_eq!(ids(&catalog), [CLAUDE_CODE_PROVIDER, "igalia"]);
+        assert_eq!(ids(&catalog), [CLAUDE_CODE_PROVIDER, "initech"]);
     }
 
     #[tokio::test]
@@ -432,11 +432,11 @@ mod tests {
             .await
             .unwrap();
         driver
-            .run(input("igalia", vec![pi_pointer()]), token())
+            .run(input("initech", vec![pi_pointer()]), token())
             .await
             .unwrap();
         driver
-            .run(input("igalia", vec![claude_pointer()]), token())
+            .run(input("initech", vec![claude_pointer()]), token())
             .await
             .unwrap();
         assert_eq!(
@@ -462,7 +462,7 @@ mod tests {
             steer("idle").await.unwrap_err().message(),
             "Ranger is not running"
         );
-        let pi_turn = tokio::spawn(driver.run(input("igalia", vec![]), CancellationToken::new()));
+        let pi_turn = tokio::spawn(driver.run(input("initech", vec![]), CancellationToken::new()));
         steer("to pi").await.unwrap();
         pi_gate.notify_one();
         pi_turn.await.unwrap().unwrap();
