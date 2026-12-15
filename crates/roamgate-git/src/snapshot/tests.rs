@@ -438,7 +438,10 @@ async fn keeps_unchanged_tracked_files_indexed_blobs_without_copying_them() {
     let repo = repository();
     let root = &repo.root;
     let log = tempfile::NamedTempFile::new().unwrap();
-    let logged = shell_quote(log.path().to_str().unwrap());
+    // Double quotes: the line goes inside the script's single-quoted
+    // `sh -c` (a Windows temp path, `C:\Users\RUNNER~1\...`, would be
+    // single-quoted and end it); `/` reads alike in Git Bash.
+    let logged = format!("\"{}\"", log.path().to_str().unwrap().replace('\\', "/"));
     let runner = instrument(move |script| {
         script.replace(
             "    file=\"./$path\"\n",
