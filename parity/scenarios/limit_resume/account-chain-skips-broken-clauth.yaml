@@ -9,6 +9,10 @@ description: >
   session, the chain passes Perso by and moves it to Spare.
   settings.profiles.get says Perso needs a new sign-in. The usage
   readings go to the fake HTTP server, never to the network.
+# Its accounts' sign-ins are read from their credentials files, which
+# macOS's Claude Code keeps in the Keychain instead (an account's state
+# there is unknown).
+platforms: [linux, windows]
 server:
   env: { ROAMGATE_TEST_ACCOUNTS_URL: "${FAKE_HTTP}" }
   herdr:
