@@ -93,9 +93,8 @@ impl ProcessGh {
             dirs.push(PathBuf::from(&home).join(".local/bin"));
             dirs.push(PathBuf::from(home).join("bin"));
         }
-        dirs.into_iter()
-            .map(|dir| dir.join(&self.program))
-            .find(|candidate| candidate.is_file())
+        // `gh.exe` on Windows.
+        roamgate_base::posix_shell::which_in(&self.program, dirs)
     }
 }
 

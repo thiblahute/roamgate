@@ -5,7 +5,7 @@
 //! all run through it.
 
 use std::collections::BTreeSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// The message when a Windows machine has no shell for Git.
 pub const NO_GIT_BASH: &str = "Local Git operations require Git Bash. Install Git for Windows, or add its cmd or bin directory to PATH, then restart Roamgate.";
@@ -36,6 +36,13 @@ pub fn posix_shell() -> Result<String, String> {
 /// `command` on PATH (with PATHEXT's extensions on Windows).
 pub fn which_on_path(command: &str) -> Option<String> {
     let path = std::env::var_os("PATH")?;
+    which_in(command, std::env::split_paths(&path))
+        .map(|candidate| candidate.to_string_lossy().into_owned())
+}
+
+/// `command` in the first of `directories` that has it (with PATHEXT's
+/// extensions on Windows).
+pub fn which_in(command: &str, directories: impl IntoIterator<Item = PathBuf>) -> Option<PathBuf> {
     let extensions: Vec<String> = if cfg!(windows) {
         std::env::var("PATHEXT")
             .unwrap_or_else(|_| ".EXE;.CMD;.BAT".into())
@@ -45,11 +52,11 @@ pub fn which_on_path(command: &str) -> Option<String> {
     } else {
         vec![String::new()]
     };
-    for directory in std::env::split_paths(&path) {
+    for directory in directories {
         for extension in &extensions {
             let candidate = directory.join(format!("{command}{extension}"));
             if candidate.is_file() {
-                return Some(candidate.to_string_lossy().into_owned());
+                return Some(candidate);
             }
         }
     }
