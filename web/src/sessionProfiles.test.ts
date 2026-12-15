@@ -38,7 +38,7 @@ const GET = {
   default: "Claude",
   profiles: [
     { name: "Claude", agent: "claude", label: "Claude", default: true },
-    { name: "Igalia GLM", agent: "claude", label: "GLM 5p3", default: false },
+    { name: "Initech GLM", agent: "claude", label: "GLM 5p3", default: false },
   ],
   limit: null,
 };
@@ -50,14 +50,14 @@ describe("session profiles", () => {
     );
     await refreshSessionProfile(c, "p1");
     expect(sessionProfileOf("c-profiles", "p1").data?.session_id).toBe("s-1");
-    expect(await switchSessionProfile(c, "p1", "Igalia GLM", 1234)).toEqual({
+    expect(await switchSessionProfile(c, "p1", "Initech GLM", 1234)).toEqual({
       ok: true,
     });
     expect(calls[1]).toEqual([
       "agent_profile.switch",
       {
         pane_id: "p1",
-        profile: "Igalia GLM",
+        profile: "Initech GLM",
         session_id: "s-1",
         resets_at: 1234,
       },
@@ -72,7 +72,7 @@ describe("session profiles", () => {
         ? GET
         : { ok: false, reason: "Claude is working" },
     );
-    expect(await switchSessionProfile(c, "p2", "Igalia GLM")).toEqual({
+    expect(await switchSessionProfile(c, "p2", "Initech GLM")).toEqual({
       ok: false,
       reason: "Claude is working",
     });
@@ -123,7 +123,7 @@ describe("session profiles", () => {
             builtin: false,
             env: [],
             unset: [],
-            model: "igalia/kimi-k3",
+            model: "initech/kimi-k3",
           },
         ],
         default: "Claude",
@@ -134,7 +134,7 @@ describe("session profiles", () => {
       {
         name: "Kimi",
         agent: "maki",
-        model: "igalia/kimi-k3",
+        model: "initech/kimi-k3",
         env: [],
         unset: [],
       },

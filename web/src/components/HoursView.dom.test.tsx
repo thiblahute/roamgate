@@ -80,7 +80,7 @@ if (
             options: [
               {
                 id: "target:12",
-                label: "Suggested: Igalia internal (55% sure)",
+                label: "Suggested: Initech internal (55% sure)",
                 kind: "target",
               },
               { id: "skip", label: "Do not log", kind: "skip" },
@@ -132,7 +132,7 @@ if (
               value: {
                 targets: [
                   { id: "10", label: "Just remote investment" },
-                  { id: "12", label: "Igalia internal" },
+                  { id: "12", label: "Initech internal" },
                 ],
                 task_types: [{ id: "development", label: "Development" }],
               },
@@ -650,7 +650,7 @@ if (
         minutes: 15,
         status: "proposed",
         source: "manual",
-        target: { id: "12", label: "Igalia internal" },
+        target: { id: "12", label: "Initech internal" },
         reopened: {
           reason: "neighbour_moved",
           previously_accepted_at: T("10:20"),
@@ -663,7 +663,7 @@ if (
         minutes: 30,
         status: "proposed",
         source: "ai",
-        target: { id: "12", label: "Igalia internal" },
+        target: { id: "12", label: "Initech internal" },
         reopened: { reason: "recomputed", previously_accepted_at: T("10:21") },
       },
       {

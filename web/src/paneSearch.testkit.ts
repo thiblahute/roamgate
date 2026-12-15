@@ -236,8 +236,8 @@ const MAC: Row[] = [
   ["w1J", "clauth-repo", [[`${M}/misc`, "claude"]]],
   ["w1K", "vacation", [[`${T}/tasks-worktrees/vacation`, "claude"]]],
   ["w2", "roamgate", [[`${M}/misc/roamgate`, "claude"]]],
-  ["w3", "Igalia", [["/Users/thiblahute/Documents/igalia", "claude"]]],
-  ["w6", "mentoring", [["/Users/thiblahute/Documents/igalia/mentoring", "pi"]]],
+  ["w3", "Work", [[`${T}/work`, "claude"]]],
+  ["w6", "mentoring", [[`${T}/work/mentoring`, "pi"]]],
   ["w8", "invoice", [[`${T}/Admin/saunierSPA/facturas`, "claude"]]],
   [
     "w9",
