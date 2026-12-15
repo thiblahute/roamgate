@@ -32,7 +32,7 @@ import {
   worktreeRemovalCompletionNotice,
 } from "./store";
 import { setShowAllConnections } from "./showAllConnections";
-import type { GitStatusSummary, Pane } from "./types";
+import type { GitStatusSummary, Pane, Tab } from "./types";
 import { __resetTabPinsForTests, setTabPinned } from "./tabPins";
 import {
   __resetOverlayTabsForTests,
@@ -1363,6 +1363,7 @@ describe("workspace source navigation", () => {
       workspaces: [workspace],
       navigation_mode: mode,
     });
+    let tabs: Tab[] = [];
     bridge.connection = ((
       connectionId = activeConnectionId,
       runtimeGeneration = 1,
@@ -1381,7 +1382,7 @@ describe("workspace source navigation", () => {
           calls.push({ connectionId, method, params });
           if (method === "workspace.list") return list();
           if (method in responses) return responses[method];
-          if (method === "tab.list") return { tabs: [] };
+          if (method === "tab.list") return { tabs };
           if (method === "pane.list") return { panes: [] };
           if (method === "agent.list") return { agents: [] };
           return {};
@@ -1404,6 +1405,9 @@ describe("workspace source navigation", () => {
       calls,
       setList(value: typeof list) {
         list = value;
+      },
+      setTabs(value: Tab[]) {
+        tabs = value;
       },
       restore() {
         bridge.connection = originalConnection;
@@ -1528,6 +1532,46 @@ describe("workspace source navigation", () => {
         ).toEqual([]);
         expect(store.get().browserNavigation.workspaceId).toBe("beta-only");
         expect(store.get().selectedPaneId).toBe("beta-pane");
+      } finally {
+        f.restore();
+      }
+    },
+  );
+
+  test.each(["shared", "browser-local"] as const)(
+    "opens an exact tab without panes on a first-visit %s server",
+    async (mode) => {
+      const f = sourceFixture(mode);
+      const tab = {
+        ...partitionState().tabs[0]!,
+        tab_id: "beta-tab",
+        workspace_id: f.workspace.workspace_id,
+        pane_count: 0,
+      };
+      f.setTabs([{ ...tab, tab_id: "first" }, tab]);
+      try {
+        expect(
+          await store.focusWorkspaceSource({ ...f.target, tabId: tab.tab_id }),
+        ).toBe(true);
+        if (mode === "shared") {
+          expect(
+            f.calls.filter(({ method }) => method === "tab.focus"),
+          ).toEqual([
+            {
+              connectionId: "beta",
+              method: "tab.focus",
+              params: { tab_id: tab.tab_id },
+            },
+          ]);
+        } else {
+          expect(
+            store.get().browserNavigation.tabIds[f.workspace.workspace_id],
+          ).toBe(tab.tab_id);
+        }
+        expect(f.calls.some(({ method }) => method === "pane.get")).toBe(false);
+        expect(
+          await store.focusWorkspaceSource({ ...f.target, tabId: "closed" }),
+        ).toBe(false);
       } finally {
         f.restore();
       }

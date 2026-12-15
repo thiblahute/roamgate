@@ -91,9 +91,17 @@ import {
 import type { AgentStateKind } from "./agentSession";
 import {
   WORKSPACE_AGENT_LAYOUT_STORAGE_KEY,
+  SHOW_ALL_TABS_STORAGE_KEY,
   type WorkspaceAgentLayout,
+  parseShowAllTabs,
   parseWorkspaceAgentLayout,
 } from "../workspaceAgentLayout";
+import {
+  EMPTY_TAB_ROWS_BY_WORKSPACE,
+  type WorkspaceTabRow,
+  workspaceTabRows,
+} from "../workspaceTabRows";
+import { TabRow } from "./WorkspaceTabRows";
 import {
   type ServerAgentPane,
   type ServerSessionSource,
@@ -546,6 +554,11 @@ export function WorkspaceTree({
       roamgateLocalStorage.getItem(WORKSPACE_AGENT_LAYOUT_STORAGE_KEY),
     ),
   );
+  const [showAllTabs, setShowAllTabs] = useState(() =>
+    parseShowAllTabs(roamgateLocalStorage.getItem(SHOW_ALL_TABS_STORAGE_KEY)),
+  );
+  // Compact lists nothing under a workspace, so it keeps the choice but shows no rows.
+  const showTabRows = showAllTabs && agentLayout !== "compact";
   // Shared with the pane switchers and the store, which reads every other
   // connection's topology while this scope is on.
   const allServers = useShowAllConnections();
@@ -630,6 +643,13 @@ export function WorkspaceTree({
     () => workspaceTabChips(s.tabs, s.panes),
     [s.tabs, s.panes],
   );
+  const tabRowsByWorkspace = useMemo(
+    () =>
+      showTabRows
+        ? workspaceTabRows(s.tabs, s.panes)
+        : EMPTY_TAB_ROWS_BY_WORKSPACE,
+    [showTabRows, s.tabs, s.panes],
+  );
   const defaultAgentPanes = useMemo(() => {
     const workspaceNumbers = new Map(
       s.workspaces.map((workspace) => [
@@ -713,6 +733,12 @@ export function WorkspaceTree({
       agentLayout,
     );
   }, [agentLayout]);
+  useEffect(() => {
+    roamgateLocalStorage.setItem(
+      SHOW_ALL_TABS_STORAGE_KEY,
+      String(showAllTabs),
+    );
+  }, [showAllTabs]);
   // Each list is saved under the connection it was read for: switching to
   // another connection reads that one's, never writes these over it.
   useEffect(() => {
@@ -792,6 +818,13 @@ export function WorkspaceTree({
         setAgentLayout(
           parseWorkspaceAgentLayout(
             roamgateLocalStorage.getItem(WORKSPACE_AGENT_LAYOUT_STORAGE_KEY),
+          ),
+        );
+      }
+      if (key === SHOW_ALL_TABS_STORAGE_KEY || key === null) {
+        setShowAllTabs(
+          parseShowAllTabs(
+            roamgateLocalStorage.getItem(SHOW_ALL_TABS_STORAGE_KEY),
           ),
         );
       }
@@ -1119,6 +1152,12 @@ export function WorkspaceTree({
         current && data.useStore
           ? tabChipsByWorkspace
           : workspaceTabChips(data.tabs, data.panes),
+      tabRows:
+        current && data.useStore
+          ? tabRowsByWorkspace
+          : showTabRows
+            ? workspaceTabRows(data.tabs, data.panes)
+            : EMPTY_TAB_ROWS_BY_WORKSPACE,
       ...preferences,
       reviews: current
         ? reviews
@@ -1905,6 +1944,15 @@ export function WorkspaceTree({
             {treeDragging ? <div {...edgeHandlers("bottom")} /> : null}
           </div>
           <AgentLayoutControl value={agentLayout} onChange={setAgentLayout} />
+          <label className="workspace-show-all-tabs">
+            <input
+              type="checkbox"
+              checked={showAllTabs}
+              disabled={agentLayout === "compact"}
+              onChange={(event) => setShowAllTabs(event.target.checked)}
+            />
+            Show all tabs
+          </label>
         </div>
         <ArrangeNodeMenu
           state={nodeMenu}
@@ -2267,6 +2315,8 @@ type ConnectionView = {
   /** Every agent, for the summaries. */
   allAgentsByWorkspace: ReadonlyMap<string, Pane[]>;
   tabChips: ReadonlyMap<string, WorkspaceTabChip[]>;
+  /** Tabs without an agent, listed under their workspace (Show all tabs). */
+  tabRows: ReadonlyMap<string, WorkspaceTabRow[]>;
   pins: ReadonlySet<string>;
   collapsed: ReadonlySet<string>;
   onCollapsedChange: (workspace: Workspace, collapsed: boolean) => void;
@@ -2451,6 +2501,7 @@ function WorkspaceRow({
   const review = workspacePullRequest(view.reviews[w.workspace_id]);
   const agents = agentsByWorkspace.get(w.workspace_id) ?? [];
   const tabChips = view.tabChips.get(w.workspace_id) ?? [];
+  const tabRows = view.tabRows.get(w.workspace_id) ?? [];
   const tabCount = tabChips.length;
   const tabChipsVisible = tabCount > 1;
   const s = useStoreSelector(
@@ -2470,13 +2521,17 @@ function WorkspaceRow({
   const hasUserChildren =
     !!node && !!arrange?.tree.nodes.some((each) => each.parent === node.id);
   const hasChildren = children.length > 0 || hasUserChildren;
-  const hasNestedItems = hasChildren || agents.length > 0;
+  const hasNestedItems = hasChildren || agents.length > 0 || tabRows.length > 0;
   const hasActiveAgent =
     current &&
     agents.some(
       (pane) =>
         pane.pane_id === activePaneId || (!activePaneId && pane.focused),
     );
+  const tabRowSelected = (row: WorkspaceTabRow) =>
+    workspaceFocused &&
+    (w.active_tab_id ? w.active_tab_id === row.tabId : row.focused);
+  const directChildActive = hasActiveAgent || tabRows.some(tabRowSelected);
   const hiddenDescendantActive =
     current &&
     children.some((child) =>
@@ -2505,6 +2560,13 @@ function WorkspaceRow({
     } else {
       store.focusWorkspace(w.workspace_id);
       onSelect?.(w);
+    }
+  };
+  const openTab = (tabId: string) => {
+    if (current) {
+      void store.focusTab(tabId).then(() => onSelect?.(w));
+    } else if (source) {
+      void openServerSession(source, w.workspace_id, undefined, tabId);
     }
   };
   const activateAgent = (pane: Pane) => {
@@ -2591,7 +2653,7 @@ function WorkspaceRow({
     <>
       <div
         className={`tree-row clickable-row workspace-row ${workspaceFocused ? "is-focused" : ""} ${
-          hasActiveAgent ? "has-active-agent" : ""
+          directChildActive ? "has-active-agent" : ""
         } ${isChild ? "is-child" : ""} ${pinned ? "is-pinned" : ""} ${
           isPendingFocus ? "is-loading" : ""
         } ${hasSubLine ? "has-sub-line" : ""} ${
@@ -2609,7 +2671,7 @@ function WorkspaceRow({
         tabIndex={
           workspaceTreeItemIsTabStop({
             workspaceFocused,
-            directAgentActive: hasActiveAgent,
+            directAgentActive: directChildActive,
             collapsed,
             hiddenDescendantActive,
           })
@@ -2755,19 +2817,7 @@ function WorkspaceRow({
                 <WorkspaceTabChips
                   chips={tabChips}
                   workspaceFocused={workspaceFocused}
-                  onOpen={(chip) => {
-                    if (current) {
-                      void store.focusTab(chip.tabId).then(() => onSelect?.(w));
-                      return;
-                    }
-                    if (source) {
-                      void openServerSession(
-                        source,
-                        w.workspace_id,
-                        chip.paneId,
-                      );
-                    }
-                  }}
+                  onOpen={(chip) => openTab(chip.tabId)}
                 />
               ) : null}
             </span>
@@ -2850,6 +2900,15 @@ function WorkspaceRow({
                 }}
               />
             </Fragment>
+          ))}
+          {tabRows.map((row) => (
+            <TabRow
+              key={row.tabId}
+              row={row}
+              depth={depth + 1}
+              selected={tabRowSelected(row)}
+              onActivate={() => openTab(row.tabId)}
+            />
           ))}
           {node && arrange
             ? arrange.renderNodeChildren(

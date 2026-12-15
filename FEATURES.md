@@ -562,6 +562,9 @@ Inspector state is scoped to each checkout; see
   server; extra tabs fold into +N). Hovering a row on a desktop shows a card
   with its full name, server, branch, path, changes, ahead and behind, and
   panes.
+- **Show all tabs** under the Agents switch lists tabs without an agent under
+  their workspace in Nested and Separate (disabled in Compact); click one to
+  open it, on any server. Each browser keeps its own choice.
 - Switch **Current / All servers** in the **Workspaces** heading in any agent
   layout. **All servers** marks the other servers' workspaces with their dot,
   preserving the existing worktree nesting and indentation. **Nested** also

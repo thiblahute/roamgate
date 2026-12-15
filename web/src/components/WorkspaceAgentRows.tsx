@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef } from "react";
 import {
   focusTreeItem,
   keyboardContextMenuPoint,
+  leafTreeItemNavigation,
   treeKeyboardAction,
 } from "./treeKeyboard";
 import { store, useStoreSelector } from "../store";
@@ -26,6 +27,7 @@ import {
 } from "../sessionAccounts";
 import { observeClampedContextMenu } from "./contextMenuPosition";
 import { TREE_DEPTH_INDENT } from "./treeIndent";
+import { paneFolderName, meaningfulTabLabel } from "../workspaceTabRows";
 import {
   isServerSourceAvailable,
   type ServerSessionSource,
@@ -59,18 +61,8 @@ type AgentContextMenuGroup = {
   danger?: boolean;
 };
 
-function agentLocationName(pane: Pane): string {
-  const location = pane.foreground_cwd ?? pane.cwd;
-  return location ? basename(location.replace(/\\/g, "/")) : "";
-}
-
-function meaningfulTabLabel(label: string): string {
-  const trimmed = label.trim();
-  return /^(?:Tab )?\d+$/.test(trimmed) ? "" : trimmed;
-}
-
 function nestedAgentTitle(pane: Pane, tabLabel: string): string[] {
-  const location = agentLocationName(pane);
+  const location = paneFolderName(pane);
   const agent = pane.agent?.trim() || "Agent";
   const primary = meaningfulTabLabel(tabLabel) || location || agent;
   return [
@@ -254,23 +246,10 @@ export function AgentRow({
         if (event.target !== event.currentTarget) return;
         const action = treeKeyboardAction(event.key, event.shiftKey);
         if (!action) return;
-        if (
-          nested &&
-          (action === "next" ||
-            action === "previous" ||
-            action === "first" ||
-            action === "last")
-        ) {
+        const move = nested ? leafTreeItemNavigation(action) : null;
+        if (move) {
           event.preventDefault();
-          focusTreeItem(event.currentTarget, action);
-          return;
-        }
-        if (nested && (action === "expand" || action === "collapse")) {
-          event.preventDefault();
-          focusTreeItem(
-            event.currentTarget,
-            action === "expand" ? "next" : "previous",
-          );
+          focusTreeItem(event.currentTarget, move);
           return;
         }
         if (action !== "activate" && action !== "context-menu") return;
@@ -569,7 +548,7 @@ export function AgentContextMenu({
     zIndex: 1000,
   };
   const agentName = state.pane.agent ?? "Agent";
-  const locationName = agentLocationName(state.pane);
+  const locationName = paneFolderName(state.pane);
 
   return (
     <div ref={ref} className="context-menu context-menu--grouped" style={style}>

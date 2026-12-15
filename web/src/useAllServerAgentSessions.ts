@@ -46,6 +46,7 @@ export async function openServerSession(
   source: ServerSessionSource,
   workspaceId: string,
   paneId?: string,
+  tabId?: string,
 ): Promise<boolean> {
   const opened =
     isServerSourceAvailable(source) &&
@@ -55,6 +56,7 @@ export async function openServerSession(
         runtimeGeneration: source.runtimeGeneration,
         workspaceId,
         paneId,
+        ...(tabId ? { tabId } : {}),
       },
       // Picked from a list on screen: shown at once, checked after.
       { fromKnownList: true },
