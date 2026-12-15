@@ -3,6 +3,7 @@
 
 use std::collections::BTreeMap;
 use std::path::Path;
+#[cfg(unix)]
 use std::sync::{Arc, Mutex};
 
 use super::*;
