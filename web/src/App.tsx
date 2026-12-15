@@ -404,6 +404,7 @@ import "./styles/layout/toast.css";
 import "./styles/layout/mobile-nav.css";
 import "./components/AssistantPanel.css";
 import "./components/markdown.css";
+import "./styles/layout/flat.css";
 
 const MobileTabSheet = lazyWithReload("mobile-tabs", () =>
   import("./components/MobileTabSheet").then((module) => ({
