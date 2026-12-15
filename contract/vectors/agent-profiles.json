@@ -11,7 +11,7 @@
           "args": [
             [
               {
-                "name": "Igalia GLM",
+                "name": "Initech GLM",
                 "agent": "claude",
                 "env": {
                   "ANTHROPIC_BASE_URL": "https://ai.example",
@@ -26,7 +26,7 @@
           "result": [
             { "name": "Claude", "agent": "claude" },
             {
-              "name": "Igalia GLM",
+              "name": "Initech GLM",
               "agent": "claude",
               "env": {
                 "ANTHROPIC_BASE_URL": "https://ai.example",
@@ -47,7 +47,7 @@
           "fn": "agentProfiles.isPlainProfile",
           "args": [
             {
-              "name": "Igalia GLM",
+              "name": "Initech GLM",
               "agent": "claude",
               "env": {
                 "ANTHROPIC_BASE_URL": "https://ai.example",
@@ -65,7 +65,7 @@
           "args": [
             [
               {
-                "name": "Igalia GLM",
+                "name": "Initech GLM",
                 "agent": "claude",
                 "env": {
                   "ANTHROPIC_BASE_URL": "https://ai.example",
@@ -76,10 +76,10 @@
                 }
               }
             ],
-            "igalia glm"
+            "initech glm"
           ],
           "result": {
-            "name": "Igalia GLM",
+            "name": "Initech GLM",
             "agent": "claude",
             "env": {
               "ANTHROPIC_BASE_URL": "https://ai.example",
@@ -141,7 +141,7 @@
             {
               "list": [
                 {
-                  "name": "Igalia GLM",
+                  "name": "Initech GLM",
                   "agent": "claude",
                   "env": {
                     "ANTHROPIC_BASE_URL": "https://ai.example",
@@ -152,7 +152,7 @@
                   }
                 },
                 {
-                  "name": "Igalia GLM",
+                  "name": "Initech GLM",
                   "agent": "claude",
                   "env": {
                     "ANTHROPIC_BASE_URL": "https://ai.example",
@@ -166,7 +166,7 @@
               "default": "Claude"
             }
           ],
-          "result": "Two profiles are named Igalia GLM"
+          "result": "Two profiles are named Initech GLM"
         },
         {
           "fn": "agentProfiles.profilesSettingsError",
@@ -174,7 +174,7 @@
             {
               "list": [
                 {
-                  "name": "Igalia GLM",
+                  "name": "Initech GLM",
                   "agent": "claude",
                   "env": {
                     "ANTHROPIC_BASE_URL": "https://ai.example",
@@ -196,7 +196,7 @@
             {
               "list": [
                 {
-                  "name": "Igalia GLM",
+                  "name": "Initech GLM",
                   "agent": "claude",
                   "env": {
                     "ANTHROPIC_BASE_URL": "https://ai.example",
@@ -207,7 +207,7 @@
                   }
                 }
               ],
-              "default": "Igalia GLM"
+              "default": "Initech GLM"
             }
           ],
           "result": null
@@ -224,7 +224,7 @@
             {
               "list": [
                 {
-                  "name": "Igalia GLM",
+                  "name": "Initech GLM",
                   "agent": "claude",
                   "env": {
                     "ANTHROPIC_BASE_URL": "https://ai.example",
@@ -243,7 +243,7 @@
           "result": {
             "list": [
               {
-                "name": "Igalia GLM",
+                "name": "Initech GLM",
                 "agent": "claude",
                 "env": {
                   "ANTHROPIC_BASE_URL": "https://ai.example",
@@ -277,7 +277,7 @@
           "fn": "agentProfiles.profileUnset",
           "args": [
             {
-              "name": "Igalia GLM",
+              "name": "Initech GLM",
               "agent": "claude",
               "env": {
                 "ANTHROPIC_BASE_URL": "https://ai.example",
@@ -310,7 +310,7 @@
           "fn": "agentProfiles.profileView",
           "args": [
             {
-              "name": "Igalia GLM",
+              "name": "Initech GLM",
               "agent": "claude",
               "env": {
                 "ANTHROPIC_BASE_URL": "https://ai.example",
@@ -322,7 +322,7 @@
             }
           ],
           "result": {
-            "name": "Igalia GLM",
+            "name": "Initech GLM",
             "agent": "claude",
             "builtin": false,
             "env": [
@@ -346,7 +346,7 @@
           "fn": "agentProfiles.profileModelLabel",
           "args": [
             {
-              "name": "Igalia GLM",
+              "name": "Initech GLM",
               "agent": "claude",
               "env": {
                 "ANTHROPIC_BASE_URL": "https://ai.example",
@@ -374,12 +374,12 @@
           "fn": "agentProfiles.profileModelLabel",
           "args": [
             {
-              "name": "Igalia",
+              "name": "Initech",
               "agent": "claude",
-              "env": { "ANTHROPIC_MODEL": "igalia/glm-5p3" }
+              "env": { "ANTHROPIC_MODEL": "initech/glm-5p3" }
             }
           ],
-          "result": "igalia · GLM 5p3"
+          "result": "initech · GLM 5p3"
         },
         {
           "fn": "agentProfiles.profileModelLabel",
@@ -1045,25 +1045,25 @@
             {
               "list": [
                 {
-                  "name": "Igalia GLM",
+                  "name": "Initech GLM",
                   "agent": "claude",
                   "env": { "ANTHROPIC_BASE_URL": "https://ai.example" }
                 }
               ],
-              "default": "Igalia GLM",
+              "default": "Initech GLM",
               "return_after_reset": true
             }
           ],
           "result": {
             "list": [
               {
-                "name": "Igalia GLM",
+                "name": "Initech GLM",
                 "agent": "claude",
                 "env": { "ANTHROPIC_BASE_URL": "https://ai.example" }
               }
             ],
             "default": "Claude",
-            "launch": "Igalia GLM",
+            "launch": "Initech GLM",
             "return_after_reset": true
           }
         }
@@ -1829,7 +1829,7 @@
             {
               "name": "Kimi",
               "agent": "maki",
-              "model": "igalia/kimi-k3"
+              "model": "initech/kimi-k3"
             }
           ],
           "result": null
@@ -1840,7 +1840,7 @@
             {
               "name": "Kimi",
               "agent": "maki",
-              "model": "igalia/kimi k3"
+              "model": "initech/kimi k3"
             }
           ],
           "result": "Kimi: the model is one word, provider/model"
@@ -1877,7 +1877,7 @@
                 {
                   "name": " Kimi ",
                   "agent": "maki",
-                  "model": " igalia/kimi-k3 "
+                  "model": " initech/kimi-k3 "
                 }
               ],
               "default": "Claude"
@@ -1888,7 +1888,7 @@
               {
                 "name": "Kimi",
                 "agent": "maki",
-                "model": "igalia/kimi-k3"
+                "model": "initech/kimi-k3"
               }
             ],
             "default": "Claude",
@@ -1901,7 +1901,7 @@
             {
               "name": "Kimi",
               "agent": "maki",
-              "model": "igalia/kimi-k3"
+              "model": "initech/kimi-k3"
             }
           ],
           "result": false
@@ -1912,7 +1912,7 @@
             {
               "name": "Kimi",
               "agent": "maki",
-              "model": "igalia/kimi-k3"
+              "model": "initech/kimi-k3"
             }
           ],
           "result": {
@@ -1921,7 +1921,7 @@
             "builtin": false,
             "env": [],
             "unset": [],
-            "model": "igalia/kimi-k3"
+            "model": "initech/kimi-k3"
           }
         }
       ]
