@@ -78,7 +78,8 @@ fn day(ms: f64) -> String {
 fn rollout(home: &Path, id: &str, at: f64, said: &str) -> PathBuf {
     let path = home
         .join("sessions")
-        .join(day(at))
+        // One folder per part, as Codex's walk finds them on Windows too.
+        .join(day(at).split('/').collect::<PathBuf>())
         .join(format!("rollout-2026-12-03T14-42-07-{id}.jsonl"));
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     let lines = [

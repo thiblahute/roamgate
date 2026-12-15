@@ -389,16 +389,21 @@ mod tests {
                 "skills/roamgate-review/SKILL.md"
             ]
         );
+        // The home's client, with this platform's separator after the home.
+        let client = Path::new("/home/me")
+            .join(REVIEW_CLIENT)
+            .to_string_lossy()
+            .into_owned();
         let mcp: Value = serde_json::from_str(&files[1].1).unwrap();
         assert_eq!(
             mcp["mcpServers"]["roamgate"],
-            json!({"command": "/home/me/.cache/roamgate/bin/roamgate-review", "args": ["mcp"],
+            json!({"command": client, "args": ["mcp"],
                    "env": {"ROAMGATE_MCP_RULES": "1"}})
         );
         let hooks: Value = serde_json::from_str(&files[2].1).unwrap();
         assert_eq!(
             hooks["roamgate"]["Stop"][0]["command"],
-            "'/home/me/.cache/roamgate/bin/roamgate-review' agy-hook stop"
+            format!("'{client}' agy-hook stop")
         );
         assert!(files[3].1.contains("mcp__roamgate__review_reply"));
         assert_ne!(
