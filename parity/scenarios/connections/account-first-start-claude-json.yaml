@@ -40,11 +40,11 @@ steps:
   - sh: >
       sleep 0.05; printf '%s' '{"numStartups": 1, "userID": "u2", "projects": {"/a": {}},
       "oauthAccount": {"emailAddress": "me@work"}}' >
-      ${HOME}/.config/roamgate/accounts/claude/work/.claude.json
+      "${DATA}/accounts/claude/work/.claude.json"
   - advance: 61000
   - sh: for i in $(seq 200); do grep -q hasCompletedOnboarding
-      ${HOME}/.config/roamgate/accounts/claude/work/.claude.json && exit 0; sleep 0.05; done;
-      cat ${HOME}/.config/roamgate/accounts/claude/work/.claude.json; exit 1
+      "${DATA}/accounts/claude/work/.claude.json" && exit 0; sleep 0.05; done;
+      cat "${DATA}/accounts/claude/work/.claude.json"; exit 1
   - assert_file:
       path: .config/roamgate/accounts/claude/work/.claude.json
       json:

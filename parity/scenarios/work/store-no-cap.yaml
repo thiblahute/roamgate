@@ -8,7 +8,7 @@ steps:
   - stop: {}
   - sh: |
       set -e
-      dir="$HOME/.config/roamgate/work"
+      dir="${DATA}/work"
       mkdir -p "$dir"
       awk 'BEGIN {
         printf "{\"version\":1,\"projects\":["
