@@ -7,8 +7,10 @@ description: >
   connection (`node_pages`) and whether its /healthz answers from the home
   now (docs/DEPLOYMENT.md, Node pages).
 # Its SSH host is this machine playing a POSIX host (the fake ssh runs its
-# commands here), which Windows is not.
-platforms: [linux, macos]
+# commands here), which Windows is not, and the node setup it checks
+# writes a systemd unit, which a macOS host would not (it takes a launchd
+# agent there).
+platforms: [linux]
 server:
   start: false
   herdr: false
