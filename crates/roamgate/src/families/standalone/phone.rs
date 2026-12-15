@@ -792,10 +792,19 @@ impl Phone {
         cwd: Option<&str>,
         place: &Place,
     ) -> Result<roamgate_phone::Apk, RpcError> {
-        let absolute = if path.starts_with('/') {
+        // A host over SSH is POSIX; this machine may be Windows (`C:\...`).
+        let local = place.ssh.is_none();
+        let is_absolute = |path: &str| {
+            path.starts_with('/') || (local && std::path::Path::new(path).is_absolute())
+        };
+        let absolute = if is_absolute(path) {
             path.to_owned()
         } else {
-            match cwd.filter(|cwd| cwd.starts_with('/')) {
+            match cwd.filter(|cwd| is_absolute(cwd)) {
+                Some(cwd) if local => std::path::Path::new(cwd)
+                    .join(path)
+                    .to_string_lossy()
+                    .into_owned(),
                 Some(cwd) => format!("{}/{path}", cwd.trim_end_matches('/')),
                 None => return Err(bad("apk_path must be absolute")),
             }
