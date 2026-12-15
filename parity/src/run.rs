@@ -398,6 +398,12 @@ fn write_seed(home: &Path, file: &SeedFile) -> Result<()> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
+    // A file seeded in place of a command fake replaces its link: written
+    // through it, it would overwrite the binary every fake links to, in
+    // this run and in every later one.
+    if std::fs::symlink_metadata(&path).is_ok_and(|meta| meta.file_type().is_symlink()) {
+        std::fs::remove_file(&path).with_context(|| path.display().to_string())?;
+    }
     std::fs::write(&path, &file.content).with_context(|| path.display().to_string())?;
     #[cfg(unix)]
     if let Some(mode) = file.mode {
