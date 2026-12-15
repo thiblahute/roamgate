@@ -308,6 +308,13 @@ fn newest_path(paths: Vec<PathBuf>) -> Option<PathBuf> {
     })
 }
 
+/// A `YYYY/MM/DD` day folder under a root, one folder per part (on Windows
+/// too, where the path then reads with `\` as the walk finds it).
+fn day_dir(root: &Path, day: &str) -> PathBuf {
+    day.split('/')
+        .fold(root.to_path_buf(), |dir, part| dir.join(part))
+}
+
 /// A Codex session's transcript under these roots: first in the day
 /// folders its id's time names (a UUIDv7 id), then flat (archived), then in
 /// every day folder, three levels down and never deeper.
@@ -319,7 +326,7 @@ pub fn find_local_codex_session(roots: &[PathBuf], id: &str) -> Option<PathBuf> 
             .iter()
             .flat_map(|root| {
                 days.iter()
-                    .flat_map(move |day| files_in(&root.join(day), &named))
+                    .flat_map(move |day| files_in(&day_dir(root, day), &named))
             })
             .collect();
         if let Some(found) = newest_path(found) {
@@ -354,7 +361,7 @@ pub fn list_local_recent_codex(
         .iter()
         .flat_map(|root| {
             days.iter()
-                .flat_map(move |day| files_in(&root.join(day), &rollout))
+                .flat_map(move |day| files_in(&day_dir(root, day), &rollout))
         })
         .filter_map(|path| local_stat(&path.to_string_lossy()))
         .filter(|file| file.mtime_ms >= since_ms)
