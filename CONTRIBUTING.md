@@ -169,6 +169,15 @@ the release workflow and the installers in line with it. `cargo xtask` reads it:
   something to update to. `--exec-prefix` runs the sandbox through an emulated container, such as
   linux-arm64 with `xtask/proof/Containerfile`.
 
+### Alpha releases
+
+On `devel`, prepare an explicit version such as `bun run release:prepare
+0.9.0-alpha.1`. Commit the version bump and push `devel` before pushing the
+annotated tag `v0.9.0-alpha.1`. The Release workflow checks that the tag points
+to `devel`, builds and verifies all seven packages, and publishes a GitHub
+prerelease. Rerun transient failures on the same tag in GitHub Actions. Tag a
+new alpha version after a source change.
+
 ### Manual browser checks
 
 Automated tests do not launch browsers. For affected UI, check against a real

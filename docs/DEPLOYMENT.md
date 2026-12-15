@@ -131,6 +131,30 @@ ROAMGATE_RELEASE_BASE_URL=<dir> sh`, or `$env:ROAMGATE_RELEASE_BASE_URL =
 '<dir>'` before `irm <dir>/install-roamgate.ps1 | iex`). CI runs these lines
 against each run's own packages this way (`cargo xtask getting-started`).
 
+### Experimental alpha releases
+
+GitHub lists the Rust previews from `devel` as prereleases. Select a specific
+alpha tag from [Releases](https://github.com/powerfooI/roamgate/releases),
+verify the archive's SHA-256 against its companion checksum, and extract it
+into a directory reserved for the preview. The default installer and update
+feed continue to use the latest stable release.
+
+Start a separate Herdr session with `herdr --session roamgate-alpha`. In another
+terminal, run the extracted binary with that session, a separate port, and an
+empty data directory for the trial.
+
+```sh
+ROAMGATE_DATA_ROOT="$HOME/.local/share/roamgate-alpha/data" \
+  ./roamgate --session roamgate-alpha --port 8789
+```
+
+```powershell
+$env:ROAMGATE_DATA_ROOT = "$env:LOCALAPPDATA\RoamgateAlpha\data"
+.\roamgate.exe --session roamgate-alpha --port 8789
+```
+
+Open `http://127.0.0.1:8789` and sign in with the preview's own login token.
+
 ## Managed Herdr setup
 
 ```bash
