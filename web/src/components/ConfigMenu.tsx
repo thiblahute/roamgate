@@ -16,6 +16,7 @@ import {
   Focus,
   Keyboard,
   LogOut,
+  Menu,
   Palette,
   Plug,
   RefreshCw,
@@ -311,7 +312,9 @@ export function ConfigMenu({
           aria-expanded={open}
           aria-haspopup="dialog"
         >
-          Menu{updateAvailable ? <span className="menu-update-dot" /> : null}
+          <Menu size={15} aria-hidden="true" />
+          <span>Menu</span>
+          {updateAvailable ? <span className="menu-update-dot" /> : null}
         </button>
         {open ? (
           <MenuSurface
