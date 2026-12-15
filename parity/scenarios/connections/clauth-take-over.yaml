@@ -17,8 +17,9 @@ description: >
   upkeep.
 # Its accounts' sign-ins are read from their credentials files, which
 # macOS's Claude Code keeps in the Keychain instead (an account's state
-# there is unknown).
-platforms: [linux, windows]
+# there is unknown); clauth's sign-ins are symbolic links and clauth a
+# shell script, which Windows has neither of.
+platforms: [linux]
 server:
   start: false
   env:
