@@ -118,6 +118,9 @@ fn a_run_s_directory_names_its_process_and_goes_when_dropped() {
 
 /// A run in another PID namespace (a sandboxed agent's shell) has a pid
 /// that is dead, or someone else's, here: its lock keeps its directory.
+/// Unix only: PID namespaces are, and Windows refuses to rename a
+/// directory while a file in it (the lock) is open.
+#[cfg(unix)]
 #[test]
 fn a_live_run_s_directory_stays_whatever_pid_its_name_says() {
     let root = tempfile::tempdir().unwrap();
@@ -138,6 +141,7 @@ fn a_live_run_s_directory_stays_whatever_pid_its_name_says() {
 /// [`sweep`] once nothing holds a freed lock any more: a child another
 /// test's thread spawns holds this process' descriptors (and so their
 /// locks) until it runs its program.
+#[cfg(unix)]
 fn sweep_once_free(prefix: &str, root: &Path) -> Vec<PathBuf> {
     for _ in 0..100 {
         let removed = sweep(prefix, root);
