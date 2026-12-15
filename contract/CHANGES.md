@@ -6,6 +6,26 @@ version with the inventory digest the check computes (`inventory: <sha256>`,
 also in `contract.json`), what changed, and the family it concerns, so the
 Rust owner of that family can take it over.
 
+## 1.130
+
+inventory: a42e7760701135ad57ce7c31d5cd1af48ba06e75e24381a79881aa48d7c6b200
+
+Language servers in the Files viewer.
+
+- rpc `lsp.status`, `lsp.definition`, `lsp.references`, `lsp.hover` and
+  `lsp.symbols`: a file of a workspace (authorized as `file.read`
+  authorizes it, inside the checkout) asks the language server of its
+  language and project (rust-analyzer, clangd, typescript-language-server,
+  pyright, pylsp, gopls) on the checkout's machine, started through
+  `lspmux client` when lspmux is configured there, else directly, and
+  stopped after 10 idle minutes. `lsp.status` gives its state
+  (`stopped`, `starting`, `indexing` with the server's progress, `ready`,
+  `failed`, `unavailable`); `start: true` starts it. Locations are
+  relative to the checkout inside it, absolute outside, with their line.
+  Routed by the workspace family (`wire/families.json`). Family: lsp.
+- env `ROAMGATE_LSP_PATH`: directories searched first for the servers.
+- exec `program lspmux` and the servers' programs.
+
 ## 1.129
 
 inventory: 92e312681d9adb44f29b03e8e58b067790ae14e7c58811a3a566ff1ff094970a
