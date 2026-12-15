@@ -174,11 +174,10 @@ fn a_local_pass_shares_trust_and_keeps_links_and_modes() {
     std::fs::create_dir_all(&work).unwrap();
     let work_real = std::fs::canonicalize(&work).unwrap();
     let work_text = work_real.to_string_lossy().into_owned();
-    // Trusted in Codex, through an account's link to the user's config.
-    let codex = format!(
-        "# mine\n[projects.\"{}\"]\ntrust_level = \"trusted\"\n",
-        work_text
-    );
+    // Trusted in Codex, through an account's link to the user's config
+    // (a TOML basic string: a Windows path's backslashes escaped).
+    let work_toml = work_text.replace('\\', "\\\\");
+    let codex = format!("# mine\n[projects.\"{work_toml}\"]\ntrust_level = \"trusted\"\n");
     write_file(&home.join(".codex/config.toml"), &codex);
     let claude = r#"{"hasCompletedOnboarding":true,"projects":{}}"#;
     write_file(&home.join(".claude.json"), claude);
@@ -255,7 +254,7 @@ fn a_local_pass_shares_trust_and_keeps_links_and_modes() {
     assert!(list.host("desktop").removed.is_empty());
     assert_eq!(
         std::fs::read_to_string(home.join(".codex/config.toml")).unwrap(),
-        format!("# mine\n[projects.\"{work_text}\"]\n")
+        format!("# mine\n[projects.\"{work_toml}\"]\n")
     );
 }
 
