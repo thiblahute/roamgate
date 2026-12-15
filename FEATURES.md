@@ -3049,6 +3049,11 @@ search the same way. See
   for finished agents when you turn that on, delivered by
   [Web Push](docs/DEPLOYMENT.md#web-push-notifications) even with the page
   closed. Delivery is best-effort.
+- **Inbox** in the desktop top bar or **Task inbox** in mobile **More options**
+  opens a notification panel with up to
+  500 task events the bridge received in the last 24 hours across its Herdr
+  connections, even when browser notifications are off. Each entry names its
+  server. Select an event to open its original session when available.
 - Themes, accents, interface scale (80–150%), terminal font, font size, and
   terminal color themes. Preferences sync across tabs in the same browser.
 - A black background option turns the dark theme pure black with neutral

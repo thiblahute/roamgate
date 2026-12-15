@@ -33,6 +33,7 @@ export function MobileBottomBar({
   attention,
   tabsOpen,
   moreOpen,
+  moreButtonRef,
   onTabsOpenChange,
   onMoreOpenChange,
   workspaces,
@@ -46,6 +47,7 @@ export function MobileBottomBar({
   attention: boolean;
   tabsOpen: boolean;
   moreOpen: boolean;
+  moreButtonRef?: Ref<HTMLButtonElement>;
   onTabsOpenChange: (open: boolean) => void;
   onMoreOpenChange: (open: boolean) => void;
   /** The workspace list, beside the tabs: switching workspaces in one tap. */
@@ -126,6 +128,7 @@ export function MobileBottomBar({
           </button>
         ) : null}
         <button
+          ref={moreButtonRef}
           type="button"
           className="mobile-appbar-more"
           aria-label="More options"
