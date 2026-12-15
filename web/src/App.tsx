@@ -420,9 +420,9 @@ const AssistantPanel = lazyWithReload("assistant", () =>
     default: module.AssistantPanel,
   })),
 );
-const TaskInboxPopover = lazyWithReload("task-inbox", () =>
+const TaskInbox = lazyWithReload("task-inbox", () =>
   import("./components/TaskInboxPopover").then((module) => ({
-    default: module.TaskInboxPopover,
+    default: module.TaskInbox,
   })),
 );
 
@@ -1802,6 +1802,7 @@ export default function App() {
   useActivityPresence(!mobile || mobileView === "session");
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [taskInboxOpen, setTaskInboxOpen] = useState(false);
+  const [unreadTaskCount, setUnreadTaskCount] = useState(0);
   const mobileMoreButtonRef = useRef<HTMLButtonElement>(null);
   const closeTaskInbox = () => setTaskInboxOpen(false);
   useSystemBack(taskInboxOpen, closeTaskInbox, "popup");
@@ -6360,9 +6361,13 @@ export default function App() {
   const taskInboxEntry = (
     <button
       type="button"
-      className={mobile ? undefined : "topbar-button"}
+      className={
+        mobile ? "task-inbox-trigger" : "topbar-button task-inbox-trigger"
+      }
       title="Task inbox"
-      aria-label="Open task inbox"
+      aria-label={
+        unreadTaskCount ? `Task inbox, ${unreadTaskCount} unread` : "Task inbox"
+      }
       aria-haspopup="dialog"
       onPointerDown={mobile ? blurActiveInput : undefined}
       onClick={mobile ? () => setTaskInboxOpen(true) : undefined}
@@ -6371,18 +6376,26 @@ export default function App() {
       <span className={mobile ? "mobile-nav-label" : "topbar-action-label"}>
         {mobile ? "Task inbox" : "Inbox"}
       </span>
+      {unreadTaskCount ? (
+        <span className="task-inbox-badge" aria-hidden="true">
+          {unreadTaskCount}
+        </span>
+      ) : null}
     </button>
   );
   const zenIsland = <ZenIsland onExit={() => applyZenMode(false)} />;
-  const taskInboxPopover = taskInboxOpen ? (
+  const taskInboxPopover = (
     <Suspense fallback={null}>
-      <TaskInboxPopover
+      <TaskInbox
+        open={taskInboxOpen}
+        unreadCount={unreadTaskCount}
+        onUnreadCountChange={setUnreadTaskCount}
         returnFocusTo={mobile ? mobileMoreButtonRef : undefined}
         onClose={closeTaskInbox}
         onOpenTask={openInboxTask}
       />
     </Suspense>
-  ) : null;
+  );
   return (
     <div
       className={`app ${sidebarHidden && !mobile ? "sidebar-hidden" : ""} ${
