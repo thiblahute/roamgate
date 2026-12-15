@@ -430,7 +430,27 @@ pub struct Imported {
     pub problems: Vec<String>,
 }
 
+/// The length of a Windows path's drive (`C:`), on Windows.
+fn drive(path: &str) -> Option<usize> {
+    let bytes = path.as_bytes();
+    (cfg!(windows) && bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':')
+        .then_some(2)
+}
+
+/// Whether a path is absolute: `/...`, or `C:\...` on Windows.
+fn absolute(path: &str) -> bool {
+    path.starts_with('/') || drive(path).is_some_and(|at| path[at..].starts_with(['/', '\\']))
+}
+
+/// A path with `.` and `..` resolved and `/` between its parts (on Windows
+/// too, where `\` is one as well and a drive stays in front).
 fn normal(path: &str) -> String {
+    let path = if cfg!(windows) {
+        path.replace('\\', "/")
+    } else {
+        path.to_owned()
+    };
+    let (prefix, path) = path.split_at(drive(&path).unwrap_or(0));
     let mut out: Vec<&str> = Vec::new();
     for part in path.split('/') {
         match part {
@@ -441,12 +461,12 @@ fn normal(path: &str) -> String {
             other => out.push(other),
         }
     }
-    format!("/{}", out.join("/"))
+    format!("{prefix}/{}", out.join("/"))
 }
 
 /// A link's path made absolute: relative to its root, else the repository.
 fn link_path(path: &str, root: Option<&str>, dir: &str) -> String {
-    if path.starts_with('/') {
+    if absolute(path) {
         return normal(path);
     }
     normal(&format!("{}/{path}", root.unwrap_or(dir)))
@@ -1316,7 +1336,7 @@ pub async fn import_docs(service: &WorkService, params: &Params) -> WorkResult<I
         .get("dir")
         .and_then(Value::as_str)
         .map(str::trim)
-        .filter(|dir| dir.starts_with('/'))
+        .filter(|dir| absolute(dir))
         .ok_or_else(|| WorkError::invalid("dir: the repository's absolute path"))?;
     let dir = PathBuf::from(normal(dir));
     if !Path::new(&dir).is_dir() {
