@@ -8,6 +8,10 @@ description: >
   makes the link again; clauth's file is left as it was. The account own,
   which clauth does not manage, keeps its own sign-in file. The usage
   readings go to the fake HTTP server, never to the network.
+# Its accounts' sign-ins are read from their credentials files, which
+# macOS's Claude Code keeps in the Keychain instead (an account's state
+# there is unknown).
+platforms: [linux, windows]
 server:
   env: { ROAMGATE_TEST_ACCOUNTS_URL: "${FAKE_HTTP}" }
   files:

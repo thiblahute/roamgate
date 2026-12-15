@@ -15,6 +15,10 @@ description: >
   first file kept). Choosing another account moves the link; a file Claude
   Code saves in its place is kept and the link made again at the minute's
   upkeep.
+# Its accounts' sign-ins are read from their credentials files, which
+# macOS's Claude Code keeps in the Keychain instead (an account's state
+# there is unknown).
+platforms: [linux, windows]
 server:
   start: false
   env:
