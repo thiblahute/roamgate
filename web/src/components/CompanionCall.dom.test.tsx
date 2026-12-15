@@ -20,6 +20,8 @@ if (
       Element: browser.Element,
       Node: browser.Node,
       NodeFilter: browser.NodeFilter,
+      // The chip's text is Markdown, sanitized through a parsed document.
+      DOMParser: browser.DOMParser,
       localStorage: browser.localStorage,
       sessionStorage: browser.sessionStorage,
       MutationObserver: browser.MutationObserver,
@@ -249,9 +251,10 @@ if (
     expect(panel.querySelector(".companion-panel-said")?.textContent).toBe(
       "You said: Demande à gst2 de rebaser.",
     );
-    expect(panel.querySelector(".companion-panel-answer")?.textContent).toBe(
-      "Rebased on main, no conflicts.",
-    );
+    // The answer is Markdown: its paragraph ends the text with a newline.
+    expect(
+      panel.querySelector(".companion-panel-answer")?.textContent?.trim(),
+    ).toBe("Rebased on main, no conflicts.");
     appRoot.unmount();
   });
 }
