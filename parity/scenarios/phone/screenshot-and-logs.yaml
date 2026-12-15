@@ -85,7 +85,7 @@ steps:
             id: "${shot}",
             kind: screenshot,
             status: done,
-            file: "{{re:/\\.config/roamgate/phone/files/[0-9a-f]{16}\\.png$}}",
+            file: "{{re:[/\\\\]roamgate[/\\\\]phone[/\\\\]files[/\\\\][0-9a-f]{16}\\.png$}}",
           }
         message: Took a screenshot of Pixel 8.
   - assert_file:
@@ -137,7 +137,7 @@ steps:
           {
             status: done,
             text: "I/Main: started\nE/Main: boom\n",
-            file: "{{re:/phone/files/[0-9a-f]{16}\\.txt$}}",
+            file: "{{re:[/\\\\]phone[/\\\\]files[/\\\\][0-9a-f]{16}\\.txt$}}",
           }
         message: Read the logs of net.example.app from Pixel 8.
   # From a shell: a launch that does not wait.
