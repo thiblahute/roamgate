@@ -544,8 +544,9 @@ Inspector state is scoped to each checkout; see
 
 - See recognized agents and their working/blocked/done/idle status in the
   sidebar, switcher, command menu, Agent panel, and notifications.
-- Choose nested, **Separate**, or **Compact** agent views with optional
-  attention-first ordering and grouping.
+- Open **Workspace view options** (the sliders beside **Workspaces**) to
+  choose **Compact**, **Nested**, or **Separate** under **Agent layout**.
+  The Separate panel offers grouping and attention-first ordering.
 - Sort **Separate** agents by **Recently opened**: blocked, done, and working
   agents stay first, and idle agents follow the last time this browser opened
   them. Open times stay in this browser's local storage.
@@ -562,9 +563,11 @@ Inspector state is scoped to each checkout; see
   server; extra tabs fold into +N). Hovering a row on a desktop shows a card
   with its full name, server, branch, path, changes, ahead and behind, and
   panes.
-- **Show all tabs** under the Agents switch lists tabs without an agent under
-  their workspace in Nested and Separate (disabled in Compact); click one to
-  open it, on any server. Each browser keeps its own choice.
+- In **Workspace view options**, set **Tab display** to **Expanded** to list
+  tabs without an agent beneath their workspace. Click a row to open that tab
+  on its server. **Inline** keeps the numbered tabs in the workspace row.
+  Compact always uses Inline. Returning to Nested or Separate restores your
+  browser's saved choice.
 - Switch **Current / All servers** in the **Workspaces** heading in any agent
   layout. **All servers** marks the other servers' workspaces with their dot,
   preserving the existing worktree nesting and indentation. **Nested** also

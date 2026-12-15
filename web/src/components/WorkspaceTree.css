@@ -14,6 +14,20 @@
   container: workspace-tree / inline-size;
 }
 
+.workspace-tree-panel > .panel-head {
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.workspace-tree-panel .panel-actions {
+  max-width: 100%;
+  margin-left: auto;
+}
+
+.workspace-tree-panel .panel-action-icon {
+  flex-shrink: 0;
+}
+
 .workspace-tree-panel > .panel-head h2,
 .agents-panel > .panel-head h2 {
   font-size: 12px;

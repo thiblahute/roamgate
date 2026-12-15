@@ -31,6 +31,7 @@ import {
 } from "react";
 import type { ContextMenuState } from "./ContextMenu";
 import { ThemedSelect } from "./ThemedSelect";
+import { WorkspaceViewOptions } from "./WorkspaceViewOptions";
 import { buildWorkspaceHierarchy, worktreeCreationSource } from "../worktree";
 import {
   ArrowDownWideNarrow,
@@ -237,46 +238,6 @@ function stringArraysEqual(left: readonly string[], right: readonly string[]) {
   return (
     left.length === right.length &&
     left.every((value, index) => value === right[index])
-  );
-}
-
-function AgentLayoutControl({
-  value,
-  onChange,
-}: {
-  value: WorkspaceAgentLayout;
-  onChange: (value: WorkspaceAgentLayout) => void;
-}) {
-  return (
-    <div className="workspace-agent-layout-control">
-      <span>Agents</span>
-      <div role="group" aria-label="Agent list layout">
-        <button
-          type="button"
-          className={value === "compact" ? "is-active" : ""}
-          aria-pressed={value === "compact"}
-          onClick={() => onChange("compact")}
-        >
-          Compact
-        </button>
-        <button
-          type="button"
-          className={value === "nested" ? "is-active" : ""}
-          aria-pressed={value === "nested"}
-          onClick={() => onChange("nested")}
-        >
-          Nested
-        </button>
-        <button
-          type="button"
-          className={value === "separate" ? "is-active" : ""}
-          aria-pressed={value === "separate"}
-          onClick={() => onChange("separate")}
-        >
-          Separate
-        </button>
-      </div>
-    </div>
   );
 }
 
@@ -1879,6 +1840,12 @@ export function WorkspaceTree({
               >
                 <Plus size={14} />
               </button>
+              <WorkspaceViewOptions
+                layout={agentLayout}
+                onLayoutChange={setAgentLayout}
+                expanded={showTabRows}
+                onExpandedChange={setShowAllTabs}
+              />
             </div>
           </div>
           <div
@@ -1943,16 +1910,6 @@ export function WorkspaceTree({
             {renderRootNodes(bottomNodes, "bottom")}
             {treeDragging ? <div {...edgeHandlers("bottom")} /> : null}
           </div>
-          <AgentLayoutControl value={agentLayout} onChange={setAgentLayout} />
-          <label className="workspace-show-all-tabs">
-            <input
-              type="checkbox"
-              checked={showAllTabs}
-              disabled={agentLayout === "compact"}
-              onChange={(event) => setShowAllTabs(event.target.checked)}
-            />
-            Show all tabs
-          </label>
         </div>
         <ArrangeNodeMenu
           state={nodeMenu}
