@@ -13,8 +13,10 @@ description: >
   node takes that newer sign-in into the account and the home takes it
   into its own account; the next minute finds both the same.
 # Its SSH host is this machine playing a POSIX host (the fake ssh runs its
-# commands here, its paths are the run's), which Windows is not.
-platforms: [linux, macos]
+# commands here, its paths are the run's), which Windows is not. Its home
+# keeps sign-ins in files, as a Linux one does: on a macOS runner the home
+# would read its own from the same Keychain as the node it plays.
+platforms: [linux]
 server:
   start: false
   herdr: false
