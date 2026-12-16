@@ -1017,6 +1017,18 @@ Inspector state is scoped to each checkout; see
   send and to whom, and does it only when you say yes. In its conversation
   that read-back has **Yes, do it** and **No** buttons, and a plain yes or
   no typed there answers it too; it stops waiting after 5 minutes.
+  With its tools, a task you hand it also runs as a full agent on the
+  computer, in a folder of its own: it runs commands, reads files, writes
+  notes and documents there, searches and reads the web and uses its own
+  helpers, on Opus, for up to 30 minutes. Roamgate, not the model, decides
+  what it may do: reading, work in its folder and the web run alone;
+  anything public or sent as you (a git push, a merge request, a comment,
+  a mail, a message), money, changes outside its folder or in another
+  repository, system changes and stopping other processes are read back
+  in one line and wait for your yes; pruning worktrees, force pushes and
+  Claude attribution are never done. **Preferences > Companion** sets its
+  folder, model and time limit, adds commands to ask about or refuse, and
+  shows the full table ([deployment](docs/DEPLOYMENT.md)).
   With its tools, it also has your [Work board](#work-board): ask "qu'est-ce
   qui m'attend ?" (the For you items with what each asks) or "où en est
   la musique dans la voiture ?" (an item and its comments), and it reads

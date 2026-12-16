@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import {
   ArrowLeft,
+  Bot,
   Compass,
   History,
   GitBranch,
@@ -56,6 +57,12 @@ const sections = [
     icon: Mic,
     group: "General",
     terms: "voice audio dictation microphone",
+  },
+  {
+    name: "Companion",
+    icon: Bot,
+    group: "General",
+    terms: "voice companion agent permissions rules assistant",
   },
   {
     name: "Sessions",

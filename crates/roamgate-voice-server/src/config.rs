@@ -593,6 +593,11 @@ fn check(path: &str, config: Map<String, Value>) -> Result<VoiceConfig, String> 
             return bad("companion_mcp.model must be a string".into());
         }
     }
+    if let Some(message) =
+        get("companion_agent").and_then(crate::companion::agent::check_agent_settings)
+    {
+        return bad(message);
+    }
     if get("front_mode").is_some_and(|value| FrontMode::parse(value).is_none()) {
         return bad("front_mode must be \"companion\" or \"relay\"".into());
     }
@@ -735,6 +740,26 @@ pub fn write_max_pause(ms: f64, path: &Path) -> Result<(), String> {
         ));
     }
     update_voice_config(&[("max_pause_ms", Some(js::number(ms)))], path)
+}
+
+/// voice.json's `companion_agent` as stored at `path`, whatever else the
+/// file holds: None when it is not set or the file is unreadable.
+pub fn stored_companion_agent(path: &Path) -> Option<Value> {
+    let text = fs::read_to_string(path).ok()?;
+    let config = serde_json::from_str::<Value>(&text).ok()?;
+    config.get("companion_agent").cloned()
+}
+
+/// Keeps `agent` as `companion_agent` (checked first); None removes it,
+/// for the defaults.
+pub fn write_companion_agent(agent: Option<Value>, path: &Path) -> Result<(), String> {
+    if let Some(message) = agent
+        .as_ref()
+        .and_then(crate::companion::agent::check_agent_settings)
+    {
+        return Err(message);
+    }
+    update_voice_config(&[("companion_agent", agent)], path)
 }
 
 /// Keeps `mode` as `front_mode`.

@@ -1030,6 +1030,313 @@ paths:
               "description": "Not logged in (401), or not the call's owner (403).",
             },
         }
+  /api/voice/companion-agent:
+    get:
+      summary: "The companion's full agent settings (voice.json companion_agent with its defaults), the defaults and the policy's rules"
+      x-status: typed
+      responses:
+        {
+          "200":
+            {
+              "description": "OK",
+              "content":
+                {
+                  "application/json":
+                    {
+                      "schema":
+                        {
+                          "type": "object",
+                          "required": ["settings", "defaults", "rules"],
+                          "properties":
+                            {
+                              "settings":
+                                {
+                                  "type": "object",
+                                  "properties":
+                                    {
+                                      "enabled": { "type": "boolean" },
+                                      "home": { "type": "string" },
+                                      "scratch":
+                                        {
+                                          "type": "array",
+                                          "items": { "type": "string" },
+                                        },
+                                      "model": { "type": "string" },
+                                      "effort": { "type": "string" },
+                                      "minutes": { "type": "integer" },
+                                      "ask":
+                                        {
+                                          "type": "array",
+                                          "items": { "type": "string" },
+                                        },
+                                      "never":
+                                        {
+                                          "type": "array",
+                                          "items": { "type": "string" },
+                                        },
+                                    },
+                                  "additionalProperties": false,
+                                },
+                              "defaults":
+                                {
+                                  "type": "object",
+                                  "properties":
+                                    {
+                                      "enabled": { "type": "boolean" },
+                                      "home": { "type": "string" },
+                                      "scratch":
+                                        {
+                                          "type": "array",
+                                          "items": { "type": "string" },
+                                        },
+                                      "model": { "type": "string" },
+                                      "effort": { "type": "string" },
+                                      "minutes": { "type": "integer" },
+                                      "ask":
+                                        {
+                                          "type": "array",
+                                          "items": { "type": "string" },
+                                        },
+                                      "never":
+                                        {
+                                          "type": "array",
+                                          "items": { "type": "string" },
+                                        },
+                                    },
+                                  "additionalProperties": false,
+                                },
+                              "rules":
+                                {
+                                  "type": "array",
+                                  "items":
+                                    {
+                                      "type": "object",
+                                      "required":
+                                        ["kind", "decision", "examples"],
+                                      "properties":
+                                        {
+                                          "kind": { "type": "string" },
+                                          "decision":
+                                            {
+                                              "enum": ["allow", "ask", "never"],
+                                            },
+                                          "examples": { "type": "string" },
+                                        },
+                                      "additionalProperties": false,
+                                    },
+                                },
+                            },
+                          "additionalProperties": false,
+                        },
+                    },
+                },
+            },
+          "4XX":
+            {
+              "description": "Refused: not logged in (401, no body), no voice header (403), a bad request (400), unknown (404), a conflict (409).",
+              "content":
+                {
+                  "application/json":
+                    {
+                      "schema":
+                        {
+                          "type": "object",
+                          "required": ["error"],
+                          "properties": { "error": { "type": "string" } },
+                          "additionalProperties": false,
+                        },
+                    },
+                },
+            },
+        }
+    post:
+      summary: "Keeps the companion's full agent settings in voice.json: companion_agent, null for the defaults, false for off (voice header)"
+      x-status: typed
+      requestBody:
+        {
+          "content":
+            {
+              "application/json":
+                {
+                  "schema":
+                    {
+                      "type": "object",
+                      "required": ["companion_agent"],
+                      "properties":
+                        {
+                          "companion_agent":
+                            {
+                              "oneOf":
+                                [
+                                  {
+                                    "type": "object",
+                                    "properties":
+                                      {
+                                        "enabled": { "type": "boolean" },
+                                        "home": { "type": "string" },
+                                        "scratch":
+                                          {
+                                            "type": "array",
+                                            "items": { "type": "string" },
+                                          },
+                                        "model": { "type": "string" },
+                                        "effort": { "type": "string" },
+                                        "minutes": { "type": "integer" },
+                                        "ask":
+                                          {
+                                            "type": "array",
+                                            "items": { "type": "string" },
+                                          },
+                                        "never":
+                                          {
+                                            "type": "array",
+                                            "items": { "type": "string" },
+                                          },
+                                      },
+                                    "additionalProperties": false,
+                                  },
+                                  { "type": "null" },
+                                  { "const": false },
+                                ],
+                            },
+                        },
+                      "additionalProperties": false,
+                    },
+                },
+            },
+        }
+      responses:
+        {
+          "200":
+            {
+              "description": "OK",
+              "content":
+                {
+                  "application/json":
+                    {
+                      "schema":
+                        {
+                          "type": "object",
+                          "required": ["settings", "defaults", "rules"],
+                          "properties":
+                            {
+                              "settings":
+                                {
+                                  "type": "object",
+                                  "properties":
+                                    {
+                                      "enabled": { "type": "boolean" },
+                                      "home": { "type": "string" },
+                                      "scratch":
+                                        {
+                                          "type": "array",
+                                          "items": { "type": "string" },
+                                        },
+                                      "model": { "type": "string" },
+                                      "effort": { "type": "string" },
+                                      "minutes": { "type": "integer" },
+                                      "ask":
+                                        {
+                                          "type": "array",
+                                          "items": { "type": "string" },
+                                        },
+                                      "never":
+                                        {
+                                          "type": "array",
+                                          "items": { "type": "string" },
+                                        },
+                                    },
+                                  "additionalProperties": false,
+                                },
+                              "defaults":
+                                {
+                                  "type": "object",
+                                  "properties":
+                                    {
+                                      "enabled": { "type": "boolean" },
+                                      "home": { "type": "string" },
+                                      "scratch":
+                                        {
+                                          "type": "array",
+                                          "items": { "type": "string" },
+                                        },
+                                      "model": { "type": "string" },
+                                      "effort": { "type": "string" },
+                                      "minutes": { "type": "integer" },
+                                      "ask":
+                                        {
+                                          "type": "array",
+                                          "items": { "type": "string" },
+                                        },
+                                      "never":
+                                        {
+                                          "type": "array",
+                                          "items": { "type": "string" },
+                                        },
+                                    },
+                                  "additionalProperties": false,
+                                },
+                              "rules":
+                                {
+                                  "type": "array",
+                                  "items":
+                                    {
+                                      "type": "object",
+                                      "required":
+                                        ["kind", "decision", "examples"],
+                                      "properties":
+                                        {
+                                          "kind": { "type": "string" },
+                                          "decision":
+                                            {
+                                              "enum": ["allow", "ask", "never"],
+                                            },
+                                          "examples": { "type": "string" },
+                                        },
+                                      "additionalProperties": false,
+                                    },
+                                },
+                            },
+                          "additionalProperties": false,
+                        },
+                    },
+                },
+            },
+          "4XX":
+            {
+              "description": "Refused: not logged in (401, no body), no voice header (403), a bad request (400), unknown (404), a conflict (409).",
+              "content":
+                {
+                  "application/json":
+                    {
+                      "schema":
+                        {
+                          "type": "object",
+                          "required": ["error"],
+                          "properties": { "error": { "type": "string" } },
+                          "additionalProperties": false,
+                        },
+                    },
+                },
+            },
+          "5XX":
+            {
+              "description": "The configuration could not be written.",
+              "content":
+                {
+                  "application/json":
+                    {
+                      "schema":
+                        {
+                          "type": "object",
+                          "required": ["error"],
+                          "properties": { "error": { "type": "string" } },
+                          "additionalProperties": false,
+                        },
+                    },
+                },
+            },
+        }
   /api/voice/companion/reset:
     post:
       summary: "The companion forgets everything (voice header): its new epoch"
@@ -2333,6 +2640,21 @@ paths:
                                                   { "type": "integer" },
                                                 "finished":
                                                   { "type": "integer" },
+                                                "held":
+                                                  {
+                                                    "type": "object",
+                                                    "required":
+                                                      ["tool", "input"],
+                                                    "properties":
+                                                      {
+                                                        "tool":
+                                                          { "type": "string" },
+                                                        "input": {},
+                                                        "summary":
+                                                          { "type": "string" },
+                                                      },
+                                                    "additionalProperties": false,
+                                                  },
                                               },
                                             "required": ["id"],
                                           },
@@ -2357,6 +2679,18 @@ paths:
                                     "steps": { "type": "array" },
                                     "started": { "type": "integer" },
                                     "finished": { "type": "integer" },
+                                    "held":
+                                      {
+                                        "type": "object",
+                                        "required": ["tool", "input"],
+                                        "properties":
+                                          {
+                                            "tool": { "type": "string" },
+                                            "input": {},
+                                            "summary": { "type": "string" },
+                                          },
+                                        "additionalProperties": false,
+                                      },
                                   },
                                 "required": ["id"],
                               },
