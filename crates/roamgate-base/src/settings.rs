@@ -323,6 +323,11 @@ pub fn ranger_account_name(value: Option<&Value>) -> Option<String> {
     .then(|| name.to_owned())
 }
 
+/// The ACP harnesses whose profile Ranger's section keeps
+/// (`ranger.harness_profiles`): those Ranger may run on (roamgate-harness
+/// never offers it AGY, whose built-in tools cannot be turned off).
+pub const RANGER_HARNESSES: [&str; 1] = ["maki"];
+
 /// Ranger's section: the account its Claude Code runs on, and whether its
 /// session is reachable from the Claude app (Remote Control).
 fn normalize_ranger(raw: Option<&Value>) -> Option<Value> {
@@ -333,6 +338,22 @@ fn normalize_ranger(raw: Option<&Value>) -> Option<Value> {
     }
     if let Some(remote) = object.get("remote_control").and_then(Value::as_bool) {
         kept.insert("remote_control".into(), Value::Bool(remote));
+    }
+    // The profile each ACP harness runs with, by harness.
+    if let Some(profiles) = object.get("harness_profiles").and_then(Value::as_object) {
+        let profiles: Map<String, Value> = profiles
+            .iter()
+            .filter(|(harness, _)| RANGER_HARNESSES.contains(&harness.as_str()))
+            .filter_map(|(harness, name)| {
+                Some((
+                    harness.clone(),
+                    Value::String(ranger_account_name(Some(name))?),
+                ))
+            })
+            .collect();
+        if !profiles.is_empty() {
+            kept.insert("harness_profiles".into(), Value::Object(profiles));
+        }
     }
     (!kept.is_empty()).then_some(Value::Object(kept))
 }
@@ -868,6 +889,17 @@ impl Settings {
         self.0
             .get("ranger")
             .and_then(|ranger| ranger.get("account"))
+            .and_then(Value::as_str)
+    }
+
+    /// The profile Ranger runs an ACP harness with
+    /// (`ranger.harness_profiles.<harness>`); None: the harness as
+    /// installed.
+    pub fn ranger_harness_profile(&self, harness: &str) -> Option<&str> {
+        self.0
+            .get("ranger")
+            .and_then(|ranger| ranger.get("harness_profiles"))
+            .and_then(|profiles| profiles.get(harness))
             .and_then(Value::as_str)
     }
 

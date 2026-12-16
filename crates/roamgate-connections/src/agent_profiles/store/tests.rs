@@ -711,3 +711,25 @@ fn ranger_runs_on_its_account_through_the_launch_profile_or_direct() {
         "{refused}"
     );
 }
+
+#[test]
+fn a_harness_runs_its_profile_or_as_installed() {
+    let settings = json!({"profiles": {"list": [
+        {"name": "Work maki", "agent": "maki", "env": {"MAKI_PROVIDER": "work"}},
+        {"name": "Perso", "agent": "claude"},
+    ]}});
+    let plain = harness_command(Some(&settings), &home(), "maki", None).unwrap();
+    assert_eq!((plain.program.as_str(), plain.env.len()), ("maki", 0));
+    let work = harness_command(Some(&settings), &home(), "maki", Some("work maki")).unwrap();
+    assert_eq!(work.program, "maki");
+    assert_eq!(
+        work.env.get("MAKI_PROVIDER").map(String::as_str),
+        Some("work")
+    );
+    assert_eq!(
+        harness_command(Some(&settings), &home(), "maki", Some("Perso")).unwrap_err(),
+        "The profile Perso runs claude, not maki"
+    );
+    assert!(harness_command(Some(&settings), &home(), "agy", Some("gone")).is_err());
+    assert_eq!(harness_profiles(Some(&settings), "maki"), ["Work maki"]);
+}

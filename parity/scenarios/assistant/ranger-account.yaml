@@ -91,16 +91,28 @@ steps:
   - login: {}
   - connect: {}
   - call: settings.ranger.get
-    reply: { account: null, remote_control: false, accounts: [Perso] }
+    reply:
+      {
+        account: null,
+        remote_control: false,
+        accounts: [Perso],
+        harnesses: { maki: { profile: null, profiles: [] } },
+      }
   - call: settings.ranger.update
     params: { account: Codex }
     error:
       {
-        message: "settings.ranger.update takes account (a Claude account profile's name, or null for your own sign-in) and remote_control (a boolean)",
+        message: 'settings.ranger.update takes account (a Claude account profile''s name, or null for your own sign-in), remote_control (a boolean) and harness_profile ({harness: "maki", profile: a maki profile''s name or null})',
       }
   - call: settings.ranger.update
     params: { account: perso }
-    reply: { account: Perso, remote_control: false, accounts: [Perso] }
+    reply:
+      {
+        account: Perso,
+        remote_control: false,
+        accounts: [Perso],
+        harnesses: { maki: { profile: null, profiles: [] } },
+      }
   - call: connections.connect
     params: { id: healthy }
     reply: { state: ready }

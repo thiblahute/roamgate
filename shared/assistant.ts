@@ -61,6 +61,18 @@ export type AssistantMentionCatalog = {
 /** The provider whose turns run on the bridge's Claude Code (`claude`). */
 export const CLAUDE_CODE_PROVIDER = "claude-code";
 
+/**
+ * The ACP harnesses Ranger's picker lists next to Claude Code: their
+ * provider ids. Ranger runs on maki; AGY is listed as not offered (its
+ * built-in tools cannot be turned off), with why in the provider's detail.
+ */
+export const ASSISTANT_HARNESS_PROVIDERS = ["maki", "agy"] as const;
+
+/** Whether a provider id is an ACP harness's (maki, AGY). */
+export function isHarnessProvider(id: string): boolean {
+  return (ASSISTANT_HARNESS_PROVIDERS as readonly string[]).includes(id);
+}
+
 export const ASSISTANT_THINKING_LEVELS = [
   "off",
   "minimal",
@@ -392,6 +404,8 @@ export type AssistantSnapshot = {
     configured: boolean;
     credential_method?: "api_key" | "oauth";
     custom?: { base_url: string; api: AssistantModelApi };
+    /** Why a harness is not usable now, or not offered for Ranger. */
+    detail?: string;
   }[];
   models: {
     provider: string;
@@ -927,6 +941,7 @@ export function isAssistantSnapshot(
         (provider.credential_method === undefined ||
           provider.credential_method === "api_key" ||
           provider.credential_method === "oauth") &&
+        (provider.detail === undefined || text(provider.detail)) &&
         (provider.custom === undefined ||
           (record(provider.custom) &&
             isAssistantModelEndpoint(provider.custom.base_url) &&

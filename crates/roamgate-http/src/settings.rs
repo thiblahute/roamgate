@@ -17,10 +17,10 @@ use roamgate_base::settings::sections::{
 };
 use roamgate_base::settings::{
     LEGACY_DEFAULT_CONNECTION_ID, MAX_IDLE_STOP_MINUTES, MAX_PERMISSION_TIMEOUT_SECONDS,
-    MAX_REVIEWER_RULE_CHARS, MAX_REVIEWER_RULES, REVIEWER_RULE_SLOTS, Settings, SettingsError,
-    SettingsStore, is_fallback_agent, is_idle_stop_minutes, is_permission_timeout_seconds, js_trim,
-    normalize_title_suffix, ranger_account_name, reviewer_rule_entries, ui_setting_key_is_valid,
-    ui_setting_value_error,
+    MAX_REVIEWER_RULE_CHARS, MAX_REVIEWER_RULES, RANGER_HARNESSES, REVIEWER_RULE_SLOTS, Settings,
+    SettingsError, SettingsStore, is_fallback_agent, is_idle_stop_minutes,
+    is_permission_timeout_seconds, js_trim, normalize_title_suffix, ranger_account_name,
+    reviewer_rule_entries, ui_setting_key_is_valid, ui_setting_value_error,
 };
 use roamgate_connections::usage_limit::limit_resume_settings_of;
 use serde_json::{Map, Value, json};
@@ -259,16 +259,35 @@ impl SettingsService {
                                 .any(|known| known.to_lowercase() == name.to_lowercase())
                         })
                 };
+                // `{harness, profile}`: the profile an ACP harness runs
+                // with (null: the harness as installed).
+                let harness_profile = params_map.get("harness_profile");
+                let profile_change = harness_profile.and_then(|change| {
+                    let harness = change.get("harness")?.as_str()?;
+                    if !RANGER_HARNESSES.contains(&harness) {
+                        return None;
+                    }
+                    let profile = change.get("profile")?;
+                    if profile.is_null() {
+                        return Some((harness.to_owned(), None));
+                    }
+                    let name = ranger_account_name(Some(profile))?;
+                    let known = ranger_harness_profiles(&settings, harness)
+                        .into_iter()
+                        .find(|known| known.to_lowercase() == name.to_lowercase())?;
+                    Some((harness.to_owned(), Some(known)))
+                });
                 let valid = !params_map.is_empty()
-                    && params_map
-                        .keys()
-                        .all(|key| key == "account" || key == "remote_control")
+                    && params_map.keys().all(|key| {
+                        key == "account" || key == "remote_control" || key == "harness_profile"
+                    })
                     && account.is_none_or(known_account)
                     && params_map
                         .get("remote_control")
-                        .is_none_or(Value::is_boolean);
+                        .is_none_or(Value::is_boolean)
+                    && (harness_profile.is_none() || profile_change.is_some());
                 if !valid {
-                    return Err("settings.ranger.update takes account (a Claude account profile's name, or null for your own sign-in) and remote_control (a boolean)".into());
+                    return Err("settings.ranger.update takes account (a Claude account profile's name, or null for your own sign-in), remote_control (a boolean) and harness_profile ({harness: \"maki\", profile: a maki profile's name or null})".into());
                 }
                 // Kept as the profile names itself.
                 let account = account.map(|value| {
@@ -300,6 +319,27 @@ impl SettingsService {
                         }
                         if let Some(remote) = remote {
                             ranger.insert("remote_control".into(), remote);
+                        }
+                        if let Some((harness, profile)) = &profile_change {
+                            let mut profiles = ranger
+                                .get("harness_profiles")
+                                .and_then(Value::as_object)
+                                .cloned()
+                                .unwrap_or_default();
+                            match profile {
+                                Some(profile) => {
+                                    profiles
+                                        .insert(harness.clone(), Value::String(profile.clone()));
+                                }
+                                None => {
+                                    profiles.remove(harness);
+                                }
+                            }
+                            if profiles.is_empty() {
+                                ranger.remove("harness_profiles");
+                            } else {
+                                ranger.insert("harness_profiles".into(), Value::Object(profiles));
+                            }
                         }
                         current.with(
                             "ranger",
@@ -607,14 +647,34 @@ fn ranger_accounts(settings: &Settings) -> Vec<String> {
         .collect()
 }
 
+/// The profiles an ACP harness of Ranger's can run with, by name.
+fn ranger_harness_profiles(settings: &Settings, harness: &str) -> Vec<String> {
+    let settings = Value::Object(settings.as_map().clone());
+    roamgate_connections::agent_profiles::store::harness_profiles(Some(&settings), harness)
+}
+
 /// `settings.ranger.get`'s answer: Ranger's account (null: your own
-/// sign-in), whether it is reachable from the Claude app, and the accounts
-/// it can run on.
+/// sign-in), whether it is reachable from the Claude app, the accounts
+/// it can run on, and for each ACP harness it may run on the profile it
+/// runs with (null: as installed) and the profiles it could.
 fn ranger_reply(settings: &Settings) -> Value {
+    let harnesses: Map<String, Value> = RANGER_HARNESSES
+        .iter()
+        .map(|harness| {
+            (
+                (*harness).to_owned(),
+                json!({
+                    "profile": settings.ranger_harness_profile(harness),
+                    "profiles": ranger_harness_profiles(settings, harness),
+                }),
+            )
+        })
+        .collect();
     json!({
         "account": settings.ranger_account(),
         "remote_control": settings.ranger_remote_control(),
         "accounts": ranger_accounts(settings),
+        "harnesses": harnesses,
     })
 }
 

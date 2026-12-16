@@ -238,6 +238,7 @@ shared/assistant.test.ts	task management previews validate exact operations and 
 shared/assistant.test.ts	close action snapshots accept exact close kinds and reject malformed action metadata	vector:contract/vectors/assistant.json	S5 vectors, read by bun test and the Rust crate
 shared/assistant.test.ts	thinking metadata validates exact SDK levels and remains optional for old snapshots	vector:contract/vectors/assistant.json	S5 vectors, read by bun test and the Rust crate
 shared/assistant.test.ts	custom model reasoning declarations validate booleans and accept legacy metadata	vector:contract/vectors/assistant.json	S5 vectors, read by bun test and the Rust crate
+shared/assistant.test.ts	harness providers list their models and say why one is not usable	vector:contract/vectors/assistant.json	S5 vectors, read by bun test and the Rust crate
 shared/assistant.test.ts	task scope uses the shared 512-workspace inventory boundary	vector:contract/vectors/assistant.json	S5 vectors, read by bun test and the Rust crate
 shared/assistant.test.ts	all-workspace consent is explicit metadata and legacy auto snapshots remain valid	vector:contract/vectors/assistant.json	S5 vectors, read by bun test and the Rust crate
 shared/assistant.test.ts	mentions validate bounded typed targets without extra private metadata	vector:contract/vectors/assistant.json	S5 vectors, read by bun test and the Rust crate
