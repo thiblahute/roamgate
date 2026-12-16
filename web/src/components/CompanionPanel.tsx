@@ -6,8 +6,10 @@ import {
   Mic,
   MicOff,
   PhoneCall,
+  Reply,
   RotateCcw,
   SendHorizontal,
+  SmilePlus,
   PhoneOff,
   Wrench,
   X,
@@ -59,13 +61,17 @@ import { useCompanionReading } from "./CompanionReading";
 import { type CompanionReading, isBeingSaid } from "../companionReading";
 import { CompanionAnswer } from "./CompanionAnswer";
 import { CompanionMemories } from "./CompanionMemories";
+import { CompanionMake } from "./CompanionMake";
+import { CompanionTasks } from "./CompanionTasks";
 import { CompanionToday } from "./CompanionToday";
 import { shownHere, watchProactive } from "../companionProactive";
 import {
   type ConversationEntry,
   conversationState,
   loadOlderConversation,
+  ownEntry,
   pastEntries,
+  reactInConversation,
   subscribeConversation,
   watchConversation,
 } from "../companionConversation";
@@ -75,7 +81,9 @@ import {
   useMicrophoneNotice,
 } from "./CallOutputButton";
 import { CloseButton } from "./CloseButton";
+import { MessageReactions, ReactionPicker } from "./ChatReactions";
 import { focusDialogElement } from "./dialogFocus";
+import { quotedPart, withQuote } from "../companionQuote";
 import "./CompanionPanel.css";
 
 const SEND_NOW_KEY =
@@ -206,6 +214,7 @@ function WebEntry({
       ) : entry.error ? (
         <p className="companion-panel-said">{entry.error}</p>
       ) : null}
+      <HowLine how={entry.how} />
       {entry.sources?.length ? (
         <ul className="companion-panel-sources" aria-label="Sources">
           {entry.sources.map((source) => (
@@ -273,9 +282,11 @@ function SayingText({ reading }: { reading: CompanionReading }) {
 function PastEntry({
   entry,
   name,
+  onReply,
 }: {
   entry: ConversationEntry;
   name: string;
+  onReply: (quote: string) => void;
 }) {
   const time = <span className="companion-panel-time">{clock(entry.at)}</span>;
   switch (entry.kind) {
@@ -288,6 +299,8 @@ function PastEntry({
             {entry.kind === "heard" ? "You" : name}
           </span>
           <CompanionLineText text={entry.text} />
+          <HowLine how={entry.how} />
+          <LineActions served={entry} text={entry.text} onReply={onReply} />
         </li>
       );
     case "answer":
@@ -350,6 +363,10 @@ function PastEntry({
           ) : (
             <p className="companion-panel-words">{entry.text}</p>
           )}
+          <HowLine how={entry.how} />
+          {entry.kind === "proactive" ? (
+            <LineActions served={entry} text={entry.text} onReply={onReply} />
+          ) : null}
         </li>
       );
     }
@@ -363,6 +380,82 @@ const OLDER_AT_PX = 200;
 const COMPANION_DRAFT_KEY = "companion";
 
 /**
+ * How a line came (where its words went, whose answer it tells), folded:
+ * one tap away, never in the way of what was said.
+ */
+function HowLine({ how }: { how?: string }) {
+  if (!how) return null;
+  return (
+    <details className="companion-panel-how">
+      <summary>How</summary>
+      <span>{how}</span>
+    </details>
+  );
+}
+
+/**
+ * A line's reactions and its two actions: react (also a long press) and
+ * answer a part of it (the part selected, else the line), quoted in the
+ * message box.
+ */
+function LineActions({
+  served,
+  text,
+  onReply,
+}: {
+  /** The line as the server keeps it; none yet: no reaction to put. */
+  served?: ConversationEntry;
+  text: string;
+  onReply: (quote: string) => void;
+}) {
+  const [reacting, setReacting] = useState(false);
+  const chosen = served?.reactions ?? [];
+  const react = (emoji: string, on: boolean) => {
+    if (served) void reactInConversation(served.seq, emoji, on);
+  };
+  return (
+    <>
+      <MessageReactions
+        emojis={chosen}
+        onRemove={(emoji) => react(emoji, false)}
+      />
+      <span className="companion-panel-line-actions">
+        {served ? (
+          <button
+            type="button"
+            className="companion-panel-line-action"
+            aria-label="React"
+            title="React"
+            onClick={() => setReacting(true)}
+          >
+            <SmilePlus size={12} aria-hidden="true" />
+          </button>
+        ) : null}
+        <button
+          type="button"
+          className="companion-panel-line-action"
+          aria-label="Answer this"
+          title="Answer this part: select words first to quote only them"
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() =>
+            onReply(quotedPart(text, window.getSelection?.()?.toString() ?? ""))
+          }
+        >
+          <Reply size={12} aria-hidden="true" />
+        </button>
+      </span>
+      {reacting ? (
+        <ReactionPicker
+          chosen={chosen}
+          onPick={react}
+          onClose={() => setReacting(false)}
+        />
+      ) : null}
+    </>
+  );
+}
+
+/**
  * Typing to the companion, as one talks to it on a call, or instead of a
  * call: Enter sends, the answer is written above. It is the agent chats'
  * message box, Vim keys included with the one Vim keys setting.
@@ -371,13 +464,32 @@ function CompanionComposer({
   name,
   onSent,
   boxRef,
+  quote,
+  onQuoteDone,
 }: {
   name: string;
   onSent: () => void;
   boxRef: RefObject<HTMLDivElement | null>;
+  /** The part of the conversation the next message answers. */
+  quote: string | null;
+  onQuoteDone: () => void;
 }) {
   return (
     <div ref={boxRef} className="companion-panel-composer">
+      {quote ? (
+        <div className="companion-panel-quote" aria-label="Answering">
+          <Reply size={12} aria-hidden="true" />
+          <span>{quote}</span>
+          <button
+            type="button"
+            aria-label="Answer without quoting"
+            title="Answer without quoting"
+            onClick={onQuoteDone}
+          >
+            <X size={12} aria-hidden="true" />
+          </button>
+        </div>
+      ) : null}
       <AgentHistoryComposer
         draftKey={COMPANION_DRAFT_KEY}
         // It always takes text: nothing to warn about before sending.
@@ -393,7 +505,8 @@ function CompanionComposer({
           if (!typed) return;
           // What one writes is read with its answer: back to the newest.
           onSent();
-          void sendCompanionText(typed);
+          void sendCompanionText(withQuote(typed, quote));
+          onQuoteDone();
         }}
         onError={(message) => store.notify({ kind: "error", message })}
       />
@@ -454,6 +567,23 @@ function StartOverButton() {
   );
 }
 
+/**
+ * The companion's window, laid out as Duet's app: the conversation first,
+ * what it runs in the background, and what it made; its day one tap away.
+ */
+type CompanionView = "chat" | "tasks" | "make" | "today";
+
+const COMPANION_TABS: ReadonlyArray<readonly [CompanionView, string]> = [
+  ["chat", "Chat"],
+  ["tasks", "Tasks"],
+  ["make", "Make"],
+];
+
+/** The view asked from outside ("conversation" is the chat). */
+function shownView(asked?: "today" | "conversation"): CompanionView {
+  return asked === "today" ? "today" : "chat";
+}
+
 export function CompanionPanel({
   onClose,
   ask = 0,
@@ -466,11 +596,17 @@ export function CompanionPanel({
   view?: "today" | "conversation";
   viewAsk?: number;
 }) {
-  const [view, setView] = useState<"today" | "conversation">(
-    askedView ?? "conversation",
-  );
+  const [view, setView] = useState<CompanionView>(shownView(askedView));
+  // The part of the conversation the next typed message answers.
+  const [quote, setQuote] = useState<string | null>(null);
+  const answerPart = (part: string) => {
+    setQuote(part);
+    composerRef.current
+      ?.querySelector<HTMLElement>("textarea, [contenteditable='true']")
+      ?.focus();
+  };
   useEffect(() => {
-    if (viewAsk && askedView) setView(askedView);
+    if (viewAsk && askedView) setView(shownView(askedView));
   }, [viewAsk, askedView]);
   // What it did on its own while the user was away comes in the
   // conversation, and while it is open.
@@ -690,23 +826,40 @@ export function CompanionPanel({
                   ? "Back to the conversation"
                   : "Today: the brief, its board and what waits on you"
               }
-              onClick={() =>
-                setView(view === "today" ? "conversation" : "today")
-              }
+              onClick={() => setView(view === "today" ? "chat" : "today")}
             >
-              <CalendarDays size={15} aria-hidden="true" />{" "}
-              {view === "today" ? "Conversation" : "Today"}
+              <CalendarDays size={15} aria-hidden="true" /> Today
             </button>
             <StartOverButton />
             <CloseButton onClick={onClose} />
           </div>
         </div>
+        <nav className="companion-panel-tabs" aria-label={`${name}'s views`}>
+          {COMPANION_TABS.map(([tab, label]) => (
+            <button
+              type="button"
+              key={tab}
+              aria-pressed={view === tab}
+              onClick={() => setView(tab)}
+            >
+              {label}
+            </button>
+          ))}
+        </nav>
         {view === "today" ? (
-          <div className="companion-panel-body">
+          <div className="companion-panel-body companion-panel-pane">
             <CompanionToday />
           </div>
+        ) : view === "tasks" ? (
+          <div className="companion-panel-body companion-panel-pane">
+            <CompanionTasks active />
+          </div>
+        ) : view === "make" ? (
+          <div className="companion-panel-body companion-panel-pane">
+            <CompanionMake active />
+          </div>
         ) : null}
-        <div className="companion-panel-body" hidden={view === "today"}>
+        <div className="companion-panel-body" hidden={view !== "chat"}>
           <CompanionMemories />
           <ol
             ref={setLogRef}
@@ -742,58 +895,69 @@ export function CompanionPanel({
                     key={`past-${item.past.seq}`}
                     entry={item.past}
                     name={name}
+                    onReply={answerPart}
                   />
                 );
               const entry = item.own;
               return entry.kind === "web" ? (
                 <WebEntry key={entry.id} entry={entry} />
               ) : entry.kind === "job" ? (
+                // How work went to a session, folded: what was done is
+                // said in the conversation; this is the routing.
                 <li
                   key={entry.id}
-                  className={`companion-panel-job is-${entry.status.replace(" ", "-")}`}
+                  className={`companion-panel-job is-folded is-${entry.status.replace(" ", "-")}`}
                 >
-                  <div className="companion-panel-job-head">
-                    <span className="companion-panel-time">
-                      {clock(entry.at)}
-                    </span>
-                    <button
-                      type="button"
-                      className="companion-panel-session"
-                      title={
-                        entry.session === RANGER_VOICE_SESSION
-                          ? "Open Ranger's chat"
-                          : entry.session === REVIEWS_VOICE_SESSION
-                            ? "Open the reviews agent's chat"
-                            : "Open this session's chat"
-                      }
-                      onClick={() => open(entry.session)}
-                    >
-                      {entry.label}
-                    </button>
-                    <span className="companion-panel-status">
-                      {JOB_STATUS[entry.status]}
-                    </span>
-                  </div>
-                  <CompanionLineText
-                    className="companion-panel-words"
-                    text={entry.words}
-                  />
-                  {entry.said ? (
-                    <p className="companion-panel-said">
-                      <span>You said:</span> {entry.said}
-                    </p>
-                  ) : null}
-                  {entry.context ? (
-                    <p className="companion-panel-said">
-                      <span>With context:</span> {entry.context}
-                    </p>
-                  ) : null}
-                  {entry.answer ? (
-                    <CompanionAnswer
-                      className="companion-panel-answer"
-                      text={entry.answer}
+                  <details className="companion-panel-job-fold">
+                    <summary className="companion-panel-job-head">
+                      <span className="companion-panel-time">
+                        {clock(entry.at)}
+                      </span>
+                      <span className="companion-panel-how-label">How:</span>
+                      <span className="companion-panel-session-name">
+                        {entry.label}
+                      </span>
+                      <span className="companion-panel-status">
+                        {JOB_STATUS[entry.status]}
+                      </span>
+                    </summary>
+                    <div className="companion-panel-job-head">
+                      <button
+                        type="button"
+                        className="companion-panel-session"
+                        title={
+                          entry.session === RANGER_VOICE_SESSION
+                            ? "Open Ranger's chat"
+                            : entry.session === REVIEWS_VOICE_SESSION
+                              ? "Open the reviews agent's chat"
+                              : "Open this session's chat"
+                        }
+                        onClick={() => open(entry.session)}
+                      >
+                        {entry.label}
+                      </button>
+                    </div>
+                    <CompanionLineText
+                      className="companion-panel-words"
+                      text={entry.words}
                     />
-                  ) : null}
+                    {entry.said ? (
+                      <p className="companion-panel-said">
+                        <span>You said:</span> {entry.said}
+                      </p>
+                    ) : null}
+                    {entry.context ? (
+                      <p className="companion-panel-said">
+                        <span>With context:</span> {entry.context}
+                      </p>
+                    ) : null}
+                    {entry.answer ? (
+                      <CompanionAnswer
+                        className="companion-panel-answer"
+                        text={entry.answer}
+                      />
+                    ) : null}
+                  </details>
                 </li>
               ) : entry.kind === "answer" ? (
                 <li key={entry.id} className="companion-panel-line is-answer">
@@ -825,6 +989,16 @@ export function CompanionPanel({
                   ) : (
                     <CompanionLineText text={entry.text} />
                   )}
+                  <HowLine
+                    how={
+                      entry.how ?? ownEntry(conversation.entries, entry)?.how
+                    }
+                  />
+                  <LineActions
+                    served={ownEntry(conversation.entries, entry)}
+                    text={entry.text}
+                    onReply={answerPart}
+                  />
                 </li>
               );
             })}
@@ -860,11 +1034,13 @@ export function CompanionPanel({
             </button>
           )}
         </div>
-        {fronting ? (
+        {fronting && view === "chat" ? (
           <CompanionComposer
             name={name}
             onSent={follow.jump}
             boxRef={composerRef}
+            quote={quote}
+            onQuoteDone={() => setQuote(null)}
           />
         ) : null}
       </div>

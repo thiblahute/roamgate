@@ -68,6 +68,11 @@ export type VoiceRoute = (
   /** With a front (voiceFront.ts): what it says aloud now. */
   reply?: string;
   /**
+   * With a front: how it went, in one written line (where the words went,
+   * whose answer it tells), shown folded under what it said, never said.
+   */
+  how?: string;
+  /**
    * Work for a session: what was said with only the session it addressed
    * dropped (checked by the server), for the companion to give it.
    */

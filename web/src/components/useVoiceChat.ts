@@ -71,6 +71,7 @@ import {
   companionName,
   companionRecent,
   logCompanion,
+  setCompanionHow,
   setCompanionTarget,
   setCompanionTeller,
   updateCompanionJob,
@@ -965,6 +966,8 @@ export function useVoiceChat({
         // silence; failing, the words go to the agent on screen.
         const route: VoiceRoute = await asking;
         voiceTrace(`routed ${JSON.stringify(route)}: ${heard.text}`);
+        // How it went, folded under what was said already.
+        if (companionCall && earlySaid !== null) setCompanionHow(route.how);
         if (route.recovered) {
           voiceTrace(`the front took back what it skipped: ${route.recovered}`);
           skipped = withoutRecovered(skipped, route.recovered);
@@ -985,6 +988,7 @@ export function useVoiceChat({
               if (index === 0) reportTiming("reply");
             },
           });
+          if (companionCall) setCompanionHow(route.how);
         };
         const words = route.recovered ?? asked ?? heard.text;
         asked = null;

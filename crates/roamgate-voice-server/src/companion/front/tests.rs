@@ -159,7 +159,7 @@ fn the_prompt_keeps_the_front_from_working_or_approving() {
     prompt_has("never reworded by you");
     prompt_has("never for you: route it");
     // The one in charge: first person, never handing the user over.
-    prompt_has("Je lance les tests de voice-front sur roamgate, je te dis s'ils passent.");
+    prompt_has("Je lance les tests de voice-front, je te dis s'ils passent.");
     // Its own words, varied, saying what comes next: no stock phrase.
     prompt_has("never a stock phrase");
     prompt_has("and what comes next");
@@ -1138,6 +1138,29 @@ fn the_fronts_recovered_words_are_parsed_with_its_route() {
         parsed(r#"{"to": "nobody", "reply": "", "recovered": "x"}"#),
         json!({"to": "nobody"})
     );
+}
+
+#[test]
+fn the_fronts_how_line_is_kept_for_the_page_to_fold_and_says_outcomes() {
+    assert_eq!(
+        parsed(
+            r#"{"to": "current", "reply": "Je lance les tests de voice-front, je te dis s'ils passent.", "how": " Sent to roamgate "}"#
+        ),
+        json!({"to": "current", "reply": "Je lance les tests de voice-front, je te dis s'ils passent.", "how": "Sent to roamgate"})
+    );
+    assert_eq!(
+        parsed(r#"{"to": "nobody", "reply": "", "how": "x"}"#),
+        json!({"to": "nobody"})
+    );
+    let long = "x".repeat(400);
+    let cut = parsed(&format!(
+        r#"{{"to": "self", "reply": "Oui.", "how": "{long}"}}"#
+    ));
+    assert_eq!(cut["how"].as_str().map(str::len), Some(160));
+    // The prompt asks for outcomes, the routing in "how", never aloud.
+    assert!(FRONT_SYSTEM_PROMPT.contains("Outcomes, not process"));
+    assert!(FRONT_SYSTEM_PROMPT.contains(r#"Add "how" to the JSON"#));
+    assert!(!FRONT_SYSTEM_PROMPT.contains("naming the session"));
 }
 
 const NOW: f64 = 10_000_000.0;

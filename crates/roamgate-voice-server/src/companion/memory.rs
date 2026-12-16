@@ -291,6 +291,8 @@ pub struct Note {
     pub page: Option<String>,
     /// Where it was taken, for the conversation (its `CHANNELS`).
     pub channel: Option<&'static str>,
+    /// How it was done, for the conversation's folded line.
+    pub how: Option<String>,
 }
 
 impl Note {
@@ -301,11 +303,18 @@ impl Note {
             who: None,
             page: None,
             channel: None,
+            how: None,
         }
     }
 
     pub fn by(mut self, who: impl Into<String>) -> Self {
         self.who = Some(who.into());
+        self
+    }
+
+    /// Done that way (one written line, folded under it).
+    pub fn how(mut self, how: Option<&str>) -> Self {
+        self.how = how.map(str::to_owned);
         self
     }
 
@@ -461,6 +470,7 @@ impl CompanionMemory {
                 who: note.who.clone(),
                 page: note.page.clone(),
                 refers: None,
+                how: note.how.clone(),
             });
         }
         let chars = if note.kind == MemoryKind::Answer {

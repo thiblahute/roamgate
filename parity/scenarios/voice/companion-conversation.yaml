@@ -75,6 +75,7 @@ steps:
               ],
             more: false,
             last: 2,
+            reacted: 0,
             $exact: true,
           },
       }

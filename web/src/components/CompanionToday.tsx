@@ -40,7 +40,7 @@ export function todayItems(
   return { mine, forYou };
 }
 
-function ItemRow({ item }: { item: WorkItem }) {
+export function ItemRow({ item }: { item: WorkItem }) {
   return (
     <li className="companion-today-item">
       <button
@@ -57,7 +57,7 @@ function ItemRow({ item }: { item: WorkItem }) {
   );
 }
 
-function Facts({ facts }: { facts: DayFacts }) {
+export function Facts({ facts }: { facts: DayFacts }) {
   const sections: [string, string[]][] = [
     [
       "Calendar",
