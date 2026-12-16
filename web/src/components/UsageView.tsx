@@ -556,7 +556,7 @@ export function UsageViewBody({
         </div>
       ) : (
         <p className="usage-note">
-          No account profile yet: add one in Configuration, Integrations, Agent
+          No account profile yet: add one in Preferences, Integrations, Agent
           profiles.
         </p>
       )}

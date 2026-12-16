@@ -74,7 +74,7 @@ export function AgentLauncher({
     setError(null);
   }, [target]);
 
-  // The agent profiles (Configuration > Integrations > Agent profiles).
+  // The agent profiles (Preferences > Integrations > Agent profiles).
   const [profiles, setProfiles] = useState<
     { name: string; agent: string; label: string; default: boolean }[]
   >([]);

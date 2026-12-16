@@ -51,7 +51,7 @@ function parseSettings(value: unknown): Settings {
   };
 }
 
-/** Configuration > Integrations: resuming sessions after a usage limit. */
+/** Preferences > Integrations: resuming sessions after a usage limit. */
 export function LimitResumeSettings() {
   const client = useConnectionClient();
   const ready = useConnectionReady(client);

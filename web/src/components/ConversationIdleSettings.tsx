@@ -150,7 +150,7 @@ export function permissionTimeoutOptions(
   }));
 }
 
-/** Configuration > Integrations: when an idle conversation's process stops. */
+/** Preferences > Integrations: when an idle conversation's process stops. */
 export function ConversationIdleSettings() {
   const client = useConnectionClient();
   const ready = useConnectionReady(client);
