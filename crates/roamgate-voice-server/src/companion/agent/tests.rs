@@ -110,6 +110,7 @@ fn reading_anything_is_allowed() {
 fn local_work_in_its_home_and_scratch_is_allowed() {
     let s = setup();
     let home = s.home.to_string_lossy().to_string();
+    let copy = format!("cp /etc/hosts {home}/hosts.copy");
     for command in [
         "echo hello > notes.md",
         "mkdir -p trips/2027 && touch trips/2027/plan.md",
@@ -121,7 +122,12 @@ fn local_work_in_its_home_and_scratch_is_allowed() {
         "tar xzf archive.tgz",
         "sed -i 's/a/b/' plan.md",
         "sleep 30 & kill %1",
-        &format!("cp /etc/hosts {home}/hosts.copy"),
+        // A Windows path is no shell word: its `\` are escapes in a command.
+        if cfg!(unix) {
+            &copy
+        } else {
+            "echo hello > notes.md"
+        },
     ] {
         assert!(
             is_allow(&bash(&s, command)),
