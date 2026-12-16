@@ -30,6 +30,7 @@ use roamgate_voice_server::call_marker::{CallMarker, call_file};
 use roamgate_voice_server::companion::agent::CompanionAgentConfig;
 use roamgate_voice_server::companion::answers::answers_dir;
 use roamgate_voice_server::companion::claude::{ClaudeCommand, ResolveCommand};
+use roamgate_voice_server::companion::conversation::{Conversation, conversation_path};
 use roamgate_voice_server::companion::errands::{
     ErrandDeps, ErrandSessionStatus, ErrandTiming, KeptAnswer, VoiceErrands,
 };
@@ -433,6 +434,10 @@ impl VoiceServer {
                 ..ToolsSetup::default()
             },
         );
+        // The one conversation the user reads back, whole: it starts from
+        // the memory's log the first time.
+        let conversation = Conversation::new(Some(conversation_path(&data)), clock.clone());
+        conversation.seed_from_memory(&companion_memory_path(&data));
         let proactive = Proactive::new(ProactiveDeps {
             agent: {
                 let (read, tools, data) = (read.clone(), tools.clone(), data.clone());
@@ -477,6 +482,7 @@ impl VoiceServer {
             clock: clock.clone(),
             zone: system_zone(),
             file: Some(proactive_file(&data)),
+            conversation: Some(conversation.clone()),
         });
         let jobs = {
             let (research, tools, clock) = (research.clone(), tools.clone(), clock.clone());
@@ -492,6 +498,7 @@ impl VoiceServer {
         let memory = CompanionMemory::new(MemoryOptions {
             files: Some(files.clone()),
             jobs: Some(jobs),
+            conversation: Some(conversation.clone()),
             clock: clock.clone(),
             ..MemoryOptions::new(
                 companion_memory_path(&data),
@@ -630,6 +637,7 @@ impl VoiceServer {
                 tools: Arc::new(move || tools.get()),
                 current_call: current_call.clone(),
                 memory: Some(Arc::new(memory.clone())),
+                conversation: Some(conversation.clone()),
                 memory_files: Some(files.clone()),
                 waiting: Some(waiting.clone()),
                 proactive: Some(proactive.clone()),

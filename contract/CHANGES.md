@@ -6,6 +6,28 @@ version with the inventory digest the check computes (`inventory: <sha256>`,
 also in `contract.json`), what changed, and the family it concerns, so the
 Rust owner of that family can take it over.
 
+## 1.137
+
+inventory: 01c9c7dfb6e95da7c846c6af01e77dcad1c980d3a87f81cd05cbdd17df2679bf
+
+The assistant's conversation, one and whole.
+
+- http `GET /api/voice/conversation` (`?limit=`, `?before=`, `?after=`):
+  `{entries, more, last}`, every entry the voice companion kept, oldest
+  first: `{seq, at, kind, speaker, text, channel?, who?, page?, ref?}`.
+  Nothing is compacted out of it and starting over does not clear it.
+  Family: voice.
+- http `POST /api/voice/route` and `POST /api/voice/event` take `page`,
+  and `GET /api/voice/errand` `?page=`: the page load that took the
+  turn, kept on its entries so a page tells its own from the other
+  devices'. A route's entries have channel `typed` or `voice`, an
+  event's `voice` during a call and `typed` otherwise, an errand's answer
+  and a proactive job's result `job`. Family: voice.
+- A finished proactive job with something to tell is an entry of kind
+  `proactive` (`who` its label, `ref` its id). Family: voice.
+- storage `data:assistant-conversation.jsonl`, appended; started from
+  `companion-memory.json`'s log the first time.
+
 ## 1.136
 
 inventory: afbf0b43a25f31e44a71e98b9149889f9e92c2e63258ea4221ecda71bca696de

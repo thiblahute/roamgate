@@ -20,6 +20,7 @@ import {
   withNotForAgent,
   withSkipped,
 } from "./voiceFront";
+import { PAGE_ID } from "./companionConversation";
 import { KNOWN_ROUTES, routeSpeech, streamedRoute } from "./voiceRoute";
 
 const flush = async () => {
@@ -463,6 +464,8 @@ describe("routeSpeech", () => {
       current: "local/p1",
       sessions: [],
       routes: [...KNOWN_ROUTES],
+      // The page that took the turn, kept on it in the conversation.
+      page: PAGE_ID,
       context: "Ranger tasks:\n- x",
     });
     // What went to nobody lately goes with it, for the front to take back.
@@ -482,6 +485,7 @@ describe("routeSpeech", () => {
       current: "local/p1",
       sessions: [],
       routes: [...KNOWN_ROUTES],
+      page: PAGE_ID,
       skipped,
     });
     bodies.splice(1, 1);
@@ -492,6 +496,7 @@ describe("routeSpeech", () => {
       current: "local/p1",
       sessions: [],
       routes: [...KNOWN_ROUTES],
+      page: PAGE_ID,
     });
   });
 });
