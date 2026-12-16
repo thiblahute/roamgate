@@ -17,6 +17,8 @@ export type LayoutPreferences = {
   mobileSidebarOrder: SidebarOrder;
   desktopSidebarOrder: SidebarOrder;
   desktopStyle: DesktopStyle;
+  /** Desktop: the inspector opens expanded each time it opens. */
+  inspectorOpensExpanded: boolean;
 };
 
 const defaults: LayoutPreferences = {
@@ -25,6 +27,7 @@ const defaults: LayoutPreferences = {
   mobileSidebarOrder: "agents-first",
   desktopSidebarOrder: "workspaces-first",
   desktopStyle: "standard",
+  inspectorOpensExpanded: false,
 };
 
 export function parseLayoutPreferences(raw: string | null): LayoutPreferences {
@@ -55,6 +58,7 @@ export function parseLayoutPreferences(raw: string | null): LayoutPreferences {
         ? "agents-first"
         : "workspaces-first",
     desktopStyle: value.desktopStyle === "flat" ? "flat" : "standard",
+    inspectorOpensExpanded: value.inspectorOpensExpanded === true,
   };
 }
 
@@ -203,6 +207,11 @@ function subscribe(listener: () => void) {
 
 export function isMobileLayout() {
   return snapshot.mobile;
+}
+
+/** Whether an inspector that opens now opens expanded (desktop only). */
+export function inspectorOpensExpanded() {
+  return !snapshot.mobile && snapshot.preferences.inspectorOpensExpanded;
 }
 
 export function useLayoutPreferences() {
