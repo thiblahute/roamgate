@@ -103,7 +103,7 @@ Answer with only a JSON object, no other text:
 - "spoken": what the assistant says aloud: the result first, in one or two short sentences (about 30 words at most), plain spoken words in the language of the request (no markdown, no lists, no URLs, no ids, no paths), by outcome. When a call is held for confirmation, say exactly what would be done (to whom, the content word for word, or the command in plain words), then ask whether to do it.
 - "answer": the full result in Markdown (what was found or done, the files written with their paths, links when there are any).
 - "sources": links worth opening, at most five, each with a short title and its URL; [] when there are none.
-- "title", only when the request asks for one: what it is about for the user, in a few words."#;
+- "title" and "subject", only when the request asks for them: what it is about for the user, in a few words, and its stable key."#;
 
 /// voice.json's `companion_mcp`: which MCP tools the companion may use.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -423,6 +423,8 @@ pub struct ToolJob {
     /// What it is about, when its result gave one (a proactive job's
     /// task title).
     pub title: Option<String>,
+    /// What it is about, as a stable key, when its result gave one.
+    pub subject: Option<String>,
     pub sources: Option<Vec<ResearchSource>>,
     pub error: Option<String>,
     /// A call it held for the user's yes, not made.
@@ -468,6 +470,9 @@ impl ToolJob {
         }
         if let Some(title) = &self.title {
             out.insert("title".into(), json!(title));
+        }
+        if let Some(subject) = &self.subject {
+            out.insert("subject".into(), json!(subject));
         }
         if let Some(sources) = &self.sources {
             out.insert(
@@ -1592,6 +1597,7 @@ enum Ending {
         answer: String,
         sources: Vec<ResearchSource>,
         title: Option<String>,
+        subject: Option<String>,
     },
     Failed(String),
     Cancelled,
@@ -1890,6 +1896,7 @@ impl VoiceTools {
                     spoken: None,
                     answer: None,
                     title: None,
+                    subject: None,
                     sources: None,
                     error: None,
                     held: None,
@@ -2411,6 +2418,7 @@ impl VoiceTools {
                         answer,
                         sources: parsed.sources,
                         title: parsed.title,
+                        subject: parsed.subject,
                     },
                 );
             }
@@ -2584,12 +2592,14 @@ impl VoiceTools {
                     answer,
                     sources,
                     title,
+                    subject,
                 } => {
                     job.status = ResearchStatus::Done;
                     job.spoken = Some(spoken);
                     job.answer = Some(answer);
                     job.sources = Some(sources);
                     job.title = title;
+                    job.subject = subject;
                 }
                 Ending::Failed(error) => {
                     job.status = ResearchStatus::Failed;

@@ -1099,6 +1099,8 @@ paths:
                                                         "items":
                                                           { "type": "string" },
                                                       },
+                                                    "board_minutes":
+                                                      { "type": "integer" },
                                                     "sweep_minutes":
                                                       { "type": "integer" },
                                                     "quiet":
@@ -1170,6 +1172,8 @@ paths:
                                                         "items":
                                                           { "type": "string" },
                                                       },
+                                                    "board_minutes":
+                                                      { "type": "integer" },
                                                     "sweep_minutes":
                                                       { "type": "integer" },
                                                     "quiet":
@@ -1328,6 +1332,8 @@ paths:
                                                               "type": "string",
                                                             },
                                                         },
+                                                      "board_minutes":
+                                                        { "type": "integer" },
                                                       "sweep_minutes":
                                                         { "type": "integer" },
                                                       "quiet":
@@ -1429,6 +1435,8 @@ paths:
                                                         "items":
                                                           { "type": "string" },
                                                       },
+                                                    "board_minutes":
+                                                      { "type": "integer" },
                                                     "sweep_minutes":
                                                       { "type": "integer" },
                                                     "quiet":
@@ -1500,6 +1508,8 @@ paths:
                                                         "items":
                                                           { "type": "string" },
                                                       },
+                                                    "board_minutes":
+                                                      { "type": "integer" },
                                                     "sweep_minutes":
                                                       { "type": "integer" },
                                                     "quiet":
@@ -1849,6 +1859,10 @@ paths:
                                           "how": { "type": "string" },
                                           "seen": { "type": "boolean" },
                                           "resolved": { "type": "boolean" },
+                                          "subject": { "type": "string" },
+                                          "updates": { "type": "integer" },
+                                          "updated": { "type": "integer" },
+                                          "into": { "type": "string" },
                                         },
                                       "additionalProperties": false,
                                     },
@@ -2146,6 +2160,10 @@ paths:
                                       "how": { "type": "string" },
                                       "seen": { "type": "boolean" },
                                       "resolved": { "type": "boolean" },
+                                      "subject": { "type": "string" },
+                                      "updates": { "type": "integer" },
+                                      "updated": { "type": "integer" },
+                                      "into": { "type": "string" },
                                     },
                                   "additionalProperties": false,
                                 },
@@ -3683,6 +3701,7 @@ paths:
                                     "proactive": { "type": "boolean" },
                                     "spoken": { "type": "string" },
                                     "title": { "type": "string" },
+                                    "subject": { "type": "string" },
                                     "answer": { "type": "string" },
                                     "sources": { "type": "array" },
                                     "error": { "type": "string" },

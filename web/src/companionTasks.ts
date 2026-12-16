@@ -71,6 +71,7 @@ export function proactiveTasks(
     .filter(
       (entry) =>
         entry.status !== "quiet" &&
+        !entry.into &&
         (entry.kind === "board" ||
           entry.status === "running" ||
           (!!entry.held && !answered.has(entry.id))),
@@ -96,8 +97,11 @@ export function proactiveTasks(
         name: entry.label,
         status,
         summary,
-        updates: Math.max(told, entry.status === "running" ? 0 : 1),
-        at: entry.at,
+        updates: Math.max(
+          told,
+          entry.status === "running" ? 0 : 1 + (entry.updates ?? 0),
+        ),
+        at: entry.updated ?? entry.at,
         job: entry.job || undefined,
         held: waiting ? entry.held : undefined,
         report: entry.answer || entry.spoken || entry.error,
