@@ -13,7 +13,7 @@ import { toolState } from "./voiceRoute";
 
 export type ProactiveEntry = {
   id: string;
-  kind: "brief" | "sweep" | "board" | "sessions";
+  kind: "brief" | "sweep" | "board";
   /** The tool job, while the server keeps it. */
   job: string;
   label: string;
@@ -243,23 +243,31 @@ export function watchProactive(deps: ProactiveDeps = proactiveDeps) {
 
 const COMPANION_HASH = "#roamgate-companion=";
 
-/** The view a page's hash opens the conversation on (`today`), or null. */
+/** A view of the companion's window a link may open. */
+export type CompanionLinkView = "today" | "conversation" | "tasks" | "make";
+
+/**
+ * The view a page's hash opens the companion's window on (`today`,
+ * `tasks`, `make`; anything else, `chat` among them, its conversation),
+ * or null.
+ */
 export function companionViewInHash(
   hash = window.location.hash,
-): "today" | "conversation" | null {
+): CompanionLinkView | null {
   if (!hash.startsWith(COMPANION_HASH)) return null;
   const view = decodeURIComponent(hash.slice(COMPANION_HASH.length)).trim();
-  return view === "today" ? "today" : "conversation";
+  return view === "today" || view === "tasks" || view === "make"
+    ? view
+    : "conversation";
 }
 
 /**
- * A notification's link (`/#roamgate-companion=today`) opens the
- * companion's conversation on its Today view, on load and when the hash
- * changes; the hash is then taken off the address.
+ * A link (`/#roamgate-companion=today`, a notification's, or
+ * `/#roamgate-companion=chat`, the phone app's shortcut) opens the
+ * companion's window on that view, on load and when the hash changes; the
+ * hash is then taken off the address.
  */
-export function watchCompanionHash(
-  open: (view: "today" | "conversation") => void,
-) {
+export function watchCompanionHash(open: (view: CompanionLinkView) => void) {
   const check = () => {
     const view = companionViewInHash();
     if (!view) return;

@@ -222,7 +222,8 @@
 }
 
 .task-inbox-trigger,
-.assistant-entry {
+.assistant-entry,
+.companion-entry {
   position: relative;
 }
 

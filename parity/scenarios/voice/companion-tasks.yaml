@@ -5,8 +5,8 @@ description: >
   complete (POST /proactive/resolve) or takes that back, the brief and
   the sweeps can be paused and resumed (POST /proactive/pause), and what
   its agent made in its home is listed and read back (GET
-  /api/voice/companion/outputs and /outputs/file), never a hidden file or
-  a path out of its folder.
+  /api/voice/companion/outputs and /outputs/file), never a hidden file, its
+  own working notes (proactive/) or a path out of its folder.
 server:
   env: { HTTPS_PROXY: "http://127.0.0.1:9", https_proxy: "http://127.0.0.1:9" }
   files:
@@ -18,17 +18,15 @@ server:
         kokoro_voices: "${BIN}/roamgate-voice"
         front_model: parity-model
         companion_mcp: { allow: [mcp__files] }
-        companion_agent:
-          {
-            proactive:
-              { brief: false, sweep_minutes: 0, sources: { ci: true } },
-          }
+        companion_agent: { proactive: { brief: false, sweep_minutes: 0 } }
     .config/roamgate/companion-home/day/2026-12-16.json:
       text: '{"calendar": [{"time": "09:00", "title": "Dentist"}]}'
     .config/roamgate/companion-home/drafts/reply.md:
       text: "# A reply to the school"
     .config/roamgate/companion-home/.claude/settings.json:
       text: "{}"
+    .config/roamgate/companion-home/proactive/seen.md:
+      text: "- Seen the school's mail"
   fakes:
     claude:
       answers:
@@ -107,7 +105,8 @@ steps:
     headers: { x-roamgate-voice: "1" }
     body: { ids: ["${entry}"], resolved: false }
     expect: { status: 200, json: { changed: ["${entry}"] } }
-  # What its agent made, in its home: never the hidden files.
+  # What its agent made, in its home: never the hidden files nor its
+  # working notes, the two it made for the user only.
   - http: GET /api/voice/companion/outputs
     expect:
       {
@@ -117,7 +116,11 @@ steps:
             home: "{{string}}",
             files:
               {
-                $contains: [{ path: day/2026-12-16.json, size: "{{integer}}" }],
+                $unordered:
+                  [
+                    { path: day/2026-12-16.json, size: "{{integer}}" },
+                    { path: drafts/reply.md, size: "{{integer}}" },
+                  ],
               },
           },
       }

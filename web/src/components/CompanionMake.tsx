@@ -175,7 +175,9 @@ export function CompanionMake({ active }: { active: boolean }) {
         </>
       ) : null}
       {!days.length && !others.length ? (
-        <p className="companion-hint">Nothing made yet.</p>
+        <p className="companion-hint">
+          Files Companion makes for you appear here.
+        </p>
       ) : null}
     </section>
   );
