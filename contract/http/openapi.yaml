@@ -1032,7 +1032,7 @@ paths:
         }
   /api/voice/companion-agent:
     get:
-      summary: "The companion's full agent settings (voice.json companion_agent with its defaults), the defaults and the policy's rules"
+      summary: "The companion's full agent settings (voice.json companion_agent with its defaults: harness, model, effort and profile included), the defaults, the policy's rules and the harnesses it may run on (Claude Code, maki, AGY)"
       x-status: typed
       responses:
         {
@@ -1061,8 +1061,10 @@ paths:
                                           "type": "array",
                                           "items": { "type": "string" },
                                         },
+                                      "harness": { "type": "string" },
                                       "model": { "type": "string" },
                                       "effort": { "type": "string" },
+                                      "profile": { "type": ["string", "null"] },
                                       "minutes": { "type": "integer" },
                                       "ask":
                                         {
@@ -1124,8 +1126,10 @@ paths:
                                           "type": "array",
                                           "items": { "type": "string" },
                                         },
+                                      "harness": { "type": "string" },
                                       "model": { "type": "string" },
                                       "effort": { "type": "string" },
+                                      "profile": { "type": ["string", "null"] },
                                       "minutes": { "type": "integer" },
                                       "ask":
                                         {
@@ -1195,6 +1199,25 @@ paths:
                                       "additionalProperties": false,
                                     },
                                 },
+                              "harnesses":
+                                {
+                                  "type": "array",
+                                  "items":
+                                    {
+                                      "type": "object",
+                                      "required":
+                                        ["id", "label", "acp", "efforts"],
+                                      "properties":
+                                        {
+                                          "id": { "type": "string" },
+                                          "label": { "type": "string" },
+                                          "acp": { "type": "boolean" },
+                                          "efforts": { "type": "boolean" },
+                                          "refused": { "type": "string" },
+                                        },
+                                      "additionalProperties": false,
+                                    },
+                                },
                             },
                           "additionalProperties": false,
                         },
@@ -1249,8 +1272,11 @@ paths:
                                             "type": "array",
                                             "items": { "type": "string" },
                                           },
+                                        "harness": { "type": "string" },
                                         "model": { "type": "string" },
                                         "effort": { "type": "string" },
+                                        "profile":
+                                          { "type": ["string", "null"] },
                                         "minutes": { "type": "integer" },
                                         "ask":
                                           {
@@ -1345,8 +1371,10 @@ paths:
                                           "type": "array",
                                           "items": { "type": "string" },
                                         },
+                                      "harness": { "type": "string" },
                                       "model": { "type": "string" },
                                       "effort": { "type": "string" },
+                                      "profile": { "type": ["string", "null"] },
                                       "minutes": { "type": "integer" },
                                       "ask":
                                         {
@@ -1408,8 +1436,10 @@ paths:
                                           "type": "array",
                                           "items": { "type": "string" },
                                         },
+                                      "harness": { "type": "string" },
                                       "model": { "type": "string" },
                                       "effort": { "type": "string" },
+                                      "profile": { "type": ["string", "null"] },
                                       "minutes": { "type": "integer" },
                                       "ask":
                                         {
@@ -1475,6 +1505,25 @@ paths:
                                               "enum": ["allow", "ask", "never"],
                                             },
                                           "examples": { "type": "string" },
+                                        },
+                                      "additionalProperties": false,
+                                    },
+                                },
+                              "harnesses":
+                                {
+                                  "type": "array",
+                                  "items":
+                                    {
+                                      "type": "object",
+                                      "required":
+                                        ["id", "label", "acp", "efforts"],
+                                      "properties":
+                                        {
+                                          "id": { "type": "string" },
+                                          "label": { "type": "string" },
+                                          "acp": { "type": "boolean" },
+                                          "efforts": { "type": "boolean" },
+                                          "refused": { "type": "string" },
                                         },
                                       "additionalProperties": false,
                                     },
@@ -1610,6 +1659,72 @@ paths:
           "4XX":
             {
               "description": "Refused: not logged in (401, no body), no voice header (403), a path not in the folder (400), no such file (404), too large (413), not text (415).",
+              "content":
+                {
+                  "application/json":
+                    {
+                      "schema":
+                        {
+                          "type": "object",
+                          "required": ["error"],
+                          "properties": { "error": { "type": "string" } },
+                          "additionalProperties": false,
+                        },
+                    },
+                },
+            },
+        }
+  /api/voice/companion-agent/harness:
+    get:
+      summary: "What a harness offers the companion's full agent (?harness=claude-code|maki|agy&profile=name): its own models (`maki models`, `agy models`, Claude Code's aliases), the settings.json profiles that run it, why it could not list them, and why its own standing rules keep it from the agent (Roamgate must decide every call the policy would ask about)"
+      x-status: typed
+      responses:
+        {
+          "200":
+            {
+              "description": "OK",
+              "content":
+                {
+                  "application/json":
+                    {
+                      "schema":
+                        {
+                          "type": "object",
+                          "required": ["harness", "models", "profiles"],
+                          "properties":
+                            {
+                              "harness": { "type": "string" },
+                              "models":
+                                {
+                                  "type": "array",
+                                  "items":
+                                    {
+                                      "type": "object",
+                                      "required": ["id", "label"],
+                                      "properties":
+                                        {
+                                          "id": { "type": "string" },
+                                          "label": { "type": "string" },
+                                        },
+                                      "additionalProperties": false,
+                                    },
+                                },
+                              "profiles":
+                                {
+                                  "type": "array",
+                                  "items": { "type": "string" },
+                                },
+                              "error": { "type": "string" },
+                              "standing": { "type": "string" },
+                            },
+                          "additionalProperties": false,
+                        },
+                    },
+                },
+            },
+          "4XX":
+            {
+              "description": "Not logged in (401, no body), an unknown harness (400), no agent settings here (404).",
               "content":
                 {
                   "application/json":

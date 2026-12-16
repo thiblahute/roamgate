@@ -2343,3 +2343,220 @@ fn the_agents_own_board_tools_run_alone_and_the_others_wait() {
         ToolDecision::Deny(_)
     ));
 }
+
+/// What a fake ACP agent was written, line by line.
+type Written = Arc<Mutex<Vec<Value>>>;
+
+/// A fake `maki acp`: opens a session, and on each prompt plays `turn`
+/// (the turn's index, the lines it wrote so far, how to send a line).
+fn fake_acp(
+    turn: impl Fn(usize, &Written, &dyn Fn(Value)) -> Option<Value> + Send + Sync + 'static,
+) -> (SpawnAcp, Written) {
+    let written: Written = Arc::default();
+    let kept = written.clone();
+    let turn = Arc::new(turn);
+    let spawn: SpawnAcp = Arc::new(move |_command, _args, _cwd| {
+        let (input, mut to_agent) = mpsc::unbounded_channel::<String>();
+        let (to_client, lines) = mpsc::unbounded_channel::<String>();
+        let (written, turn) = (kept.clone(), turn.clone());
+        tokio::spawn(async move {
+            let send = |value: Value| {
+                let _ = to_client.send(js::stringify(&value));
+            };
+            let mut prompts = 0;
+            let mut prompt_id = Value::Null;
+            while let Some(line) = to_agent.recv().await {
+                let Some(message) = js::parse(line.trim()) else {
+                    continue;
+                };
+                written.lock().unwrap().push(message.clone());
+                let id = message.get("id").cloned().unwrap_or(Value::Null);
+                match message.get("method").and_then(Value::as_str) {
+                    Some("initialize") => send(
+                        json!({"jsonrpc": "2.0", "id": id, "result": {"protocolVersion": 1, "agentCapabilities": {}}}),
+                    ),
+                    Some("session/new") => send(
+                        json!({"jsonrpc": "2.0", "id": id, "result": {"sessionId": "s1", "modes": {"currentModeId": "build", "availableModes": [{"id": "build"}]}}}),
+                    ),
+                    Some("session/prompt") => {
+                        prompt_id = id;
+                        if let Some(stop) = turn(prompts, &written, &send) {
+                            send(json!({"jsonrpc": "2.0", "id": prompt_id, "result": stop}));
+                        }
+                        prompts += 1;
+                    }
+                    Some("session/cancel") => send(
+                        json!({"jsonrpc": "2.0", "id": prompt_id, "result": {"stopReason": "cancelled"}}),
+                    ),
+                    _ => {}
+                }
+            }
+        });
+        ClaudeProcess::from_parts(input, lines, || {})
+    });
+    (spawn, written)
+}
+
+/// The full agent on maki, its home and maki's own configuration in `dir`.
+fn acp_agent_tools(dir: &std::path::Path, spawn: SpawnAcp) -> (VoiceTools, Spawned) {
+    let mut agent = CompanionAgentConfig::defaults(dir);
+    agent.home = dir.join("home");
+    agent.harness = roamgate_harness::Harness::Maki;
+    agent.model = String::new();
+    agent.effort = String::new();
+    let config_home = dir.to_path_buf();
+    tools_with(
+        policy(),
+        ToolsOptions {
+            timing: timing(60_000),
+            clock: clock_at("2026-11-05T09:30:00Z"),
+            agent: Arc::new(move || Some(agent.clone())),
+            harness_command: Arc::new(move |harness, _profile| {
+                let mut command = ClaudeCommand::program(harness.agent());
+                command
+                    .env
+                    .push(("HOME".into(), config_home.to_string_lossy().into_owned()));
+                command.env.push((
+                    "XDG_CONFIG_HOME".into(),
+                    config_home.join(".config").to_string_lossy().into_owned(),
+                ));
+                Ok(command)
+            }),
+            spawn_acp: spawn,
+            ..ToolsOptions::default()
+        },
+    )
+}
+
+#[tokio::test]
+async fn on_maki_a_push_is_held_the_turn_stopped_and_its_report_is_the_jobs() {
+    let dir = tempfile::tempdir().unwrap();
+    let (spawn, written) = fake_acp(|turn, _written, send| {
+        let update = |update: Value| {
+            send(
+                json!({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "s1", "update": update}}),
+            )
+        };
+        if turn == 0 {
+            update(
+                json!({"sessionUpdate": "tool_call", "toolCallId": "c1", "title": "write", "kind": "edit"}),
+            );
+            update(
+                json!({"sessionUpdate": "tool_call_update", "toolCallId": "c1", "status": "completed", "rawInput": {"path": "notes.md", "content": "x"}}),
+            );
+            update(
+                json!({"sessionUpdate": "tool_call", "toolCallId": "c2", "title": "bash", "kind": "execute"}),
+            );
+            update(
+                json!({"sessionUpdate": "tool_call_update", "toolCallId": "c2", "status": "in_progress", "rawInput": {"command": "git push origin main"}}),
+            );
+            send(
+                json!({"jsonrpc": "2.0", "id": 100, "method": "session/request_permission", "params": {"sessionId": "s1", "toolCall": {"toolCallId": "c2", "kind": "execute", "title": "bash: git push origin main", "rawInput": {"command": "git push origin main"}}, "options": [{"optionId": "allow_once", "kind": "allow_once"}, {"optionId": "reject_once", "kind": "reject_once"}]}}),
+            );
+            return None;
+        }
+        update(
+            json!({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": js::stringify(&json!({"spoken": "Je pousse sur origin main. Je confirme ?", "answer": "Held.", "sources": []}))}}),
+        );
+        Some(json!({"stopReason": "end_turn"}))
+    });
+    let (using, _) = acp_agent_tools(dir.path(), spawn);
+    let job = using
+        .start("Note mes idées puis pousse le dépôt", false)
+        .unwrap();
+    for _ in 0..20 {
+        settle().await;
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    let done = using.state(&job.id).unwrap();
+    assert_eq!(done.status, ResearchStatus::Done, "{done:?}");
+    assert_eq!(
+        done.spoken.as_deref(),
+        Some("Je pousse sur origin main. Je confirme ?")
+    );
+    let held = done.held.unwrap();
+    assert_eq!(
+        (held.tool.as_str(), held.input),
+        ("Bash", json!({"command": "git push origin main"}))
+    );
+    let written = written.lock().unwrap();
+    let answer = written
+        .iter()
+        .find(|m| m.get("id") == Some(&json!(100)))
+        .unwrap();
+    assert_eq!(
+        answer["result"]["outcome"]["optionId"],
+        json!("reject_once")
+    );
+    let prompts: Vec<&Value> = written
+        .iter()
+        .filter(|m| m.get("method") == Some(&json!("session/prompt")))
+        .collect();
+    assert_eq!(prompts.len(), 2);
+    let first = prompts[0]["params"]["prompt"][0]["text"].as_str().unwrap();
+    assert!(first.contains("Request: Note mes idées"), "{first}");
+    let follow_up = prompts[1]["params"]["prompt"][0]["text"].as_str().unwrap();
+    assert!(
+        follow_up.contains("Held for the user's confirmation"),
+        "{follow_up}"
+    );
+    assert!(
+        written
+            .iter()
+            .any(|m| m.get("method") == Some(&json!("session/cancel")))
+    );
+}
+
+#[tokio::test]
+async fn maki_is_refused_while_its_own_rules_let_commands_run_unasked() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(dir.path().join(".config/maki")).unwrap();
+    std::fs::write(
+        dir.path().join(".config/maki/permissions.toml"),
+        "[bash]\nallow = [\"git *\"]\n",
+    )
+    .unwrap();
+    let (spawn, written) = fake_acp(|_, _, _| Some(json!({"stopReason": "end_turn"})));
+    let (using, _) = acp_agent_tools(dir.path(), spawn);
+    let job = using.start("Pousse le dépôt", false).unwrap();
+    assert_eq!(job.status, ResearchStatus::Failed);
+    let error = job.error.unwrap();
+    assert!(
+        error.contains("maki cannot be held to Roamgate's permissions"),
+        "{error}"
+    );
+    assert!(error.contains("bash git *"), "{error}");
+    assert!(written.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn on_maki_a_call_it_ran_unasked_outside_the_policy_stops_the_job() {
+    let dir = tempfile::tempdir().unwrap();
+    let (spawn, _) = fake_acp(|_, _, send| {
+        let update = |update: Value| {
+            send(
+                json!({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "s1", "update": update}}),
+            )
+        };
+        update(
+            json!({"sessionUpdate": "tool_call", "toolCallId": "c1", "title": "bash", "kind": "execute"}),
+        );
+        update(
+            json!({"sessionUpdate": "tool_call_update", "toolCallId": "c1", "status": "completed", "rawInput": {"command": "git push origin main"}}),
+        );
+        None
+    });
+    let (using, _) = acp_agent_tools(dir.path(), spawn);
+    let job = using.start("Pousse", false).unwrap();
+    for _ in 0..20 {
+        settle().await;
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    let done = using.state(&job.id).unwrap();
+    assert_eq!(done.status, ResearchStatus::Failed, "{done:?}");
+    assert!(
+        done.error
+            .unwrap()
+            .contains("maki ran Bash `git push origin main` without asking Roamgate")
+    );
+}
