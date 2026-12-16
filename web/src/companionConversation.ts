@@ -24,12 +24,18 @@ export type ConversationEntry = {
   page?: string;
   /** The proactive entry it tells. */
   ref?: string;
+  /** How it was done, one written line folded under it. */
+  how?: string;
+  /** The user's reactions on it. */
+  reactions?: string[];
 };
 
 export type ConversationPage = {
   entries: ConversationEntry[];
   more: boolean;
   last: number;
+  /** Reactions put or taken back so far, on any page. */
+  reacted?: number;
 };
 
 const KINDS = new Set<ConversationEntry["kind"]>([
@@ -91,6 +97,8 @@ type State = {
   more: boolean;
   loaded: boolean;
   loadingOlder: boolean;
+  /** The server's reaction count at the last look. */
+  reacted?: number;
 };
 
 const EMPTY: State = {
@@ -163,17 +171,38 @@ export async function refreshConversation(
       entries: mergeEntries(state.entries, page.entries),
       more: state.loaded ? state.more : page.more,
       loaded: true,
+      reacted: page.reacted,
     });
     return;
   }
   // Many came at once: pages until the newest.
+  let reacted: number | undefined;
   for (let after = last; ; ) {
     const page = await fetcher({ after, limit: CONVERSATION_PAGE });
-    if (!page?.entries.length) return;
-    publish({ entries: mergeEntries(state.entries, page.entries) });
+    if (!page) return;
+    reacted = page.reacted;
+    if (page.entries.length)
+      publish({ entries: mergeEntries(state.entries, page.entries) });
+    if (!page.entries.length) break;
     after = page.entries[page.entries.length - 1]!.seq;
-    if (after >= page.last) return;
+    if (after >= page.last) break;
   }
+  // A reaction changed elsewhere: what is shown is read again.
+  if (reacted === undefined || reacted === state.reacted) return;
+  if (state.reacted === undefined) {
+    publish({ reacted });
+    return;
+  }
+  const newest = state.entries[state.entries.length - 1]!.seq;
+  const again = await fetcher({
+    before: newest + 1,
+    limit: Math.min(state.entries.length, 500),
+  });
+  if (!again) return;
+  publish({
+    entries: mergeEntries(state.entries, again.entries),
+    reacted: again.reacted ?? reacted,
+  });
 }
 
 /** Loads the part before the oldest entry known, once at a time. */
@@ -234,6 +263,70 @@ export function pastEntries(
     if (entry.page !== page || first === undefined) return true;
     return entry.at < first - CLOCK_SLACK_MS;
   });
+}
+
+/**
+ * The server's entry for one of this page's own lines (same page, kind
+ * and words), for a reaction on it; the newest such.
+ */
+export function ownEntry(
+  entries: readonly ConversationEntry[],
+  line: { kind: string; text: string },
+  page = PAGE_ID,
+): ConversationEntry | undefined {
+  const text = line.text.trim();
+  for (let at = entries.length - 1; at >= 0; at--) {
+    const entry = entries[at]!;
+    if (entry.page === page && entry.kind === line.kind && entry.text === text)
+      return entry;
+  }
+  return undefined;
+}
+
+/** The server's side of a reaction, replaceable in tests. */
+export type ReactPost = (
+  seq: number,
+  emoji: string,
+  on: boolean,
+) => Promise<string[] | null>;
+
+export const postReaction: ReactPost = async (seq, emoji, on) => {
+  const response = await fetch("/api/voice/conversation/react", {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-roamgate-voice": "1" },
+    body: JSON.stringify({ seq, emoji, on }),
+  }).catch(() => null);
+  if (!response?.ok) return null;
+  const body = (await response.json().catch(() => null)) as {
+    reactions?: unknown;
+  } | null;
+  return Array.isArray(body?.reactions)
+    ? body.reactions.filter((r): r is string => typeof r === "string")
+    : null;
+};
+
+/**
+ * Puts the user's `emoji` on entry `seq`, or takes it back: shown at once,
+ * then as the server keeps it (every page sees it on its next look).
+ */
+export async function reactInConversation(
+  seq: number,
+  emoji: string,
+  on: boolean,
+  post: ReactPost = postReaction,
+): Promise<void> {
+  const set = (reactions: string[]) =>
+    publish({
+      entries: state.entries.map((entry) =>
+        entry.seq === seq ? { ...entry, reactions } : entry,
+      ),
+    });
+  const before =
+    state.entries.find((entry) => entry.seq === seq)?.reactions ?? [];
+  const without = before.filter((r) => r !== emoji);
+  set(on ? [...without, emoji] : without);
+  const kept = await post(seq, emoji, on);
+  set(kept ?? before);
 }
 
 export function __resetConversationForTests() {

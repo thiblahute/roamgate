@@ -1043,12 +1043,33 @@ Inspector state is scoped to each checkout; see
   life, which it changes alone, and works on its own: a morning brief at
   7:30 (your calendar, school, mail and messages, what needs you, what it
   did), a look around every hour outside 22:00 to 7:00 that stays quiet
-  when nothing is new, and a look at each item of your boards that comes
-  to For you. What it finds comes as a notification and in its
+  when nothing is new, a look at each item of your boards that comes
+  to For you, and a look at the agent sessions whose work finished with
+  nobody answering (what came of it, and what needs you). It says what was
+  done or what is needed, never which session it asked: how it went is one
+  tap away, the **How** line folded under its words and under each work's
+  card. You can react to any line of its conversation and answer a part
+  of one (**Answer this** quotes the words selected, else the line); the
+  reactions show on every device. It answers in the language you spoke to
+  it. What it finds comes as a notification and in its
   conversation; the **Today** view of the companion's panel shows the
   day's calendar, its board, what waits on you across the boards and the
   latest brief, with **Brief me now**. **Preferences > Companion** sets
   the times, the sources and the quiet hours.
+  Its panel is laid out as Duet's app, in three views: **Chat** (its one
+  conversation, written or spoken, with the call's controls), **Tasks** and
+  **Make**, with **Today** one tap away. **Tasks** lists everything it
+  runs in the background: its looks at your boards and at finished work,
+  anything waiting on you (**Needs input**, first and answered in one tap),
+  the work and searches you gave it, each with its status (**Working on
+  it**, **Needs input**, **Ready for review**), a one-line summary and how
+  many updates it gave. A task's page says what it is doing, its steps and
+  what came of it, and takes a message to steer it. Only you mark a task
+  complete; it then moves to **Resolved**. Its morning brief and its looks
+  around are under **Scheduled**, with **Pause**, **Run now** and **View
+  history**, and its own board below. **Make** lists what it made: the
+  briefs' days and the files its agent wrote in its folder, each read
+  there. Ranger's panel keeps to Ranger: its chat and its own tasks.
   Its conversation also takes text, in a call or without one, for a quick
   question with no microphone: **Ask the companion** in the application
   menu or the command menu (`Cmd+Option+Shift+V`, `Ctrl+Alt+Shift+V`), or

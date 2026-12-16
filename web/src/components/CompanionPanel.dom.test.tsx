@@ -743,4 +743,74 @@ if (
       conversation.__resetConversationForTests();
     }
   });
+
+  test("its window is laid out as Duet's: Chat first, then Tasks and Make, Today one tap away", async () => {
+    await installBrowser();
+    const React = await import("react");
+    const { act } = React;
+    const { createRoot } = await import("react-dom/client");
+    const companion = await import("../companionCall");
+    const conversation = await import("../companionConversation");
+    const { setVoiceFronting } = await import("../voiceFrontFlag");
+    const { CompanionPanel } = await import("./CompanionPanel");
+    companion.__resetCompanionCallForTests();
+    conversation.__resetConversationForTests();
+    setVoiceFronting(true);
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (async (url: string) =>
+      String(url).startsWith("/api/voice/conversation")
+        ? new Response(JSON.stringify({ entries: [], more: false, last: 0 }))
+        : new Response("{}", { status: 404 })) as typeof fetch;
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    try {
+      await act(async () => {
+        root.render(<CompanionPanel onClose={() => {}} />);
+      });
+      const panel = document.querySelector<HTMLElement>(".companion-panel")!;
+      const tabs = () =>
+        [
+          ...panel.querySelectorAll<HTMLButtonElement>(
+            ".companion-panel-tabs button",
+          ),
+        ].map((tab) => [tab.textContent, tab.getAttribute("aria-pressed")]);
+      const tab = (label: string) =>
+        [
+          ...panel.querySelectorAll<HTMLButtonElement>(
+            ".companion-panel-tabs button",
+          ),
+        ].find((each) => each.textContent === label)!;
+      const log = () =>
+        panel
+          .querySelector<HTMLElement>(".companion-panel-log")!
+          .closest(".companion-panel-body") as HTMLElement;
+      expect(tabs()).toEqual([
+        ["Chat", "true"],
+        ["Tasks", "false"],
+        ["Make", "false"],
+      ]);
+      expect(log().hidden).toBe(false);
+      expect(panel.querySelector(".companion-panel-composer")).not.toBeNull();
+      await act(async () => tab("Tasks").click());
+      expect(tab("Tasks").getAttribute("aria-pressed")).toBe("true");
+      expect(log().hidden).toBe(true);
+      // The message box belongs to the chat: a task's page has its own.
+      expect(panel.querySelector(".companion-panel-composer")).toBeNull();
+      expect(panel.querySelector(".companion-panel-pane")).not.toBeNull();
+      expect(
+        panel.querySelectorAll(".companion-panel-body:not([hidden])").length,
+      ).toBe(1);
+      await act(async () => tab("Make").click());
+      expect(tab("Make").getAttribute("aria-pressed")).toBe("true");
+      expect(log().hidden).toBe(true);
+      await act(async () => tab("Chat").click());
+      expect(log().hidden).toBe(false);
+      expect(panel.querySelector(".companion-panel-composer")).not.toBeNull();
+      await act(async () => root.unmount());
+    } finally {
+      globalThis.fetch = originalFetch;
+      conversation.__resetConversationForTests();
+    }
+  });
 }

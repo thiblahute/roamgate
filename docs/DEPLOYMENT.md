@@ -2119,7 +2119,12 @@ turn (what was heard and said with its channel, voice or typed, and the
 page that took it; the work given, the searches, the agents' answers and
 the proactive jobs' results), appended and kept through resets. It starts
 from the memory's log the first time. `GET /api/voice/conversation`
-pages through it (`?limit=`, `?before=`, `?after=`).
+pages through it (`?limit=`, `?before=`, `?after=`). A line the companion
+said after routing keeps the front's `how` (where it went, whose answer it
+tells). `POST /api/voice/conversation/react` `{seq, emoji, on}` (voice
+header) puts the user's reaction on a line or takes it back; each is
+appended as its own line and folded into its entry on load, and the page's
+`reacted` count tells the other pages to read their entries again.
 
 With `"companion_mcp"`, the companion also uses the MCP tools Claude Code
 has on this machine: the servers `claude mcp list` shows (user and project
@@ -2273,7 +2278,8 @@ With the agent on, it also works on its own, as `"proactive"` in
     "sweep_minutes": 60,
     "quiet": { "from": "22:00", "to": "07:00" },
     "sources": { "mail": true, "calendar": true, "messages": true,
-                 "school": true, "boards": true, "ci": false }
+                 "school": true, "boards": true, "sessions": true,
+                 "ci": false }
   }
 }
 ```
@@ -2291,13 +2297,20 @@ With the agent on, it also works on its own, as `"proactive"` in
   For you is looked at, at most every 15 minutes, out of the quiet hours,
   batched; the job may prepare what the item needs but never answers or
   changes it.
+- **Finished work** (`sources.sessions`): an agent session whose turn
+  ended (idle, done or blocked) after working is looked at the same way
+  (at most every 15 minutes, out of the quiet hours, batched, 8 at most):
+  the job is given each one's last words, as data, and tells what came of
+  it and what needs the user, or nothing. It never messages the sessions
+  and does not notify.
 
 The sources name what it reads with its MCP tools: mail, calendar,
 messages (WhatsApp, Matrix), school (Pronote), the boards, and CI (off by
 default). Each run is a job of the agent like a front's, through
 `VoiceTools::start_proactive`, under the same policy: anything outward
 waits for a yes, kept for 12 hours. Its reports say what happened, never
-which session or tool did it. A brief or a sweep with something to say is
+which session or tool did it, in the language the user last spoke to the
+companion in (French when unknown). A brief or a sweep with something to say is
 told in a notification that opens the Companion's **Today** view; what it
 did is kept in `<data>/companion-proactive.json` (the last 60 runs, at most
 three days, and the schedule) and shown once in the companion's
