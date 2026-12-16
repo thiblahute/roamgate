@@ -55,8 +55,8 @@ pub fn run(args: &[String]) -> u8 {
             return 2;
         }
     };
-    let reply = if gui_job_needed() {
-        match in_gui_job(&request) {
+    let reply = if let Some(session) = gui_session() {
+        match in_gui_job(&request, &session) {
             Ok(reply) => reply,
             Err(error) => {
                 eprintln!("roamgate node accounts: {error}");
@@ -98,26 +98,31 @@ fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     roamgate_base::private::set_mode(path, 0o600)
 }
 
-/// macOS, outside the launchd job, with a GUI session to run it in.
-fn gui_job_needed() -> bool {
-    if !cfg!(target_os = "macos") || std::env::var_os(IN_GUI_JOB).is_some() {
-        return false;
-    }
-    gui_domain().is_some()
+/// The `launchctl` that answered for the user's GUI session, and the
+/// session's domain (`gui/<uid>`).
+struct GuiSession {
+    /// Found on PATH once: the job's teardown runs this one, never what
+    /// PATH finds by then.
+    launchctl: PathBuf,
+    domain: String,
 }
 
-/// `gui/<uid>`, when the user has a GUI session.
-fn gui_domain() -> Option<String> {
+/// macOS, outside the launchd job, with a GUI session to run it in.
+fn gui_session() -> Option<GuiSession> {
+    if !cfg!(target_os = "macos") || std::env::var_os(IN_GUI_JOB).is_some() {
+        return None;
+    }
+    let launchctl = PathBuf::from(roamgate_base::posix_shell::which_on_path("launchctl")?);
     let uid = roamgate_base::process::uid()?;
     let domain = format!("gui/{uid}");
-    std::process::Command::new("launchctl")
+    std::process::Command::new(&launchctl)
         .args(["print", &domain])
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .status()
         .ok()
         .filter(|status| status.success())
-        .map(|_| domain)
+        .map(|_| GuiSession { launchctl, domain })
 }
 
 /// A plist string.
@@ -128,8 +133,8 @@ fn escape(text: &str) -> String {
 }
 
 /// The work as a one-shot launchd job in the user's GUI session.
-fn in_gui_job(request: &Request) -> Result<Reply, String> {
-    let domain = gui_domain().ok_or("no GUI session to reach the Keychain in")?;
+fn in_gui_job(request: &Request, session: &GuiSession) -> Result<Reply, String> {
+    let GuiSession { launchctl, domain } = session;
     let exe = std::env::current_exe().map_err(|error| error.to_string())?;
     let base = std::env::var_os("TMPDIR")
         .map(PathBuf::from)
@@ -188,8 +193,8 @@ fn in_gui_job(request: &Request) -> Result<Reply, String> {
             .as_bytes(),
         )
         .map_err(|error| error.to_string())?;
-        let booted = std::process::Command::new("launchctl")
-            .args(["bootstrap", &domain])
+        let booted = std::process::Command::new(launchctl)
+            .args(["bootstrap", domain])
             .arg(&plist)
             .status()
             .map_err(|error| error.to_string())?;
@@ -200,7 +205,7 @@ fn in_gui_job(request: &Request) -> Result<Reply, String> {
         while !output.exists() && Instant::now() < until {
             std::thread::sleep(Duration::from_millis(100));
         }
-        let _ = std::process::Command::new("launchctl")
+        let _ = std::process::Command::new(launchctl)
             .args(["bootout", &format!("{domain}/{label}")])
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null())

@@ -88,11 +88,29 @@ steps:
     params: { pane_id: p1, profile: Work }
     reply: { text: "{{contains:--launch}}", profile: Work }
   - fake_calls: { program: ssh, argv_match: "node accounts", min: 2 }
-  - assert_file:
-      path: "${ROOT}/remote-home/.config/roamgate/accounts/claude/work/.credentials.json"
-      link: false
-      mode: "0600"
-      json: { claudeAiOauth: { refreshToken: r }, mcpOAuth: "{{absent}}" }
+  # The sign-in where Claude Code reads it on the host: its file, 0600,
+  # or on a macOS host the Keychain item of the account's directory (the
+  # run's own Keychain, the harness's fake `security`).
+  - sh: |
+      python3 - "${ROOT}/remote-home/.config/roamgate/accounts/claude/work" "${ROOT}/fakes/keychain" <<'PY'
+      import hashlib, json, os, stat, sys
+      account, store = sys.argv[1], sys.argv[2]
+      path = os.path.join(account, ".credentials.json")
+      if sys.platform == "darwin":
+          assert not os.path.lexists(path), path
+          real = os.path.realpath(account)
+          service = "Claude Code-credentials-" + hashlib.sha256(real.encode()).hexdigest()[:8]
+          items = [name for name in os.listdir(store) if name.startswith(service + "@")]
+          assert len(items) == 1, os.listdir(store)
+          signin = json.load(open(os.path.join(store, items[0])))
+      else:
+          info = os.lstat(path)
+          assert stat.S_ISREG(info.st_mode), path
+          assert stat.S_IMODE(info.st_mode) == 0o600, oct(info.st_mode)
+          signin = json.load(open(path))
+      assert signin["claudeAiOauth"]["refreshToken"] == "r", signin
+      assert "mcpOAuth" not in signin, signin
+      PY
   - assert_file:
       path: "${ROOT}/remote-home/.config/roamgate/accounts/claude/work/settings.json"
       link: "${ROOT}/remote-home/.claude/settings.json"
