@@ -69,7 +69,7 @@ function MemoryRow({
   );
 }
 
-/** The companion's long-term memories, in its panel. */
+/** The companion's long-term memories: the view its window's menu opens. */
 export function CompanionMemories() {
   const [memories, setMemories] = useState<CompanionMemoryFile[] | null>(null);
   const load = useCallback(() => {
@@ -78,17 +78,19 @@ export function CompanionMemories() {
   useEffect(load, [load]);
   if (!memories) return null;
   return (
-    <details className="companion-panel-memories">
-      <summary>
-        {memories.length
-          ? `Memories (${memories.length})`
-          : "Memories: none yet"}
-      </summary>
-      <ul>
-        {memories.map((memory) => (
-          <MemoryRow key={memory.file} memory={memory} onDeleted={load} />
-        ))}
-      </ul>
-    </details>
+    <section className="companion-panel-memories is-open" aria-label="Memories">
+      <h3>Memories</h3>
+      {memories.length ? (
+        <ul>
+          {memories.map((memory) => (
+            <MemoryRow key={memory.file} memory={memory} onDeleted={load} />
+          ))}
+        </ul>
+      ) : (
+        <p className="companion-hint">
+          Nothing yet: what it learns about you to keep comes here.
+        </p>
+      )}
+    </section>
   );
 }

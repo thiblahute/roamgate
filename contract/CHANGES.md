@@ -6,6 +6,33 @@ version with the inventory digest the check computes (`inventory: <sha256>`,
 also in `contract.json`), what changed, and the family it concerns, so the
 Rust owner of that family can take it over.
 
+## 1.143
+
+inventory: 13585b1fffb71653ad8f6794db246b454657c031549014fa32e083a4fd61b5c2
+
+The companion is the user's personal assistant: code work is the
+sessions'. Family: voice.
+
+- Its proactive loop no longer takes in agent sessions' finished turns:
+  the core reverse call `voice.agent_sessions` is gone, and voice.json
+  `companion_agent.proactive.sources.sessions` and `.ci` are still read
+  without an error, and ignored. The settings' `sources` list mail,
+  calendar, messages, school and boards.
+- Board events come only from the personal boards: the companion's own
+  (`companion_agent.board`) and those the new
+  `companion_agent.proactive.personal_boards` names (a list of board
+  names, in the settings' `proactive` and its defaults); every other
+  board is work, only counted in the brief.
+- GET `/api/voice/companion/proactive` lists only the user's life: an
+  older run of kind `sessions`, or a board run whose items were all on
+  work boards, stays in companion-proactive.json but is not listed.
+- A proactive job's result may give a `title` (what it is about, in a
+  few words): the tool job carries it (`title` in GET
+  `/api/voice/tools`), and the run's `label` becomes it, except the
+  morning brief's. A board run is first labelled with its item's title.
+- GET `/api/voice/companion/outputs` leaves out the companion's working
+  notes (`proactive/` in its home).
+
 ## 1.142
 
 inventory: 13585b1fffb71653ad8f6794db246b454657c031549014fa32e083a4fd61b5c2

@@ -232,7 +232,9 @@ if (
       "00:00",
     );
     const panel = document.querySelector(".companion-panel")!;
-    expect(panel.querySelector("h2")?.textContent).toBe("Companion");
+    expect(panel.querySelector(".companion-panel-mark-name")?.textContent).toBe(
+      "Companion",
+    );
     expect(
       [...panel.querySelectorAll(".companion-panel-line p")].map(
         (line) => line.textContent,

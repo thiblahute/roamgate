@@ -1066,10 +1066,21 @@ Inspector state is scoped to each checkout; see
   day's calendar, its board, what waits on you across the boards and the
   latest brief, with **Brief me now**. **Preferences > Companion** sets
   the times, the sources and the quiet hours.
-  Its panel is laid out as Duet's app, in three views: **Chat** (its one
-  conversation, written or spoken, with the call's controls), **Tasks** and
-  **Make**, with **Today** one tap away. **Tasks** lists everything it
-  runs in the background: its looks at your boards and at finished work,
+  Its panel is laid out as Duet's app, in three views picked with the icon
+  pill at its bottom: **Chat** (its one conversation, written or spoken),
+  **Tasks** (with a badge counting what needs input) and **Make**. It has
+  no header bar: its name and state sit in a small mark at the top (tap it
+  to call; in a call it shows mute and hang up), and **Today**,
+  **Memories**, **Start over** and **Close** are in its menu. Its message
+  box is one rounded field: attach on the left, dictation and a round call
+  button on the right, which becomes **Send** once you type. Your lines
+  show on the right, its own on the left, spoken ones marked, long ones
+  folded under **Show more**. On a phone, **Companion** is a tile of the
+  **More options** grid, with the same badge, and Ranger a row of its list;
+  `#roamgate-companion=chat` (or `tasks`, `make`, `today`) in the address
+  opens it. It stays out of code: its tasks are about your life only, never
+  repositories, merge requests or the sessions' work. **Tasks** lists
+  everything it runs in the background: its looks at your personal boards,
   anything waiting on you (**Needs input**, first and answered in one tap),
   the work and searches you gave it, each with its status (**Working on
   it**, **Needs input**, **Ready for review**), a one-line summary and how
@@ -1106,7 +1117,7 @@ Inspector state is scoped to each checkout; see
   `~/.config/roamgate/companion-memories` (a `MEMORY.md` index and one fact
   per Markdown file): who people are,
   how you want things done, projects, decisions. Ask it what it remembers,
-  tell it to forget one thing, or open **Memories** in its panel to read
+  tell it to forget one thing, or open **Memories** in its panel's menu to read
   and delete them. Say "repars de zéro" or "start over" to it, or use
   **Start over** in its conversation, and it forgets the summary only:
   memories stay, gone one at a time only when you ask.

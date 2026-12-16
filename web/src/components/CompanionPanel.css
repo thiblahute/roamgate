@@ -3,63 +3,341 @@
   max-height: calc(100dvh - 36px);
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
+  padding: 10px 12px;
   overflow: hidden;
 }
 
-.companion-panel .modal-head {
-  flex-shrink: 0;
-  margin-bottom: 0;
-}
-
-.companion-panel .modal-head p {
-  margin: 4px 0 0;
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.companion-panel-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-/* A label stays on one line: on a narrow screen the buttons go to another row instead. */
-.companion-panel-actions .secondary-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  white-space: nowrap;
-}
-
-/* Duet's three views: the conversation first, its tasks, what it made. */
+/* Duet's three views as a pill at the window's foot: an icon each, the
+   one shown lit, Tasks with how many wait on the user. */
 .companion-panel-tabs {
   flex-shrink: 0;
+  align-self: center;
   display: flex;
-  gap: 4px;
-  padding: 2px;
-  border-radius: 999px;
-  background: var(--input-bg);
+  gap: 2px;
+  padding: 3px;
   border: 1px solid var(--border-soft);
-  align-self: flex-start;
+  border-radius: 999px;
+  background: var(--panel-2);
+  box-shadow: var(--shadow-tooltip);
 }
 
 .companion-panel-tabs button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 36px;
   border: 0;
   border-radius: 999px;
-  padding: 4px 14px;
+  padding: 0;
   background: transparent;
   color: var(--muted);
-  font-size: 12px;
-  font-weight: 600;
   cursor: pointer;
 }
 
+.companion-panel-tabs button:hover {
+  color: var(--text);
+}
+
+.companion-panel-tabs button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
 .companion-panel-tabs button[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+/* Icons only: the names are their labels and tooltips. */
+.companion-panel-tab-label {
+  display: none;
+}
+
+.companion-panel-tab-icon {
+  position: relative;
+  display: inline-flex;
+}
+
+.companion-panel-tab-badge {
+  position: absolute;
+  top: -7px;
+  right: -11px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--red);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+  box-shadow: 0 0 0 2px var(--panel-2);
+}
+
+/* No header bar: the menu, the companion's mark (its state; a tap calls
+   it) and close float as small round buttons at the top. */
+.companion-panel-top {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.companion-panel-round {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid var(--border-soft);
+  border-radius: 999px;
+  background: var(--panel-2);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.companion-panel-round:hover {
+  border-color: var(--border);
+}
+
+.companion-panel-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.companion-panel-mark-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--border-soft);
+  border-radius: 999px;
   background: var(--panel-2);
   color: var(--text-strong);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.companion-panel-mark.is-call .companion-panel-mark-main {
+  cursor: default;
+  border-color: color-mix(in srgb, var(--green) 50%, var(--border-soft));
+}
+
+.companion-panel-mark-dot {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.companion-panel-mark.is-call .companion-panel-mark-dot,
+.companion-panel-mark.is-listening .companion-panel-mark-dot {
+  background: var(--green);
+}
+
+.companion-panel-mark.is-speaking .companion-panel-mark-dot,
+.companion-panel-mark.is-thinking .companion-panel-mark-dot {
+  background: var(--accent);
+}
+
+.companion-panel-mark-name {
+  font-weight: 650;
+}
+
+.companion-panel-mark-state {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.companion-panel-hang-up {
+  border-color: color-mix(in srgb, var(--red) 55%, var(--border-soft));
+  color: var(--red);
+}
+
+.companion-panel-top .modal-close,
+.companion-panel-top > button:last-child {
+  flex-shrink: 0;
+}
+
+/* The menu: one item per row, icon and name, over the conversation. */
+.companion-panel-menu-box {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.companion-panel-menu[hidden] {
+  display: none;
+}
+
+.companion-panel-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 3;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+  min-width: 190px;
+  padding: 4px;
+}
+
+.companion-panel-menu > button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 38px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  text-align: start;
+  cursor: pointer;
+}
+
+.companion-panel-menu > button:hover,
+.companion-panel-menu > button[aria-pressed="true"] {
+  background: var(--accent-soft);
+}
+
+/* The conversation as a messaging app's: the user's words in an accent
+   bubble on the right, the companion's on the left; the time small. */
+.companion-panel-line.is-heard,
+.companion-panel-line.is-said,
+.companion-panel-line.is-answer {
+  width: fit-content;
+  max-width: min(85%, 560px);
+  padding: 7px 11px 6px;
+  border-radius: 16px;
+}
+
+.companion-panel-line.is-heard {
+  align-self: flex-end;
+  border-bottom-right-radius: 5px;
+  background: var(--chat-user-bg);
+  border: 1px solid var(--chat-user-border);
+}
+
+.companion-panel-line.is-heard p {
+  color: var(--chat-user-text, var(--text));
+}
+
+.companion-panel-line.is-said,
+.companion-panel-line.is-answer {
+  align-self: flex-start;
+  border-bottom-left-radius: 5px;
+  background: var(--chat-agent-bg);
+  border: 1px solid var(--chat-agent-border);
+}
+
+/* Who said it: the bubble's side says it; read out to screen readers. */
+.companion-panel-line .companion-panel-who {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+
+.companion-panel-line > .companion-panel-time {
+  grid-row: 3;
+  grid-column: 1;
+  font-size: 10px;
+}
+
+.companion-panel-voice-mark {
+  grid-row: 3;
+  grid-column: 2;
+  color: var(--muted);
+}
+
+.companion-panel-about {
+  grid-column: 1 / -1;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+/* A long message folded after a few lines, Show more under it. */
+.companion-panel-fold {
+  grid-column: 1 / -1;
+  max-height: calc(var(--fold-lines, 8) * 1.45em);
+  overflow: hidden;
+}
+
+.companion-panel-fold.is-open {
+  max-height: none;
+}
+
+.companion-panel-more {
+  grid-column: 1 / -1;
+  justify-self: start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+/* A job of its own (a search, its tools): one line, unfolded on a tap. */
+.companion-panel-job-fold > summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.companion-panel-job-fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.companion-panel-job-line {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.companion-panel-job-fold[open] .companion-panel-job-line {
+  white-space: normal;
+}
+
+.companion-panel-job-head {
+  align-items: center;
+}
+
+.companion-panel-job:has(> .companion-panel-job-fold) {
+  padding: 5px 10px;
+  border-radius: 999px;
+  border-color: var(--border-soft);
+}
+
+.companion-panel-job:has(> .companion-panel-job-fold[open]) {
+  border-radius: 12px;
 }
 
 /* The chat waits, kept as it was, while another view shows. */
@@ -472,16 +750,16 @@
     height: 100dvh;
     max-height: 100dvh;
     margin: 0;
-    padding: calc(12px + env(safe-area-inset-top, 0px))
-      calc(12px + env(safe-area-inset-right, 0px))
+    padding: calc(6px + env(safe-area-inset-top, 0px))
+      calc(10px + env(safe-area-inset-right, 0px))
       calc(
-        12px +
+        6px +
         max(
           env(safe-area-inset-bottom, 0px),
           var(--keyboard-inset-content, var(--keyboard-inset-bottom, 0px))
         )
       )
-      calc(12px + env(safe-area-inset-left, 0px));
+      calc(10px + env(safe-area-inset-left, 0px));
     border: 0;
     border-radius: 0;
   }
@@ -490,28 +768,8 @@
     min-height: 40px;
   }
 
-  .companion-panel .modal-head {
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-
-  .companion-panel-actions .secondary-btn {
-    min-height: 40px;
-  }
-
-  .companion-panel-tabs {
-    align-self: stretch;
-  }
-
-  .companion-panel-tabs button {
-    flex: 1;
-    min-height: 40px;
-    font-size: 14px;
-  }
-
-  /* Start over as its icon alone, so the close button stays on the call's
-     row; its confirmation still says what it does. */
-  .companion-panel-start-over-label {
+  /* No Esc beside the box: the back gesture closes the window. */
+  .companion-panel .agent-history-composer-escape {
     display: none;
   }
 

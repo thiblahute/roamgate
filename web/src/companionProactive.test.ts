@@ -67,6 +67,11 @@ describe("what the companion did on its own", () => {
   test("its notification's link names the view", () => {
     expect(companionViewInHash("#roamgate-companion=today")).toBe("today");
     expect(companionViewInHash("#roamgate-companion=x")).toBe("conversation");
+    expect(companionViewInHash("#roamgate-companion=chat")).toBe(
+      "conversation",
+    );
+    expect(companionViewInHash("#roamgate-companion=tasks")).toBe("tasks");
+    expect(companionViewInHash("#roamgate-companion=make")).toBe("make");
     expect(companionViewInHash("#roamgate-work=abc")).toBeNull();
   });
 });

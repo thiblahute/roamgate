@@ -12,9 +12,9 @@ import {
 
 const run = (more: Partial<ProactiveEntry>): ProactiveEntry => ({
   id: "p1",
-  kind: "sessions",
+  kind: "board",
   job: "t1",
-  label: "Work that finished",
+  label: "Answer Ina",
   at: 1000,
   status: "done",
   seen: true,
@@ -192,6 +192,8 @@ describe("the companion's tasks", () => {
       { path: "day/2026-12-15.json", size: 1, at: 9 },
       { path: "day/2026-12-16.json", size: 1, at: 1 },
       { path: "day/notes.md", size: 1, at: 2 },
+      { path: "proactive/seen.md", size: 1, at: 4 },
+      { path: ".claude/settings.json", size: 1, at: 5 },
     ]);
     expect(days.map((f) => f.path)).toEqual([
       "day/2026-12-16.json",

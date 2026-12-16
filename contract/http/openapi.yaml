@@ -1108,6 +1108,12 @@ paths:
                                                         "type":
                                                           ["string", "boolean"],
                                                       },
+                                                    "personal_boards":
+                                                      {
+                                                        "type": "array",
+                                                        "items":
+                                                          { "type": "string" },
+                                                      },
                                                     "sweep_minutes":
                                                       { "type": "integer" },
                                                     "quiet":
@@ -1172,6 +1178,12 @@ paths:
                                                       {
                                                         "type":
                                                           ["string", "boolean"],
+                                                      },
+                                                    "personal_boards":
+                                                      {
+                                                        "type": "array",
+                                                        "items":
+                                                          { "type": "string" },
                                                       },
                                                     "sweep_minutes":
                                                       { "type": "integer" },
@@ -1323,6 +1335,14 @@ paths:
                                                               "boolean",
                                                             ],
                                                         },
+                                                      "personal_boards":
+                                                        {
+                                                          "type": "array",
+                                                          "items":
+                                                            {
+                                                              "type": "string",
+                                                            },
+                                                        },
                                                       "sweep_minutes":
                                                         { "type": "integer" },
                                                       "quiet":
@@ -1418,6 +1438,12 @@ paths:
                                                         "type":
                                                           ["string", "boolean"],
                                                       },
+                                                    "personal_boards":
+                                                      {
+                                                        "type": "array",
+                                                        "items":
+                                                          { "type": "string" },
+                                                      },
                                                     "sweep_minutes":
                                                       { "type": "integer" },
                                                     "quiet":
@@ -1482,6 +1508,12 @@ paths:
                                                       {
                                                         "type":
                                                           ["string", "boolean"],
+                                                      },
+                                                    "personal_boards":
+                                                      {
+                                                        "type": "array",
+                                                        "items":
+                                                          { "type": "string" },
                                                       },
                                                     "sweep_minutes":
                                                       { "type": "integer" },
@@ -1810,12 +1842,7 @@ paths:
                                           "kind":
                                             {
                                               "enum":
-                                                [
-                                                  "brief",
-                                                  "sweep",
-                                                  "board",
-                                                  "sessions",
-                                                ],
+                                                ["brief", "sweep", "board"],
                                             },
                                           "job": { "type": "string" },
                                           "label": { "type": "string" },
@@ -2113,15 +2140,7 @@ paths:
                                     {
                                       "id": { "type": "string" },
                                       "kind":
-                                        {
-                                          "enum":
-                                            [
-                                              "brief",
-                                              "sweep",
-                                              "board",
-                                              "sessions",
-                                            ],
-                                        },
+                                        { "enum": ["brief", "sweep", "board"] },
                                       "job": { "type": "string" },
                                       "label": { "type": "string" },
                                       "at": { "type": "integer" },
@@ -3680,6 +3699,7 @@ paths:
                                     "tool": { "type": "boolean" },
                                     "proactive": { "type": "boolean" },
                                     "spoken": { "type": "string" },
+                                    "title": { "type": "string" },
                                     "answer": { "type": "string" },
                                     "sources": { "type": "array" },
                                     "error": { "type": "string" },

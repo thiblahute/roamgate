@@ -1,12 +1,12 @@
-name: the companion tells what agent sessions finished, nobody answering them
+name: the companion leaves code work to the sessions, and lists only the user's life
 family: voice
 description: >
-  With the companion's full agent on and the sessions a source of its own
-  look (companion_agent.proactive.sources.sessions), the loop notes each
-  session's state every minute. A session whose turn ended (working, then
-  idle) with nobody answering it starts a job of the agent, given its last
-  words; the report is kept with how it came, says the outcome, and is
-  not a notification (the session's own news has one).
+  The companion is the user's personal assistant: an agent session whose
+  turn ended starts no job of its own (the sources that were code work,
+  sessions and ci, are still read in voice.json, and ignored), and its
+  older runs about code work are kept in its file but not listed: a run
+  of agent work, and a board run whose items were all on work boards. A
+  board run of its own board, and its sweeps, still are.
 server:
   env: { HTTPS_PROXY: "http://127.0.0.1:9", https_proxy: "http://127.0.0.1:9" }
   herdr:
@@ -50,7 +50,7 @@ server:
                 brief: false,
                 sweep_minutes: 0,
                 quiet: false,
-                sources: { boards: false },
+                sources: { boards: false, sessions: true, ci: true },
               },
           }
     .claude/projects/-work/11111111-2222-4333-8444-555555555555.jsonl:
@@ -75,22 +75,81 @@ server:
                 content: [{ type: text, text: "The tests pass. Deploy now?" }],
               },
           }
+    .config/roamgate/companion-proactive.json:
+      json:
+        entries:
+          - {
+              id: p1,
+              kind: sessions,
+              job: t1,
+              label: Work that finished,
+              at: 1,
+              status: done,
+              spoken: The tests pass.,
+              how: "Sessions that finished: gst",
+              seen: true,
+            }
+          - {
+              id: p2,
+              kind: board,
+              job: t2,
+              label: New on your boards,
+              at: 2,
+              status: done,
+              spoken: Pick a negotiation.,
+              how: "Items waiting on you: Pick a negotiation (gst2), Land it (roamgate)",
+              seen: true,
+            }
+          - {
+              id: p3,
+              kind: board,
+              job: t3,
+              label: New on your boards,
+              at: 3,
+              status: done,
+              spoken: Simon's appointment is Friday.,
+              how: "Items waiting on you: Simon's psychology appointment Friday 13:00 (life)",
+              seen: true,
+            }
+          - {
+              id: p4,
+              kind: sweep,
+              job: t4,
+              label: Answer Ina,
+              at: 4,
+              status: done,
+              spoken: Ina asked about Sunday.,
+              seen: true,
+            }
   fakes:
     claude:
       answers:
-        # Given the session's last words: only then is it answered.
         - match: "Deploy now?"
           turn:
             - {
                 type: result,
                 subtype: success,
                 is_error: false,
-                result: '{"spoken":"Les tests passent ; il attend ton OK pour déployer.","answer":"Tests pass; deploy waits for your OK.","sources":[]}',
+                result: '{"spoken":"It should not be asked.","answer":"","sources":[]}',
                 session_id: "{{session_id}}",
               }
 steps:
   - login: {}
-  # The first look only notes the session working.
+  # Its older runs of code work are kept, not listed: only the user's life.
+  - http: GET /api/voice/companion/proactive
+    expect:
+      {
+        status: 200,
+        json:
+          {
+            entries:
+              [
+                { id: p3, kind: board, label: New on your boards },
+                { id: p4, kind: sweep, label: Answer Ina },
+              ],
+          },
+      }
+  # A session's turn ends with nobody answering it: no job of its own.
   - advance: 60000
   - sh: "sleep 1"
   - advance: 60000
@@ -134,45 +193,12 @@ steps:
       }
   - sh: "sleep 1.2"
   - advance: 60000
+  - sh: "sleep 1"
+  - advance: 60000
+  - sh: "sleep 1"
   - http: GET /api/voice/companion/proactive
-    retry: 15000
-    expect:
-      {
-        status: 200,
-        json:
-          {
-            entries:
-              [
-                {
-                  kind: sessions,
-                  label: Work that finished,
-                  how: "{{contains:Sessions that finished}}",
-                },
-              ],
-          },
-      }
-    save: { job: /json/entries/0/job }
-  - http: GET /api/voice/tools?job=${job}
-    retry: 15000
-    expect: { status: 200, json: { status: done, proactive: true } }
-  - advance: 2000
-  - http: GET /api/voice/companion/proactive
-    retry: 15000
-    expect:
-      {
-        status: 200,
-        json:
-          {
-            entries:
-              [
-                {
-                  kind: sessions,
-                  status: done,
-                  spoken: "Les tests passent ; il attend ton OK pour déployer.",
-                },
-              ],
-          },
-      }
+    expect: { status: 200, json: { entries: { $len: 2 } } }
+  - fake_calls: { program: claude, count: 0 }
 contract_exceptions:
   - {
       surface: push,

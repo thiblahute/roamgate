@@ -9,9 +9,7 @@
 //! ([`super::voice_socket`], sent by the front on the channel). What the
 //! companion needs of the other families comes by reverse call: the
 //! sessions its errands go to (`voice.errand_read`, `voice.errand_prompt`,
-//! `voice.errand_status`), the agent sessions of every connection for the
-//! companion's own look (`voice.agent_sessions`), the Work board's user
-//! tools, states and items
+//! `voice.errand_status`), the Work board's user tools, states and items
 //! (`voice.work_tool`, `voice.work_states`, `voice.work_items`) and a new login for a
 //! handed-off call (`voice.session_cookie`, the front's).
 //!
@@ -45,8 +43,7 @@ use roamgate_voice_server::companion::memory_files::{
     CompanionMemoryFiles, companion_memories_dir,
 };
 use roamgate_voice_server::companion::proactive::{
-    AgentSession, BoardItem, Proactive, ProactiveDeps, ProactiveWatch, last_answer, proactive_file,
-    system_zone,
+    BoardItem, Proactive, ProactiveDeps, ProactiveWatch, proactive_file, system_zone,
 };
 use roamgate_voice_server::companion::research::{ConfiguredResearch, ReadConfig};
 use roamgate_voice_server::companion::router::ConfiguredRouter;
@@ -499,30 +496,6 @@ impl VoiceServer {
                 }
                 .boxed()
             }),
-            sessions: {
-                let cx = cx.clone();
-                Arc::new(move || {
-                    let cx = cx.clone();
-                    async move {
-                        match cx.reverse("voice.agent_sessions", json!({})).await {
-                            Ok(Value::Array(list)) => {
-                                Some(list.iter().filter_map(AgentSession::from_json).collect())
-                            }
-                            _ => None,
-                        }
-                    }
-                    .boxed()
-                })
-            },
-            answer: {
-                let cx = cx.clone();
-                Arc::new(move |address: &str| {
-                    let errands = ReverseErrands { cx: cx.clone() };
-                    let (connection, pane) = address.split_once('/').unwrap_or(("", address));
-                    let read = errands.read(connection, pane);
-                    async move { last_answer(&read.await.ok()?) }.boxed()
-                })
-            },
             notify: {
                 let cx = cx.clone();
                 Arc::new(move |title: &str, body: &str| {

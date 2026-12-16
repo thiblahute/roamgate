@@ -2337,8 +2337,8 @@ With the agent on, it also works on its own, as `"proactive"` in
     "sweep_minutes": 60,
     "quiet": { "from": "22:00", "to": "07:00" },
     "sources": { "mail": true, "calendar": true, "messages": true,
-                 "school": true, "boards": true, "sessions": true,
-                 "ci": false }
+                 "school": true, "boards": true },
+    "personal_boards": ["home"]
   }
 }
 ```
@@ -2352,20 +2352,18 @@ With the agent on, it also works on its own, as `"proactive"` in
   quiet hours (`quiet`, `false` for none, may cross midnight): it looks at
   the sources for what is new since its notes (`proactive/seen.md` in its
   home) and stays quiet when nothing is.
-- **Board events** (`sources.boards`): an item of any board that moves to
-  For you is looked at, at most every 15 minutes, out of the quiet hours,
-  batched; the job may prepare what the item needs but never answers or
-  changes it.
-- **Finished work** (`sources.sessions`): an agent session whose turn
-  ended (idle, done or blocked) after working is looked at the same way
-  (at most every 15 minutes, out of the quiet hours, batched, 8 at most):
-  the job is given each one's last words, as data, and tells what came of
-  it and what needs the user, or nothing. It never messages the sessions
-  and does not notify.
+- **Board events** (`sources.boards`): an item of its own board or of a
+  board named in `personal_boards` that moves to For you is looked at, at
+  most every 15 minutes, out of the quiet hours, batched; the job may
+  prepare what the item needs but never answers or changes it. Every other
+  board is work: the companion leaves code, repositories, merge requests,
+  CI and the agent sessions' work to the coding sessions, and the brief
+  only counts what waits there. Older `sources.sessions` and `sources.ci`
+  keys are accepted and ignored, and their past runs are kept but no
+  longer listed.
 
 The sources name what it reads with its MCP tools: mail, calendar,
-messages (WhatsApp, Matrix), school (Pronote), the boards, and CI (off by
-default). Each run is a job of the agent like a front's, through
+messages (WhatsApp, Matrix), school (Pronote) and the boards. Each run is a job of the agent like a front's, through
 `VoiceTools::start_proactive`, under the same policy: anything outward
 waits for a yes, kept for 12 hours. Its reports say what happened, never
 which session or tool did it, in the language the user last spoke to the

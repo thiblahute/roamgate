@@ -6,6 +6,7 @@ import {
   Images,
   ListPlus,
   Paperclip,
+  Plus,
   PhoneCall,
   Route,
   Send,
@@ -183,6 +184,7 @@ export function AgentHistoryComposer({
   mentions,
   label: labelProp,
   enterSends: enterSendsProp = false,
+  roundSend = false,
 }: {
   draftKey: string;
   agent?: string;
@@ -252,6 +254,12 @@ export function AgentHistoryComposer({
    * companion's); elsewhere they add a line and the button sends.
    */
   enterSends?: boolean;
+  /**
+   * One rounded box, as a messaging app's (the companion's): Attach at
+   * its left, Dictate and one round button at its right, the call while
+   * the box is empty and Send once it has something; no Esc beside it.
+   */
+  roundSend?: boolean;
   /**
    * Hands-free chat; `listen` false when the server has no voice engine:
    * the button then says why it cannot listen.
@@ -792,6 +800,156 @@ export function AgentHistoryComposer({
   const draggingFiles = (event: React.DragEvent) =>
     canAttach && Array.from(event.dataTransfer?.types ?? []).includes("Files");
 
+  // The box's buttons, placed by its layout (roundSend: Attach at the
+  // left, the round button the call or Send).
+  const attachMenu = canAttach ? (
+    // On the box, first of its buttons: a small menu over it, the
+    // camera, photos, any file.
+    <div className="agent-history-composer-attach-menu" ref={attachRef}>
+      <button
+        type="button"
+        className="agent-history-composer-attach"
+        aria-label="Attach"
+        title={onUploadFile ? "Attach photos or files" : "Attach photos"}
+        aria-haspopup="menu"
+        aria-expanded={attachOpen}
+        disabled={busy || composing}
+        onMouseDown={keepTextareaFocus}
+        onClick={() => setAttachOpen((open) => !open)}
+      >
+        {roundSend ? (
+          <Plus size={18} aria-hidden="true" />
+        ) : (
+          <Paperclip size={17} aria-hidden="true" />
+        )}
+      </button>
+      {attachOpen ? (
+        <div
+          className="agent-history-composer-attach-options"
+          role="menu"
+          aria-label="Attach"
+        >
+          {touch && onUploadImage ? (
+            <button
+              type="button"
+              role="menuitem"
+              onMouseDown={keepTextareaFocus}
+              onClick={() => pick(cameraInputRef)}
+            >
+              <Camera size={16} aria-hidden="true" />
+              Take photo
+            </button>
+          ) : null}
+          {onUploadImage ? (
+            <button
+              type="button"
+              role="menuitem"
+              onMouseDown={keepTextareaFocus}
+              onClick={() => pick(fileInputRef)}
+            >
+              <Images size={16} aria-hidden="true" />
+              Photos
+            </button>
+          ) : null}
+          {onUploadFile ? (
+            <button
+              type="button"
+              role="menuitem"
+              onMouseDown={keepTextareaFocus}
+              onClick={() => pick(anyFileInputRef)}
+            >
+              <FileText size={16} aria-hidden="true" />
+              Files
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  ) : null;
+  const callButton =
+    voice?.state === "off" ? (
+      // On the box, beside Dictate: one tap away, taking no width
+      // from the box. A running call is controlled from over the
+      // chat.
+      <button
+        type="button"
+        className={`agent-history-composer-voice agent-history-composer-call is-off${voice.listen ? "" : " is-unavailable"}`}
+        aria-label={
+          voice.listen
+            ? voiceFronting()
+              ? "Call the companion"
+              : "Start a voice call with the agent"
+            : "Voice calls need the server's voice engine"
+        }
+        aria-pressed={false}
+        title={
+          voice.listen
+            ? voiceFronting()
+              ? "Call the companion: this session is where work goes by default"
+              : "Start a voice call with the agent"
+            : "Voice calls cannot listen: the server has no voice engine"
+        }
+        onMouseDown={keepTextareaFocus}
+        onClick={voice.onToggle}
+      >
+        <PhoneCall size={17} aria-hidden="true" />
+      </button>
+    ) : null;
+  // Something to send (or a dictation to finish and send): the round
+  // button is Send then.
+  const sendable = !sendDisabled || dictation.listening;
+  const sendButton = (
+    <button
+      type="button"
+      className="agent-history-composer-send"
+      aria-label={
+        shellMode
+          ? `Run the command on ${shellWhere}`
+          : onQueue
+            ? "Steer"
+            : "Send message to the agent"
+      }
+      title={
+        onQueue && !shellMode
+          ? "Steer: join the current answer after its next step (Enter)"
+          : sendTitle
+      }
+      // While a dictation listens, Send stays usable: it finishes the
+      // dictation and sends what was said, in one tap; the microphone
+      // still only stops it.
+      disabled={
+        (sendDisabled && !dictation.listening) || confirming || sendBlocked
+      }
+      onMouseDown={keepTextareaFocus}
+      {...touchSubmit.buttonProps(() =>
+        dictation.listening
+          ? void dictation.toggle({ send: true })
+          : void send(false),
+      )}
+    >
+      {shellMode ? (
+        <Terminal size={13} aria-hidden="true" />
+      ) : onQueue ? (
+        <CornerDownRight size={13} aria-hidden="true" />
+      ) : (
+        <Send size={13} aria-hidden="true" />
+      )}
+      <span className="agent-history-composer-label">
+        {uploadCount > 0
+          ? "Uploading..."
+          : submissionPending
+            ? shellMode
+              ? "Starting..."
+              : "Sending..."
+            : shellMode
+              ? "Run"
+              : onQueue
+                ? "Steer"
+                : "Send"}
+      </span>
+    </button>
+  );
+
   return (
     <div
       className={`agent-history-composer${shellMode ? " is-shell" : ""}${mobile ? " is-mobile" : ""}${dragging ? " is-dropping" : ""}`}
@@ -1051,7 +1209,7 @@ export function AgentHistoryComposer({
         </div>
       ) : null}
       <div className="agent-history-composer-row">
-        {vimKeys && touch ? (
+        {vimKeys && touch && !roundSend ? (
           // Phone keyboards have no Esc key, and Vim needs one.
           <button
             type="button"
@@ -1070,13 +1228,13 @@ export function AgentHistoryComposer({
         <div
           // Its own Dictate: the page's (FieldDictation) stays off it.
           data-dictation={voice ? "own" : undefined}
-          className={`agent-history-composer-field${canAttach ? " has-attach" : ""}${mentions ? " has-mention" : ""}${dictateHere ? " has-voice" : ""}${voice?.state === "off" ? " has-call" : ""}${ghost ? " has-next-prompt" : ""}`}
+          className={`agent-history-composer-field${canAttach ? (roundSend ? " has-start-attach" : " has-attach") : ""}${mentions ? " has-mention" : ""}${dictateHere ? " has-voice" : ""}${voice?.state === "off" || roundSend ? " has-call" : ""}${ghost ? " has-next-prompt" : ""}${roundSend ? " is-round-send" : ""}`}
           style={
             {
               "--composer-inline-buttons":
                 Number(!!mentions) +
                 Number(dictateHere) +
-                Number(voice?.state === "off"),
+                Number(voice?.state === "off" || roundSend),
             } as React.CSSProperties
           }
         >
@@ -1334,72 +1492,13 @@ export function AgentHistoryComposer({
               }}
             />
           )}
+          {roundSend && attachMenu ? (
+            <div className="agent-history-composer-inline is-start">
+              {attachMenu}
+            </div>
+          ) : null}
           <div className="agent-history-composer-inline">
-            {canAttach ? (
-              // On the box, first of its buttons: a small menu over it, the
-              // camera, photos, any file.
-              <div
-                className="agent-history-composer-attach-menu"
-                ref={attachRef}
-              >
-                <button
-                  type="button"
-                  className="agent-history-composer-attach"
-                  aria-label="Attach"
-                  title={
-                    onUploadFile ? "Attach photos or files" : "Attach photos"
-                  }
-                  aria-haspopup="menu"
-                  aria-expanded={attachOpen}
-                  disabled={busy || composing}
-                  onMouseDown={keepTextareaFocus}
-                  onClick={() => setAttachOpen((open) => !open)}
-                >
-                  <Paperclip size={17} aria-hidden="true" />
-                </button>
-                {attachOpen ? (
-                  <div
-                    className="agent-history-composer-attach-options"
-                    role="menu"
-                    aria-label="Attach"
-                  >
-                    {touch && onUploadImage ? (
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onMouseDown={keepTextareaFocus}
-                        onClick={() => pick(cameraInputRef)}
-                      >
-                        <Camera size={16} aria-hidden="true" />
-                        Take photo
-                      </button>
-                    ) : null}
-                    {onUploadImage ? (
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onMouseDown={keepTextareaFocus}
-                        onClick={() => pick(fileInputRef)}
-                      >
-                        <Images size={16} aria-hidden="true" />
-                        Photos
-                      </button>
-                    ) : null}
-                    {onUploadFile ? (
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onMouseDown={keepTextareaFocus}
-                        onClick={() => pick(anyFileInputRef)}
-                      >
-                        <FileText size={16} aria-hidden="true" />
-                        Files
-                      </button>
-                    ) : null}
-                  </div>
-                ) : null}
-              </div>
-            ) : null}
+            {roundSend ? null : attachMenu}
             {mentions ? (
               <button
                 type="button"
@@ -1422,34 +1521,7 @@ export function AgentHistoryComposer({
                 Tab
               </span>
             ) : null}
-            {voice?.state === "off" ? (
-              // On the box, beside Dictate: one tap away, taking no width
-              // from the box. A running call is controlled from over the
-              // chat.
-              <button
-                type="button"
-                className={`agent-history-composer-voice agent-history-composer-call is-off${voice.listen ? "" : " is-unavailable"}`}
-                aria-label={
-                  voice.listen
-                    ? voiceFronting()
-                      ? "Call the companion"
-                      : "Start a voice call with the agent"
-                    : "Voice calls need the server's voice engine"
-                }
-                aria-pressed={false}
-                title={
-                  voice.listen
-                    ? voiceFronting()
-                      ? "Call the companion: this session is where work goes by default"
-                      : "Start a voice call with the agent"
-                    : "Voice calls cannot listen: the server has no voice engine"
-                }
-                onMouseDown={keepTextareaFocus}
-                onClick={voice.onToggle}
-              >
-                <PhoneCall size={17} aria-hidden="true" />
-              </button>
-            ) : null}
+            {roundSend ? null : callButton}
             {dictateHere ? (
               // Never during a voice call: the helper listens to one at a time.
               <DictationButton
@@ -1458,6 +1530,7 @@ export function AgentHistoryComposer({
                 onMouseDown={keepTextareaFocus}
               />
             ) : null}
+            {roundSend ? (sendable ? sendButton : callButton) : null}
           </div>
         </div>
         {onStop ? (
@@ -1486,55 +1559,7 @@ export function AgentHistoryComposer({
             <span className="agent-history-composer-label">Queue</span>
           </button>
         ) : null}
-        <button
-          type="button"
-          className="agent-history-composer-send"
-          aria-label={
-            shellMode
-              ? `Run the command on ${shellWhere}`
-              : onQueue
-                ? "Steer"
-                : "Send message to the agent"
-          }
-          title={
-            onQueue && !shellMode
-              ? "Steer: join the current answer after its next step (Enter)"
-              : sendTitle
-          }
-          // While a dictation listens, Send stays usable: it finishes the
-          // dictation and sends what was said, in one tap; the microphone
-          // still only stops it.
-          disabled={
-            (sendDisabled && !dictation.listening) || confirming || sendBlocked
-          }
-          onMouseDown={keepTextareaFocus}
-          {...touchSubmit.buttonProps(() =>
-            dictation.listening
-              ? void dictation.toggle({ send: true })
-              : void send(false),
-          )}
-        >
-          {shellMode ? (
-            <Terminal size={13} aria-hidden="true" />
-          ) : onQueue ? (
-            <CornerDownRight size={13} aria-hidden="true" />
-          ) : (
-            <Send size={13} aria-hidden="true" />
-          )}
-          <span className="agent-history-composer-label">
-            {uploadCount > 0
-              ? "Uploading..."
-              : submissionPending
-                ? shellMode
-                  ? "Starting..."
-                  : "Sending..."
-                : shellMode
-                  ? "Run"
-                  : onQueue
-                    ? "Steer"
-                    : "Send"}
-          </span>
-        </button>
+        {roundSend ? null : sendButton}
         <input
           ref={fileInputRef}
           type="file"

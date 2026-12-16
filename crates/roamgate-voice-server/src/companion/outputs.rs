@@ -1,8 +1,10 @@
 //! What the companion's agent made, for the user to read back: the files
 //! of its home folder (`companion_agent.home`), the day's facts each brief
-//! writes (`day/<date>.json`), the drafts and notes it keeps there. Only
-//! regular files are listed and read: no hidden file or folder, no link
-//! (a link could point out of the folder), at most a few levels deep.
+//! writes (`day/<date>.json`), the drafts and documents it made there. Its
+//! own working notes (`proactive/`, what its sweeps saw) are not listed:
+//! they are not for the user. Only regular files are listed and read: no
+//! hidden file or folder, no link (a link could point out of the folder),
+//! at most a few levels deep.
 
 use std::path::{Component, Path, PathBuf};
 
@@ -34,6 +36,9 @@ fn hidden(name: &std::ffi::OsStr) -> bool {
     name.to_string_lossy().starts_with('.')
 }
 
+/// The home's folders of the companion's own working notes, not listed.
+pub const NOTES: [&str; 1] = ["proactive"];
+
 /// The files in `home`, newest first ([`MAX_OUTPUTS`] at most); none when
 /// it does not exist.
 pub fn list(home: &Path) -> Vec<Output> {
@@ -58,7 +63,8 @@ fn walk(home: &Path, dir: &Path, depth: usize, found: &mut Vec<Output>) {
         };
         let path = entry.path();
         if meta.is_dir() {
-            if depth < MAX_DEPTH {
+            let notes = depth == 0 && NOTES.iter().any(|n| entry.file_name() == *n);
+            if depth < MAX_DEPTH && !notes {
                 walk(home, &path, depth + 1, found);
             }
         } else if meta.is_file()

@@ -30,8 +30,8 @@ const defaults: CompanionAgent = {
       messages: true,
       school: true,
       boards: true,
-      ci: false,
     },
+    personal_boards: [],
   },
 };
 
@@ -64,7 +64,8 @@ describe("companion agent settings", () => {
       sweep: "30",
       quietFrom: "",
       quietTo: "",
-      sources: { ...defaults.proactive.sources, ci: true },
+      sources: { ...defaults.proactive.sources, mail: false },
+      personalBoards: " family \n\nhome",
     };
     expect(agentSettingsBody(draft, defaults)).toEqual({
       board: "home",
@@ -72,7 +73,8 @@ describe("companion agent settings", () => {
         brief: false,
         sweep_minutes: 30,
         quiet: false,
-        sources: { ci: true },
+        sources: { mail: false },
+        personal_boards: ["family", "home"],
       },
     });
     expect(

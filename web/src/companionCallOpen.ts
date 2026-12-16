@@ -1,4 +1,5 @@
 import { companionCallState } from "./companionCall";
+import type { CompanionLinkView } from "./companionProactive";
 import { importWithReload } from "./lazyWithReload";
 
 /**
@@ -27,14 +28,19 @@ export function openCompanionPanel() {
 }
 
 /**
- * Opens the companion's conversation on its Today view (its brief, its
- * board, what waits on the user): from its notification.
+ * Opens the companion's window on a view: Today (its brief, its board,
+ * what waits on the user) from its notification, any from a link.
  */
-export function openCompanionToday() {
+export function openCompanionView(view: CompanionLinkView = "today") {
   void importWithReload(
     "companion-call",
     () => import("./components/CompanionCallRoot"),
-  ).then((module) => module.showCompanionPanel({ view: "today" }));
+  ).then((module) => module.showCompanionPanel({ view }));
+}
+
+/** Opens the companion's window on its Today view. */
+export function openCompanionToday() {
+  openCompanionView("today");
 }
 
 /**

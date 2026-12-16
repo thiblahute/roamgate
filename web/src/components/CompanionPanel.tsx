@@ -1,11 +1,17 @@
 import {
   ArrowDown,
+  AudioLines,
+  Brain,
   CalendarDays,
   Check,
+  FolderOpen,
   Globe,
+  ListChecks,
+  type LucideIcon,
+  Menu,
+  MessageCircle,
   Mic,
   MicOff,
-  PhoneCall,
   Reply,
   RotateCcw,
   SendHorizontal,
@@ -15,6 +21,7 @@ import {
   X,
 } from "lucide-react";
 import {
+  type CSSProperties,
   type ReactNode,
   type RefObject,
   useCallback,
@@ -25,6 +32,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { resetCompanion } from "../companionMemory";
+import type { CompanionLinkView } from "../companionProactive";
 import {
   type CompanionLogEntry,
   companionCallState,
@@ -62,7 +70,11 @@ import { type CompanionReading, isBeingSaid } from "../companionReading";
 import { CompanionAnswer } from "./CompanionAnswer";
 import { CompanionMemories } from "./CompanionMemories";
 import { CompanionMake } from "./CompanionMake";
-import { CompanionTasks } from "./CompanionTasks";
+import {
+  CompanionTasks,
+  needsInputCount,
+  useCompanionTaskList,
+} from "./CompanionTasks";
 import { CompanionToday } from "./CompanionToday";
 import { shownHere, watchProactive } from "../companionProactive";
 import {
@@ -173,59 +185,59 @@ function WebEntry({
     <li
       className={`companion-panel-job companion-panel-web is-${entry.status}${waiting ? " is-held" : ""}`}
     >
-      <div className="companion-panel-job-head">
-        <span className="companion-panel-time">{clock(entry.at)}</span>
-        <span className="companion-panel-web-title">
+      {/* One line, what it does and on what, unfolded on a tap; open while
+          it waits for the user's OK, which it reads back. */}
+      <details className="companion-panel-job-fold" open={waiting || undefined}>
+        <summary className="companion-panel-job-head">
+          <span className="companion-panel-time">{clock(entry.at)}</span>
           {entry.tool ? (
-            <>
-              <Wrench size={13} aria-hidden="true" /> Tools
-            </>
+            <Wrench size={13} aria-label="Tools" />
           ) : (
-            <>
-              <Globe size={13} aria-hidden="true" /> Web
-            </>
+            <Globe size={13} aria-label="Web" />
           )}
-        </span>
-        <span className="companion-panel-status">{webStatus(entry)}</span>
-        {entry.status === "searching" ? (
-          <button
-            type="button"
-            className="companion-panel-cancel"
-            onClick={() =>
-              void (entry.tool ? cancelTool : cancelResearch)(entry.job)
-            }
-          >
-            Cancel
-          </button>
+          <span className="companion-panel-job-line">
+            {webStatus(entry)}: {entry.question}
+            {entry.status === "searching" && entry.steps.length
+              ? ` (${entry.steps[entry.steps.length - 1]})`
+              : ""}
+          </span>
+          {entry.status === "searching" ? (
+            <button
+              type="button"
+              className="companion-panel-cancel"
+              onClick={(event) => {
+                // Not the fold's toggle.
+                event.preventDefault();
+                void (entry.tool ? cancelTool : cancelResearch)(entry.job);
+              }}
+            >
+              Cancel
+            </button>
+          ) : null}
+        </summary>
+        <p className="companion-panel-words">{entry.question}</p>
+        {entry.answer ? (
+          <p className="companion-panel-answer">
+            {linkedText(plainText(entry.answer))}
+          </p>
+        ) : entry.spoken ? (
+          <p className="companion-panel-answer">{entry.spoken}</p>
+        ) : entry.error ? (
+          <p className="companion-panel-said">{entry.error}</p>
         ) : null}
-      </div>
-      <p className="companion-panel-words">{entry.question}</p>
-      {entry.status === "searching" && entry.steps.length ? (
-        <p className="companion-panel-said">
-          {entry.steps[entry.steps.length - 1]}
-        </p>
-      ) : null}
-      {entry.answer ? (
-        <p className="companion-panel-answer">
-          {linkedText(plainText(entry.answer))}
-        </p>
-      ) : entry.spoken ? (
-        <p className="companion-panel-answer">{entry.spoken}</p>
-      ) : entry.error ? (
-        <p className="companion-panel-said">{entry.error}</p>
-      ) : null}
-      <HowLine how={entry.how} />
-      {entry.sources?.length ? (
-        <ul className="companion-panel-sources" aria-label="Sources">
-          {entry.sources.map((source) => (
-            <li key={source.url}>
-              <a href={source.url} target="_blank" rel="noopener noreferrer">
-                {source.title}
-              </a>
-            </li>
-          ))}
-        </ul>
-      ) : null}
+        <HowLine how={entry.how} />
+        {entry.sources?.length ? (
+          <ul className="companion-panel-sources" aria-label="Sources">
+            {entry.sources.map((source) => (
+              <li key={source.url}>
+                <a href={source.url} target="_blank" rel="noopener noreferrer">
+                  {source.title}
+                </a>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </details>
       {waiting ? (
         // The call read back above is made only on the user's yes: said,
         // typed, or here.
@@ -295,10 +307,13 @@ function PastEntry({
       return (
         <li className={`companion-panel-line is-${entry.kind} is-past`}>
           {time}
+          <VoiceMark spoken={entry.channel === "voice"} />
           <span className="companion-panel-who">
             {entry.kind === "heard" ? "You" : name}
           </span>
-          <CompanionLineText text={entry.text} />
+          <Folded>
+            <CompanionLineText text={entry.text} />
+          </Folded>
           <HowLine how={entry.how} />
           <LineActions served={entry} text={entry.text} onReply={onReply} />
         </li>
@@ -330,47 +345,101 @@ function PastEntry({
           />
         </li>
       );
-    case "lookup":
-    case "proactive": {
-      const tools = entry.kind === "proactive" || entry.who === "tools";
+    case "proactive":
+      // What it did on its own: its words, as any of its lines, with what
+      // it was about.
+      return (
+        <li className="companion-panel-line is-said is-proactive is-past">
+          {time}
+          <span className="companion-panel-who">{name}</span>
+          <span className="companion-panel-about">
+            <Wrench size={11} aria-hidden="true" /> {entry.who ?? "On its own"}
+          </span>
+          <CompanionAnswer text={entry.text} />
+          <HowLine how={entry.how} />
+          <LineActions served={entry} text={entry.text} onReply={onReply} />
+        </li>
+      );
+    case "lookup": {
+      const tools = entry.who === "tools";
       return (
         <li className="companion-panel-job companion-panel-web is-past">
-          <div className="companion-panel-job-head">
-            {time}
-            <span className="companion-panel-web-title">
+          <details className="companion-panel-job-fold">
+            <summary className="companion-panel-job-head">
+              {time}
               {tools ? (
-                <>
-                  <Wrench size={13} aria-hidden="true" />{" "}
-                  {entry.kind === "proactive"
-                    ? (entry.who ?? "On its own")
-                    : "Tools"}
-                </>
+                <Wrench size={13} aria-hidden="true" />
               ) : (
-                <>
-                  <Globe size={13} aria-hidden="true" /> Web
-                </>
+                <Globe size={13} aria-hidden="true" />
               )}
-            </span>
-            <span className="companion-panel-status">
-              {entry.kind === "proactive" ? "On its own" : "Looked up"}
-            </span>
-          </div>
-          {entry.kind === "proactive" ? (
-            <CompanionAnswer
-              className="companion-panel-answer"
-              text={entry.text}
-            />
-          ) : (
+              <span className="companion-panel-job-line">
+                {tools ? "Used its tools" : "Looked up on the web"}:{" "}
+                {entry.text}
+              </span>
+            </summary>
             <p className="companion-panel-words">{entry.text}</p>
-          )}
-          <HowLine how={entry.how} />
-          {entry.kind === "proactive" ? (
-            <LineActions served={entry} text={entry.text} onReply={onReply} />
-          ) : null}
+            <HowLine how={entry.how} />
+          </details>
         </li>
       );
     }
   }
+}
+
+/** A spoken turn's mark: said or heard on a call. */
+function VoiceMark({ spoken }: { spoken: boolean }) {
+  if (!spoken) return null;
+  return (
+    <AudioLines
+      size={12}
+      className="companion-panel-voice-mark"
+      aria-label="Spoken"
+    />
+  );
+}
+
+/** Lines shown of a long message before Show more. */
+const FOLDED_LINES = 8;
+
+/**
+ * A long message folded after FOLDED_LINES lines, with Show more; a short
+ * one as it is.
+ */
+function Folded({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const [long, setLong] = useState(false);
+  const [open, setOpen] = useState(false);
+  useLayoutEffect(() => {
+    const box = ref.current;
+    if (!box || open) return;
+    const measure = () => setLong(box.scrollHeight > box.clientHeight + 2);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const watch = new ResizeObserver(measure);
+    watch.observe(box);
+    return () => watch.disconnect();
+  }, [open]);
+  return (
+    <>
+      <div
+        ref={ref}
+        className={`companion-panel-fold${open ? " is-open" : ""}`}
+        style={{ "--fold-lines": FOLDED_LINES } as CSSProperties}
+      >
+        {children}
+      </div>
+      {long || open ? (
+        <button
+          type="button"
+          className="companion-panel-more"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+        >
+          {open ? "Show less" : "Show more"}
+        </button>
+      ) : null}
+    </>
+  );
 }
 
 /** How near the top of the conversation its older part is loaded, in px. */
@@ -466,8 +535,11 @@ function CompanionComposer({
   boxRef,
   quote,
   onQuoteDone,
+  inCall,
 }: {
   name: string;
+  /** In a call: its controls are at the window's top, not on the box. */
+  inCall: boolean;
   onSent: () => void;
   boxRef: RefObject<HTMLDivElement | null>;
   /** The part of the conversation the next message answers. */
@@ -498,6 +570,7 @@ function CompanionComposer({
         placeholder={`Ask ${name} anything`}
         sendTo={name}
         enterSends
+        roundSend
         // Pasted, dropped or picked (a phone's camera too): the model sees it.
         onUploadImage={uploadCompanionImage}
         onSend={async (text) => {
@@ -509,10 +582,25 @@ function CompanionComposer({
           onQuoteDone();
         }}
         onError={(message) => store.notify({ kind: "error", message })}
+        // One rounded box: attach, dictate and the call on it.
+        voice={inCall ? undefined : COMPOSER_CALL}
       />
     </div>
   );
 }
+
+/** The box's call button and its dictation, outside a call. */
+const COMPOSER_CALL = {
+  listen: true,
+  state: "off" as const,
+  level: 0,
+  muted: false,
+  held: [],
+  onSendHeld: () => {},
+  onDropHeld: () => {},
+  onToggle: () => startCompanionCall(),
+  onToggleMute: () => {},
+};
 
 /**
  * The companion's own conversation, apart from any workspace: what it
@@ -521,6 +609,92 @@ function CompanionComposer({
  * text too, in a call or without one; each new `ask` (its shortcut, the
  * menus, its chip outside a call) focuses its message box.
  */
+/**
+ * The window's menu, a round button at its top left: Today, the
+ * memories, starting over and, in a call, where it plays and the app it
+ * runs in. Nothing of it takes a row of the window.
+ */
+function CompanionMenu({
+  view,
+  onView,
+  inCall,
+  onClose,
+}: {
+  view: CompanionView;
+  onView: (view: CompanionView) => void;
+  inCall: boolean;
+  onClose: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const boxRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    // A tap elsewhere puts it away.
+    const away = (event: PointerEvent) => {
+      if (!boxRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", away);
+    return () => document.removeEventListener("pointerdown", away);
+  }, [open]);
+  const pick = (next: CompanionView) => {
+    setOpen(false);
+    onView(view === next ? "chat" : next);
+  };
+  return (
+    <div ref={boxRef} className="companion-panel-menu-box">
+      <button
+        type="button"
+        className="companion-panel-round companion-panel-menu-button"
+        aria-label="Menu"
+        aria-expanded={open}
+        aria-controls="companion-panel-menu"
+        title="Today, memories, start over"
+        onClick={() => setOpen(!open)}
+      >
+        <Menu size={17} aria-hidden="true" />
+      </button>
+      <div
+        id="companion-panel-menu"
+        className="companion-panel-menu"
+        role="group"
+        aria-label="Menu"
+        hidden={!open}
+      >
+        <button
+          type="button"
+          aria-pressed={view === "today"}
+          onClick={() => pick("today")}
+        >
+          <CalendarDays size={15} aria-hidden="true" /> Today
+        </button>
+        <button
+          type="button"
+          aria-pressed={view === "memories"}
+          onClick={() => pick("memories")}
+        >
+          <Brain size={15} aria-hidden="true" /> Memories
+        </button>
+        {inCall ? (
+          <CallAppButton className="companion-panel-menu-item" withLabel />
+        ) : null}
+        {inCall ? (
+          <CallOutputButton className="companion-panel-menu-item" withLabel />
+        ) : null}
+        <StartOverButton />
+        <button
+          type="button"
+          onClick={() => {
+            setOpen(false);
+            onClose();
+          }}
+        >
+          <X size={15} aria-hidden="true" /> Close
+        </button>
+      </div>
+    </div>
+  );
+}
+
 /** How long the second click may come after the first. */
 const START_OVER_CONFIRM_MS = 5000;
 
@@ -539,7 +713,7 @@ function StartOverButton() {
   return (
     <button
       type="button"
-      className="secondary-btn companion-panel-start-over"
+      className="companion-panel-start-over"
       disabled={busy}
       title="Start over: the companion forgets this conversation; its memories stay"
       aria-label="Start over: forget this conversation, the memories stay"
@@ -571,17 +745,87 @@ function StartOverButton() {
  * The companion's window, laid out as Duet's app: the conversation first,
  * what it runs in the background, and what it made; its day one tap away.
  */
-type CompanionView = "chat" | "tasks" | "make" | "today";
+type CompanionView = "chat" | "tasks" | "make" | "today" | "memories";
 
-const COMPANION_TABS: ReadonlyArray<readonly [CompanionView, string]> = [
-  ["chat", "Chat"],
-  ["tasks", "Tasks"],
-  ["make", "Make"],
+const COMPANION_TABS: ReadonlyArray<{
+  view: CompanionView;
+  label: string;
+  title: string;
+  Icon: LucideIcon;
+}> = [
+  {
+    view: "chat",
+    label: "Chat",
+    title: "Chat: your conversation",
+    Icon: MessageCircle,
+  },
+  {
+    view: "tasks",
+    label: "Tasks",
+    title: "Tasks: what it does for you in the background",
+    Icon: ListChecks,
+  },
+  {
+    view: "make",
+    label: "Make",
+    title: "Make: the files it made for you",
+    Icon: FolderOpen,
+  },
 ];
 
+/**
+ * The window's views as a phone app's tab bar, at its foot: an icon each,
+ * the one shown lit, and how many tasks wait on the user on Tasks.
+ */
+function CompanionTabBar({
+  name,
+  view,
+  needsInput,
+  onView,
+}: {
+  name: string;
+  view: CompanionView;
+  needsInput: number;
+  onView: (view: CompanionView) => void;
+}) {
+  return (
+    <nav className="companion-panel-tabs" aria-label={`${name}'s views`}>
+      {COMPANION_TABS.map(({ view: tab, label, title, Icon }) => {
+        const badge = tab === "tasks" && needsInput > 0 ? needsInput : 0;
+        return (
+          <button
+            type="button"
+            key={tab}
+            aria-pressed={view === tab}
+            aria-label={
+              badge
+                ? `${label}, ${badge} need${badge === 1 ? "s" : ""} input`
+                : label
+            }
+            title={title}
+            onClick={() => onView(tab)}
+          >
+            <span className="companion-panel-tab-icon">
+              <Icon size={20} aria-hidden="true" />
+              {badge ? (
+                <span className="companion-panel-tab-badge" aria-hidden="true">
+                  {badge > 99 ? "99+" : badge}
+                </span>
+              ) : null}
+            </span>
+            <span className="companion-panel-tab-label" aria-hidden="true">
+              {label}
+            </span>
+          </button>
+        );
+      })}
+    </nav>
+  );
+}
+
 /** The view asked from outside ("conversation" is the chat). */
-function shownView(asked?: "today" | "conversation"): CompanionView {
-  return asked === "today" ? "today" : "chat";
+function shownView(asked?: CompanionLinkView): CompanionView {
+  return asked === undefined || asked === "conversation" ? "chat" : asked;
 }
 
 export function CompanionPanel({
@@ -593,10 +837,12 @@ export function CompanionPanel({
   onClose: () => void;
   ask?: number;
   /** The view to show, asked anew each time `viewAsk` changes. */
-  view?: "today" | "conversation";
+  view?: CompanionLinkView;
   viewAsk?: number;
 }) {
   const [view, setView] = useState<CompanionView>(shownView(askedView));
+  // One list for the Tasks view and its tab's count, read while open.
+  const taskList = useCompanionTaskList(true);
   // The part of the conversation the next typed message answers.
   const [quote, setQuote] = useState<string | null>(null);
   const answerPart = (part: string) => {
@@ -722,6 +968,9 @@ export function CompanionPanel({
       window.removeEventListener("keydown", onKey, { capture: true });
   }, [onClose]);
   const name = companionName();
+  const status = call.open
+    ? `${microphoneNotice ? "microphone off, " : call.muted ? "muted, " : ""}${companionChipText(call.presence, 0)}`
+    : companionChipText(call.presence, 0);
   // What the user says now, written as the transcriber hears it; once the
   // utterance ends it is logged as their line and this goes.
   const hearing = call.open ? hearingNow(call) : null;
@@ -759,100 +1008,80 @@ export function CompanionPanel({
         aria-modal="true"
         aria-label={`${name}'s conversation`}
       >
-        <div className="modal-head">
-          <div>
-            <h2>{name}</h2>
-            <p>
-              {call.open
-                ? microphoneNotice
-                  ? `In a call, ${microphoneNotice.charAt(0).toLowerCase()}${microphoneNotice.slice(1)}: `
-                  : call.muted
-                    ? "In a call, muted: "
-                    : "In a call: "
-                : ""}
-              {companionChipText(call.presence, 0)}
-            </p>
-          </div>
-          <div className="companion-panel-actions">
-            {call.open ? (
-              <button
-                type="button"
-                className={`secondary-btn companion-panel-mute${call.muted ? " is-muted" : ""}`}
-                aria-pressed={call.muted}
-                title={
-                  call.muted
-                    ? "Unmute: listen again"
-                    : "Mute: it still speaks, nothing is listened to"
-                }
-                onClick={toggleCompanionMute}
-              >
-                {call.muted ? (
-                  <MicOff size={15} aria-hidden="true" />
-                ) : (
-                  <Mic size={15} aria-hidden="true" />
-                )}
-                {call.muted ? "Muted" : "Mute"}
-              </button>
-            ) : null}
-            {call.open ? (
-              <CallAppButton className="secondary-btn" withLabel />
-            ) : null}
-            {call.open ? (
-              <CallOutputButton className="secondary-btn" withLabel />
-            ) : null}
-            {call.open ? (
-              <button
-                type="button"
-                className="secondary-btn companion-panel-hang-up"
-                onClick={() => endCompanionCall()}
-              >
-                <PhoneOff size={15} aria-hidden="true" /> Hang up
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="secondary-btn"
-                onClick={() => startCompanionCall()}
-              >
-                <PhoneCall size={15} aria-hidden="true" /> Call
-              </button>
-            )}
+        <div className="companion-panel-top">
+          <CompanionMenu
+            view={view}
+            onView={setView}
+            inCall={call.open}
+            onClose={onClose}
+          />
+          <div
+            className={`companion-panel-mark is-${call.presence}${call.open ? " is-call" : ""}`}
+            role="group"
+            aria-label={call.open ? `Call with ${name}` : name}
+          >
             <button
               type="button"
-              className="secondary-btn"
-              aria-pressed={view === "today"}
+              className="companion-panel-mark-main"
               title={
-                view === "today"
-                  ? "Back to the conversation"
-                  : "Today: the brief, its board and what waits on you"
+                call.open
+                  ? (microphoneNotice ?? `In a call with ${name}`)
+                  : `Call ${name}`
               }
-              onClick={() => setView(view === "today" ? "chat" : "today")}
+              aria-label={
+                call.open ? `${name}: ${status}` : `Call ${name}: ${status}`
+              }
+              onClick={call.open ? undefined : () => startCompanionCall()}
             >
-              <CalendarDays size={15} aria-hidden="true" /> Today
+              <span className="companion-panel-mark-dot" aria-hidden="true" />
+              <span className="companion-panel-mark-name">{name}</span>
+              <span className="companion-panel-mark-state">{status}</span>
             </button>
-            <StartOverButton />
-            <CloseButton onClick={onClose} />
+            {call.open ? (
+              <>
+                <button
+                  type="button"
+                  className={`companion-panel-round companion-panel-mute${call.muted ? " is-muted" : ""}`}
+                  aria-pressed={call.muted}
+                  aria-label={call.muted ? "Unmute" : "Mute"}
+                  title={
+                    call.muted
+                      ? "Unmute: listen again"
+                      : "Mute: it still speaks, nothing is listened to"
+                  }
+                  onClick={toggleCompanionMute}
+                >
+                  {call.muted ? (
+                    <MicOff size={15} aria-hidden="true" />
+                  ) : (
+                    <Mic size={15} aria-hidden="true" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  className="companion-panel-round companion-panel-hang-up"
+                  aria-label="Hang up"
+                  title="Hang up"
+                  onClick={() => endCompanionCall()}
+                >
+                  <PhoneOff size={15} aria-hidden="true" />
+                </button>
+              </>
+            ) : null}
           </div>
+          <CloseButton onClick={onClose} />
         </div>
-        <nav className="companion-panel-tabs" aria-label={`${name}'s views`}>
-          {COMPANION_TABS.map(([tab, label]) => (
-            <button
-              type="button"
-              key={tab}
-              aria-pressed={view === tab}
-              onClick={() => setView(tab)}
-            >
-              {label}
-            </button>
-          ))}
-        </nav>
         {view === "today" ? (
           <div className="companion-panel-body companion-panel-pane">
             <CompanionToday />
           </div>
+        ) : view === "memories" ? (
+          <div className="companion-panel-body companion-panel-pane">
+            <CompanionMemories />
+          </div>
         ) : view === "tasks" ? (
           <div className="companion-panel-body companion-panel-pane">
-            <CompanionTasks active />
+            <CompanionTasks list={taskList} />
           </div>
         ) : view === "make" ? (
           <div className="companion-panel-body companion-panel-pane">
@@ -860,7 +1089,6 @@ export function CompanionPanel({
           </div>
         ) : null}
         <div className="companion-panel-body" hidden={view !== "chat"}>
-          <CompanionMemories />
           <ol
             ref={setLogRef}
             className="companion-panel-log"
@@ -981,13 +1209,20 @@ export function CompanionPanel({
                   <span className="companion-panel-time">
                     {clock(entry.at)}
                   </span>
+                  <VoiceMark
+                    spoken={
+                      ownEntry(conversation.entries, entry)?.channel === "voice"
+                    }
+                  />
                   <span className="companion-panel-who">
                     {entry.kind === "heard" ? "You" : name}
                   </span>
                   {reading && isBeingSaid(reading, entry.id) ? (
                     <SayingText reading={reading} />
                   ) : (
-                    <CompanionLineText text={entry.text} />
+                    <Folded>
+                      <CompanionLineText text={entry.text} />
+                    </Folded>
                   )}
                   <HowLine
                     how={
@@ -1037,12 +1272,19 @@ export function CompanionPanel({
         {fronting && view === "chat" ? (
           <CompanionComposer
             name={name}
+            inCall={call.open}
             onSent={follow.jump}
             boxRef={composerRef}
             quote={quote}
             onQuoteDone={() => setQuote(null)}
           />
         ) : null}
+        <CompanionTabBar
+          name={name}
+          view={view}
+          needsInput={needsInputCount(taskList)}
+          onView={setView}
+        />
       </div>
     </div>
   );

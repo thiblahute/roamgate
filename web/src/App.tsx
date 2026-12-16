@@ -56,7 +56,7 @@ import { roamgateLocalStorage, subscribeLocalStorage } from "./browserStorage";
 import {
   askCompanion,
   callCompanion,
-  openCompanionToday,
+  openCompanionView,
 } from "./companionCallOpen";
 import { watchCompanionHash } from "./companionProactive";
 import {
@@ -91,6 +91,7 @@ import { latestWorkBoard } from "./work";
 import { useWorkBadge, workBadgeTitle } from "./workBadge";
 import {
   CompanionChip,
+  CompanionEntry,
   CompanionStrip,
   useCompanionCallOpen,
 } from "./components/CompanionChip";
@@ -3054,8 +3055,9 @@ export default function App() {
   useEffect(() => startReviewClient(), []);
   // A notification's link to a work item opens the board on it.
   useEffect(() => watchWorkHash(), []);
-  // The companion's notification opens its conversation on Today.
-  useEffect(() => watchCompanionHash(() => openCompanionToday()), []);
+  // The companion's links open its window on their view: Today from its
+  // notification, the chat from the phone app's shortcut.
+  useEffect(() => watchCompanionHash((view) => openCompanionView(view)), []);
   // A link to a review's comment opens the review there, on this
   // connection.
   useEffect(() => {
@@ -6750,7 +6752,9 @@ export default function App() {
             <span className="mobile-nav-label">Workspaces</span>
           </button>
           {mobile ? taskInboxEntry : null}
-          {mobile ? assistantEntry : null}
+          {/* The personal assistant takes the grid's third tile (the
+              user's choice, 2026-12-16); Ranger is in the list below. */}
+          {mobile ? <CompanionEntry /> : null}
         </nav>
         <div className="mobile-terminal-controls">
           <nav
@@ -6875,6 +6879,9 @@ export default function App() {
             <GitPullRequest size={16} />
             <span className="mobile-nav-label">Reviews</span>
           </button>
+          {/* Ranger, the workspaces' assistant, in the list: its grid tile
+              is the companion's. */}
+          {mobile ? assistantEntry : null}
           <button
             type="button"
             title={shortcutTitle("New tab", "tab.create")}

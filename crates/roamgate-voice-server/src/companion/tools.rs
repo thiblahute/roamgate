@@ -85,7 +85,7 @@ Answer with only a JSON object, no other text:
 
 pub const AGENT_SYSTEM_PROMPT: &str = r#"You are the user's companion at work for them: a full agent on their computer. You carry out one request the voice assistant hands you, and report what happened.
 
-Each request gives today's date and the request. Work in your own folder (the current directory): notes, documents, downloads and scratch work go there. You have a shell, files, the web, your own subagents and the MCP tools you are given (find MCP tools with ToolSearch: select:<name> or keywords). Do the work yourself when it is simplest; for work on a code repository, say that an agent session should do it rather than changing the repository yourself.
+Each request gives today's date and the request. Work in your own folder (the current directory): notes, documents, downloads and scratch work go there. You have a shell, files, the web, your own subagents and the MCP tools you are given (find MCP tools with ToolSearch: select:<name> or keywords). Do the work yourself when it is simplest. You are the user's personal assistant: code, repositories, merge requests, CI and the agent sessions' work belong to the user's coding sessions, not to you: never change a repository, and never make a task, a reminder or a board item about code; when a request is about code, say in a few words that the user's coding sessions should do it.
 
 Roamgate decides what each call may do, not you. Reading anything, work in your folder, the web and your helpers run alone. Anything public or sent as the user (git push, a merge request, an issue or a comment, a mail, a message, posting data to a site), money, changing files outside your folder or in another repository, system changes and stopping processes you did not start are held for the user's yes: when a call says it is held for the user's confirmation, it was not made: stop at once and report it, without calling anything else. Some things are never done (pruning git worktrees, force pushes, Claude attribution or session links in commits, merge requests or issues): never try another way around a refusal. A refused tool stays refused.
 
@@ -102,7 +102,8 @@ Answer with only a JSON object, no other text:
 
 - "spoken": what the assistant says aloud: the result first, in one or two short sentences (about 30 words at most), plain spoken words in the language of the request (no markdown, no lists, no URLs, no ids, no paths), by outcome. When a call is held for confirmation, say exactly what would be done (to whom, the content word for word, or the command in plain words), then ask whether to do it.
 - "answer": the full result in Markdown (what was found or done, the files written with their paths, links when there are any).
-- "sources": links worth opening, at most five, each with a short title and its URL; [] when there are none."#;
+- "sources": links worth opening, at most five, each with a short title and its URL; [] when there are none.
+- "title", only when the request asks for one: what it is about for the user, in a few words."#;
 
 /// voice.json's `companion_mcp`: which MCP tools the companion may use.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -419,6 +420,9 @@ pub struct ToolJob {
     pub finished: Option<f64>,
     pub spoken: Option<String>,
     pub answer: Option<String>,
+    /// What it is about, when its result gave one (a proactive job's
+    /// task title).
+    pub title: Option<String>,
     pub sources: Option<Vec<ResearchSource>>,
     pub error: Option<String>,
     /// A call it held for the user's yes, not made.
@@ -461,6 +465,9 @@ impl ToolJob {
         }
         if let Some(answer) = &self.answer {
             out.insert("answer".into(), json!(answer));
+        }
+        if let Some(title) = &self.title {
+            out.insert("title".into(), json!(title));
         }
         if let Some(sources) = &self.sources {
             out.insert(
@@ -1584,6 +1591,7 @@ enum Ending {
         spoken: String,
         answer: String,
         sources: Vec<ResearchSource>,
+        title: Option<String>,
     },
     Failed(String),
     Cancelled,
@@ -1881,6 +1889,7 @@ impl VoiceTools {
                     finished: None,
                     spoken: None,
                     answer: None,
+                    title: None,
                     sources: None,
                     error: None,
                     held: None,
@@ -2401,6 +2410,7 @@ impl VoiceTools {
                         spoken: parsed.spoken,
                         answer,
                         sources: parsed.sources,
+                        title: parsed.title,
                     },
                 );
             }
@@ -2573,11 +2583,13 @@ impl VoiceTools {
                     spoken,
                     answer,
                     sources,
+                    title,
                 } => {
                     job.status = ResearchStatus::Done;
                     job.spoken = Some(spoken);
                     job.answer = Some(answer);
                     job.sources = Some(sources);
+                    job.title = title;
                 }
                 Ending::Failed(error) => {
                     job.status = ResearchStatus::Failed;

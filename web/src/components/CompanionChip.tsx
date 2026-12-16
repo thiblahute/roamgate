@@ -1,4 +1,4 @@
-import { Mic, MicOff, PhoneOff } from "lucide-react";
+import { MessageCircleQuestionMark, Mic, MicOff, PhoneOff } from "lucide-react";
 import {
   type ReactNode,
   useEffect,
@@ -15,6 +15,7 @@ import {
   toggleCompanionMute,
 } from "../companionCall";
 import { openCompanionPanel } from "../companionCallOpen";
+import { useCompanionNeedsInput } from "../companionNeedsInput";
 import { subscribeVoiceFronting, voiceFronting } from "../voiceFrontFlag";
 import { formatCallDuration } from "./voiceChatControl";
 import {
@@ -141,6 +142,42 @@ export function CompanionChip() {
         </>
       ) : null}
     </div>
+  );
+}
+
+/**
+ * The companion's tile in the phone's More options grid: its name, how
+ * many of its tasks wait on the user, and its window, full screen, in one
+ * tap from there, Zen mode or not. Nothing when it does not run here.
+ */
+export function CompanionEntry({ onOpen }: { onOpen?: () => void }) {
+  const fronting = useSyncExternalStore(subscribeVoiceFronting, voiceFronting);
+  const needsInput = useCompanionNeedsInput(fronting);
+  if (!fronting) return null;
+  const name = companionName();
+  return (
+    <button
+      type="button"
+      className="companion-entry"
+      title={`${name}: your personal assistant`}
+      aria-label={
+        needsInput
+          ? `Open ${name}, ${needsInput} need${needsInput === 1 ? "s" : ""} input`
+          : `Open ${name}`
+      }
+      onClick={() => {
+        onOpen?.();
+        openCompanionPanel();
+      }}
+    >
+      <MessageCircleQuestionMark size={16} aria-hidden="true" />
+      <span className="mobile-nav-label">{name}</span>
+      {needsInput ? (
+        <span className="task-inbox-badge" aria-hidden="true">
+          {needsInput}
+        </span>
+      ) : null}
+    </button>
   );
 }
 

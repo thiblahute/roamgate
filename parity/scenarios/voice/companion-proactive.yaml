@@ -6,8 +6,9 @@ description: >
   its last brief and its own board; POST /run starts a brief now, a job
   of the agent like any other (proactive: true), whose result is kept
   with the brief, shown once (POST /seen) and told in a notification. A
-  sweep with nothing to tell stays quiet. The settings show its board and
-  its schedule.
+  sweep with nothing to tell stays quiet. The settings show its board,
+  its schedule and the user's other personal boards; the sources that were
+  code work (sessions, ci) are still read, and ignored.
 server:
   env: { HTTPS_PROXY: "http://127.0.0.1:9", https_proxy: "http://127.0.0.1:9" }
   files:
@@ -22,7 +23,12 @@ server:
         companion_agent:
           {
             proactive:
-              { brief: false, sweep_minutes: 0, sources: { ci: true } },
+              {
+                brief: false,
+                sweep_minutes: 0,
+                sources: { ci: true, sessions: true },
+                personal_boards: [home],
+              },
           }
   fakes:
     claude:
@@ -69,9 +75,9 @@ steps:
                         messages: true,
                         school: true,
                         boards: true,
-                        sessions: true,
-                        ci: true,
+                        $exact: true,
                       },
+                    personal_boards: [home],
                   },
               },
             defaults:

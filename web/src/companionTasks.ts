@@ -56,8 +56,8 @@ export function oneLine(...texts: (string | undefined)[]): string {
 }
 
 /**
- * The tasks of its runs on its own: the work it took in (board items,
- * finished sessions), any run that holds a call for the user's yes, and
+ * The tasks of its runs on its own: the work it took in (items of the
+ * user's personal boards), any run that holds a call for the user's yes, and
  * any running now. The brief's and the sweeps' runs are their schedule's
  * history otherwise; a quiet one told nothing.
  */
@@ -72,7 +72,6 @@ export function proactiveTasks(
       (entry) =>
         entry.status !== "quiet" &&
         (entry.kind === "board" ||
-          entry.kind === "sessions" ||
           entry.status === "running" ||
           (!!entry.held && !answered.has(entry.id))),
     )
@@ -247,15 +246,30 @@ export function scheduledTasks(
 /** An output of its agent, as `GET /api/voice/companion/outputs` lists it. */
 export type CompanionOutput = { path: string; size: number; at: number };
 
-/** The briefs' day files first (newest day first), then the others. */
+/**
+ * Whether a file is the companion's own working note (what its sweeps saw,
+ * under proactive/) or hidden: not something it made for the user.
+ */
+export function isWorkingNote(path: string): boolean {
+  return (
+    path.startsWith("proactive/") ||
+    path.split("/").some((part) => part.startsWith("."))
+  );
+}
+
+/**
+ * What it made for the user: the briefs' day files first (newest day
+ * first), then the others; its working notes are left out.
+ */
 export function groupOutputs(files: readonly CompanionOutput[]): {
   days: CompanionOutput[];
   others: CompanionOutput[];
 } {
+  const made = files.filter((file) => !isWorkingNote(file.path));
   const day = (file: CompanionOutput) =>
     /^day\/\d{4}-\d{2}-\d{2}\.json$/.test(file.path);
   return {
-    days: files.filter(day).sort((a, b) => b.path.localeCompare(a.path)),
-    others: files.filter((file) => !day(file)),
+    days: made.filter(day).sort((a, b) => b.path.localeCompare(a.path)),
+    others: made.filter((file) => !day(file)),
   };
 }
