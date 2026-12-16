@@ -6,6 +6,20 @@ version with the inventory digest the check computes (`inventory: <sha256>`,
 also in `contract.json`), what changed, and the family it concerns, so the
 Rust owner of that family can take it over.
 
+## 1.142
+
+inventory: 13585b1fffb71653ad8f6794db246b454657c031549014fa32e083a4fd61b5c2
+
+The voice front's model is a setting under Speech.
+
+- http `GET /api/voice` reports, with a front, `front_model` (voice.json
+  `front_model`, `opus` when unset) and `front_models`, Claude Code's
+  models (`{id, label}`: opus, sonnet, haiku). `POST /api/voice/settings`
+  takes `front_model`: one of those, with a context tag or not
+  (`opus[1m]`), or a Claude model's id (`claude-...`), empty for `opus`;
+  kept in voice.json and answered `{front_model}`; 400 for another name,
+  409 without a front. The front's next sessions run it. Family: voice.
+
 ## 1.141
 
 inventory: 13585b1fffb71653ad8f6794db246b454657c031549014fa32e083a4fd61b5c2

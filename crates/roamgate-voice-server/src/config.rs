@@ -762,6 +762,56 @@ pub fn write_companion_agent(agent: Option<Value>, path: &Path) -> Result<(), St
     update_voice_config(&[("companion_agent", agent)], path)
 }
 
+/// The voice front's model when voice.json names none: Opus.
+pub const DEFAULT_FRONT_MODEL: &str = "opus";
+
+/// The voice front's model (`front_model`), as written; None without a
+/// front.
+pub fn front_model_setting(config: &VoiceConfig) -> Option<String> {
+    config
+        .str("front_model")
+        .filter(|model| !model.is_empty())
+        .map(str::to_owned)
+}
+
+/// Whether `model` can be the voice front's model: one of Claude Code's
+/// aliases (roamgate_harness::models::CLAUDE_CODE_MODELS), with a context
+/// tag or not ("opus[1m]"), or a Claude model's id ("claude-opus-5-5").
+pub fn valid_front_model(model: &str) -> bool {
+    let alias = model.split_once('[').map_or(model, |(alias, tag)| {
+        if tag.ends_with(']') && tag.len() > 1 {
+            alias
+        } else {
+            ""
+        }
+    });
+    let known = roamgate_harness::models::CLAUDE_CODE_MODELS
+        .iter()
+        .any(|(id, _)| *id == alias);
+    let id = model.len() <= 80
+        && model
+            .strip_prefix("claude-")
+            .is_some_and(|rest| !rest.is_empty())
+        && roamgate_agents::shared::agent_models::is_model_name(model);
+    known || id
+}
+
+/// The model a page asked for, as it is kept: trimmed, Opus when empty;
+/// None for what is no Claude model.
+pub fn front_model_choice(wanted: &str) -> Option<String> {
+    let model = match wanted.trim() {
+        "" => DEFAULT_FRONT_MODEL,
+        model => model,
+    };
+    valid_front_model(model).then(|| model.to_owned())
+}
+
+/// Keeps `model` as `front_model`: the front's sessions start on it from
+/// the next thing said.
+pub fn write_front_model(model: &str, path: &Path) -> Result<(), String> {
+    update_voice_config(&[("front_model", Some(json!(model)))], path)
+}
+
 /// Keeps `mode` as `front_mode`.
 pub fn write_front_mode(mode: FrontMode, path: &Path) -> Result<(), String> {
     update_voice_config(&[("front_mode", Some(json!(mode.as_str())))], path)

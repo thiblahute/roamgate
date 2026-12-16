@@ -683,6 +683,21 @@ paths:
                               "route": { "type": "boolean" },
                               "front": { "type": "boolean" },
                               "front_mode": { "enum": ["companion", "relay"] },
+                              "front_model": { "type": "string" },
+                              "front_models":
+                                {
+                                  "type": "array",
+                                  "items":
+                                    {
+                                      "type": "object",
+                                      "properties":
+                                        {
+                                          "id": { "type": "string" },
+                                          "label": { "type": "string" },
+                                        },
+                                      "required": ["id", "label"],
+                                    },
+                                },
                               "companion_epoch": { "type": "integer" },
                               "speech_rate": { "type": "number" },
                               "max_pause_ms": { "type": "integer" },
@@ -3122,6 +3137,7 @@ paths:
                           "speech_rate": { "type": "number" },
                           "max_pause_ms": { "type": "number" },
                           "front_mode": { "type": "string" },
+                          "front_model": { "type": "string" },
                         },
                       "additionalProperties": false,
                     },
@@ -3145,6 +3161,7 @@ paths:
                               "speech_rate": { "type": "number" },
                               "max_pause_ms": { "type": "integer" },
                               "front_mode": { "type": "string" },
+                              "front_model": { "type": "string" },
                             },
                           "additionalProperties": false,
                         },

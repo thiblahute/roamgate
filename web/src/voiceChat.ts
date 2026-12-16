@@ -75,6 +75,10 @@ export type VoiceAvailability = {
    * tells them ("companion") or has them read whole ("relay").
    */
   front_mode?: "companion" | "relay";
+  /** With a front, the model its sessions run (voice.json front_model). */
+  front_model?: string;
+  /** With a front, the models it can run: Claude Code's. */
+  front_models?: FrontModelChoice[];
   /**
    * Who the low-GPU profile is on for, its lighter models reading the
    * replies (server/src/voice/voice-low-gpu.ts); absent with the full ones.
@@ -92,6 +96,11 @@ export type VoiceAvailability = {
 let tracing = false;
 let routing = false;
 let frontModeSetting: "companion" | "relay" = "companion";
+/** A model the voice front can run. */
+export type FrontModelChoice = { id: string; label: string };
+/** The voice front's model and the models offered. */
+export type FrontModelSetting = { model: string; models: FrontModelChoice[] };
+let frontModelSetting: FrontModelSetting | null = null;
 const frontModeListeners = new Set<() => void>();
 
 /** Whether what is said goes through the server's router first. */
@@ -117,6 +126,39 @@ export function subscribeFrontMode(listener: () => void): () => void {
 function setFrontMode(mode: "companion" | "relay") {
   frontModeSetting = mode;
   for (const listener of [...frontModeListeners]) listener();
+}
+
+/** The voice front's model (Opus by default); null without a front. */
+export function voiceFrontModel(): FrontModelSetting | null {
+  return voiceFronting() ? frontModelSetting : null;
+}
+
+function setFrontModel(model: string, models?: FrontModelChoice[]) {
+  frontModelSetting = {
+    model,
+    models: models ?? frontModelSetting?.models ?? [],
+  };
+  for (const listener of [...frontModeListeners]) listener();
+}
+
+/**
+ * Keeps the voice front's model in voice.json (front_model): its next
+ * sessions run it.
+ */
+export async function saveFrontModel(model: string) {
+  const response = await fetch("/api/voice/settings", {
+    method: "POST",
+    headers: { ...VOICE_HEADERS, "content-type": "application/json" },
+    body: JSON.stringify({ front_model: model }),
+  });
+  const body = (await response.json().catch(() => null)) as {
+    error?: string;
+    front_model?: string;
+  } | null;
+  if (!response.ok) throw new Error(body?.error ?? response.statusText);
+  setFrontModel(
+    typeof body?.front_model === "string" ? body.front_model : model,
+  );
 }
 
 /** Keeps what the front does with answers in voice.json. */
@@ -186,6 +228,17 @@ export async function fetchVoiceAvailability(): Promise<VoiceAvailability> {
       availability.front_mode === "relay"
     )
       setFrontMode(availability.front_mode);
+    if (typeof availability.front_model === "string")
+      setFrontModel(
+        availability.front_model,
+        Array.isArray(availability.front_models)
+          ? availability.front_models.filter(
+              (choice) =>
+                typeof choice?.id === "string" &&
+                typeof choice?.label === "string",
+            )
+          : undefined,
+      );
     if (typeof availability.surprise === "boolean")
       setVoiceSurprise(availability.surprise, true);
     return availability;

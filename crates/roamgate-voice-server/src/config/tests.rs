@@ -403,6 +403,46 @@ fn voice_json_refuses_another_mode_and_keeps_one_with_the_rest() {
     // A mode that is not one cannot be written: FrontMode has only two.
 }
 
+#[test]
+fn the_fronts_model_is_a_claude_code_model_opus_when_empty() {
+    assert_eq!(front_model_choice(""), Some("opus".into()));
+    assert_eq!(front_model_choice("  "), Some("opus".into()));
+    for model in [
+        "opus",
+        "sonnet",
+        "haiku",
+        "opus[1m]",
+        "claude-opus-5-5",
+        "claude-haiku-4-5-20251001",
+    ] {
+        assert_eq!(front_model_choice(model), Some(model.into()), "{model}");
+    }
+    assert_eq!(front_model_choice(" haiku "), Some("haiku".into()));
+    for model in [
+        "gpt-6",
+        "opus[",
+        "opus[]",
+        "opus; rm",
+        "claude-",
+        "Opus",
+        "claude- x",
+    ] {
+        assert_eq!(front_model_choice(model), None, "{model}");
+    }
+    assert_eq!(front_model_setting(&config(json!({}))), None);
+    assert_eq!(
+        front_model_setting(&config(json!({"front_model": "sonnet"}))),
+        Some("sonnet".into())
+    );
+    let dir = Dir::new();
+    let path = dir.file(&with(&real(), json!({"front_model": "opus"})));
+    write_front_model("haiku", &path).unwrap();
+    assert_eq!(
+        serde_json::from_str::<Value>(&fs::read_to_string(&path).unwrap()).unwrap(),
+        with(&real(), json!({"front_model": "haiku"}))
+    );
+}
+
 struct Checked {
     dir: tempfile::TempDir,
 }

@@ -45,6 +45,7 @@ import {
   getSpeechRate,
   getVoiceSurprise,
   saveFrontMode,
+  saveFrontModel,
   saveSpeechRate,
   saveVoiceSurprise,
   setVoiceSurprise,
@@ -52,6 +53,7 @@ import {
   subscribeSpeechRate,
   subscribeVoiceSurprise,
   voiceFrontMode,
+  voiceFrontModel,
 } from "../voiceChat";
 import {
   assignVoice,
@@ -639,7 +641,46 @@ function CallAnswers({ onError }: { onError: (message: string) => void }) {
           onBlur={(event) => setCompanionName(event.currentTarget.value)}
         />
       </label>
+      <VoiceModel onError={onError} />
     </>
+  );
+}
+
+/**
+ * The voice front's model, among Claude Code's (Opus by default), kept in
+ * voice.json's front_model; its next sessions run it.
+ */
+function VoiceModel({ onError }: { onError: (message: string) => void }) {
+  const setting = useSyncExternalStore(subscribeFrontMode, voiceFrontModel);
+  if (!setting) return null;
+  const known = setting.models.some((choice) => choice.id === setting.model);
+  const choices = known
+    ? setting.models
+    : [{ id: setting.model, label: setting.model }, ...setting.models];
+  return (
+    <div className="voice-settings-voice-model">
+      <label htmlFor="voice-settings-voice-model">Voice model</label>
+      <select
+        id="voice-settings-voice-model"
+        value={setting.model}
+        aria-describedby="voice-settings-voice-model-hint"
+        onChange={(event) =>
+          saveFrontModel(event.currentTarget.value).catch((failure: Error) =>
+            onError(`The voice model was not kept: ${failure.message}`),
+          )
+        }
+      >
+        {choices.map((choice) => (
+          <option key={choice.id} value={choice.id}>
+            {choice.id === "opus" ? `${choice.label} (default)` : choice.label}
+          </option>
+        ))}
+      </select>
+      <p className="voice-settings-note" id="voice-settings-voice-model-hint">
+        The model that answers on calls; Opus by default. A change applies to
+        the voice's next session, from the next thing said.
+      </p>
+    </div>
   );
 }
 

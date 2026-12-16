@@ -1,0 +1,50 @@
+name: the voice front's model is shown and changed under Speech
+family: voice
+description: >
+  With a front, GET /api/voice reports its model (voice.json front_model)
+  and Claude Code's models to pick from; POST /api/voice/settings with
+  front_model keeps another in voice.json, refuses what is no Claude
+  model, and keeps Opus for an empty one.
+server:
+  files:
+    .config/roamgate/voice.json:
+      json:
+        helper: "${BIN}/roamgate-voice"
+        whisper_model: "${BIN}/roamgate-voice"
+        kokoro_model: "${BIN}/roamgate-voice"
+        kokoro_voices: "${BIN}/roamgate-voice"
+        front_model: sonnet
+steps:
+  - login: {}
+  - http: GET /api/voice
+    within_ms: 20000
+    expect:
+      status: 200
+      json:
+        front: true
+        front_model: sonnet
+        front_models:
+          - { id: opus, label: Opus }
+          - { id: sonnet, label: Sonnet }
+          - { id: haiku, label: Haiku }
+  - http: POST /api/voice/settings
+    headers: { x-roamgate-voice: "1" }
+    body: { front_model: "opus; rm -rf" }
+    expect: { status: 400 }
+  - http: POST /api/voice/settings
+    headers: { x-roamgate-voice: "1" }
+    body: { front_model: gpt-6 }
+    expect: { status: 400 }
+  - http: POST /api/voice/settings
+    headers: { x-roamgate-voice: "1" }
+    body: { front_model: haiku }
+    expect: { status: 200, json: { front_model: haiku, $exact: true } }
+  - http: GET /api/voice
+    expect: { status: 200, json: { front_model: haiku } }
+  - sh: grep -q '"haiku"' "${HOME}/.config/roamgate/voice.json"
+  - http: POST /api/voice/settings
+    headers: { x-roamgate-voice: "1" }
+    body: { front_model: "" }
+    expect: { status: 200, json: { front_model: opus, $exact: true } }
+  - http: GET /api/voice
+    expect: { status: 200, json: { front_model: opus } }
