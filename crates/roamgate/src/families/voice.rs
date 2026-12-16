@@ -397,6 +397,7 @@ impl VoiceServer {
                 errors: Some(errors.clone()),
                 youtube_saving: Some(youtube_saving(cx, &data)),
                 youtube_jar_dir: Some(data.join("youtube-cookies")),
+                agent_data: Some(data.clone()),
                 ..ToolsSetup::default()
             },
         );
@@ -590,9 +591,22 @@ impl VoiceServer {
             let (status, low_gpu) = (companion.clone(), low_gpu.clone());
             let mode_path = config_path.clone();
             let read = read.clone();
+            let agent = {
+                let (stored_path, save_path) = (config_path.clone(), config_path.clone());
+                roamgate_voice_server::http::routes::AgentSettings {
+                    data: data.clone(),
+                    stored: Arc::new(move || {
+                        roamgate_voice_server::config::stored_companion_agent(&stored_path)
+                    }),
+                    save: Arc::new(move |agent| {
+                        roamgate_voice_server::config::write_companion_agent(agent, &save_path)
+                    }),
+                }
+            };
             VoiceRoutes::new(
                 Arc::new(helper.clone()),
                 RoutesOptions {
+                    agent: Some(agent),
                     library: Some(library),
                     companion: Arc::new(move || status.status()),
                     mode: Arc::new(move || read().ok()?.front_mode()),

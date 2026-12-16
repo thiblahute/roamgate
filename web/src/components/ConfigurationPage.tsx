@@ -43,8 +43,9 @@ import { HistorySettings } from "./HistorySettings";
 import { NodeRedirectSettings } from "./NodeRedirectSettings";
 import { SitesWeWorkOnSettings } from "./SitesWeWorkOnSettings";
 import { SpeechSettings } from "./SpeechSettings";
-import { ChevronRight, Mic } from "lucide-react";
+import { Bot, ChevronRight, Mic } from "lucide-react";
 import { AgentIntegrationsSettings } from "./AgentIntegrationsSettings";
+import { CompanionAgentSettings } from "./CompanionAgentSettings";
 import { AgentAutoRenameSettings } from "./AgentAutoRenameSettings";
 import { AutoSyncRepositoriesSettings } from "./AutoSyncRepositoriesSettings";
 import {
@@ -93,6 +94,7 @@ const sections = [
   { name: "Terminal", icon: SquareTerminal },
   { name: "Behavior", icon: SlidersHorizontal },
   { name: "Speech", icon: Mic },
+  { name: "Companion", icon: Bot },
   { name: "Keyboard shortcuts", icon: Keyboard, group: "Input" },
   { name: "Mobile terminal shortcuts", icon: Smartphone },
   { name: "Models & credentials", icon: Compass, group: "Ranger" },
@@ -202,6 +204,8 @@ export function ConfigurationPage({
     Behavior:
       "Preferences apply to this browser. Push delivery preferences apply to this device.",
     Speech: "Choose a voice, speech engine and dictation settings.",
+    Companion:
+      "The voice companion's full agent: where it works and what it may do without asking you.",
     "Keyboard shortcuts":
       "Presets sync across browsers connected to this Roamgate server.",
     "Mobile terminal shortcuts":
@@ -240,6 +244,8 @@ export function ConfigurationPage({
             }
           />
         );
+      case "Companion":
+        return <CompanionAgentSettings />;
       case "Models & credentials":
       case "Workspace access":
         return <AssistantSettings section={section} />;

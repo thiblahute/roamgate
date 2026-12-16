@@ -307,7 +307,15 @@ pub fn with_searches(
         .map(|r| research_context(&r.list(), now))
         .unwrap_or_default();
     let using = tools
-        .map(|t| tools_context(&t.configured(), &t.list(), t.held_job(None).as_ref(), now))
+        .map(|t| {
+            tools_context(
+                &t.configured(),
+                t.agent().as_ref(),
+                &t.list(),
+                t.held_job(None).as_ref(),
+                now,
+            )
+        })
         .unwrap_or_default();
     // What the user listens to lately, and what waits on them on the board.
     let taste = tools.map(VoiceTools::taste_line).unwrap_or_default();

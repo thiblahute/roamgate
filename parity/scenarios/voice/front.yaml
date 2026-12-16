@@ -26,7 +26,7 @@ server:
   fakes:
     claude:
       rules:
-        - args_match: "WebSearch"
+        - args_match: "--allowedTools WebSearch"
           stream:
             - {
                 type: assistant,
@@ -194,7 +194,8 @@ steps:
     headers: { x-roamgate-voice: "1" }
     body: { job: w1 }
     expect: { status: 200, json: { cancelled: [], $exact: true } }
-  - fake_calls: { program: claude, argv_match: "WebSearch", count: 1 }
+  - fake_calls:
+      { program: claude, argv_match: "--allowedTools WebSearch", count: 1 }
   - http: POST /api/voice/route
     headers: { x-roamgate-voice: "1" }
     body:

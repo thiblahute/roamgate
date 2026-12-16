@@ -1,0 +1,63 @@
+.companion-agent-form .config-item-copy {
+  display: grid;
+  gap: 8px;
+}
+
+.companion-agent-inline {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 8px;
+}
+
+.companion-agent-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.companion-agent-actions [role="status"] {
+  color: var(--success-text);
+  font-size: 12px;
+}
+
+.companion-agent-rules {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.companion-agent-rules caption {
+  margin-bottom: 4px;
+  text-align: left;
+  font-weight: 600;
+}
+
+.companion-agent-rules th,
+.companion-agent-rules td {
+  padding: 4px 6px;
+  border-top: 1px solid var(--border-soft);
+  text-align: left;
+  vertical-align: top;
+}
+
+.companion-agent-rules thead th {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.companion-agent-rules tbody td:nth-child(2) {
+  white-space: nowrap;
+}
+
+.companion-agent-rules tr[data-decision="allow"] td:nth-child(2) {
+  color: var(--success-text);
+}
+
+.companion-agent-rules tr[data-decision="ask"] td:nth-child(2) {
+  color: var(--warning-text);
+}
+
+.companion-agent-rules tr[data-decision="never"] td:nth-child(2) {
+  color: var(--danger-text);
+}

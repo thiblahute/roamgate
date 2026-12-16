@@ -36,6 +36,13 @@
       "description": "the Claude mod hub's inbox",
       "status": "inventoried"
     },
+    "data:companion-home": {
+      "kind": "data",
+      "used_in": ["crates/roamgate-voice-server/src/companion/agent.rs"],
+      "format": "dir",
+      "description": "the voice companion's full agent home: its working folder, made on its first job (voice.json companion_agent.home moves it); 0700",
+      "status": "inventoried"
+    },
     "data:connections.json": {
       "kind": "data",
       "used_in": [

@@ -4,6 +4,7 @@
 //! and functions the voice socket and HTTP routes call, the Claude-driven
 //! parts behind [`claude::ClaudeProcess`].
 
+pub mod agent;
 pub mod answers;
 pub mod claude;
 pub mod cleaner;
