@@ -2082,6 +2082,15 @@ toi"), the front routes it then, naming it in `recovered`, which the
 bridge accepts only for words listed. Without `"front_model"`, voice chat works
 as before (with `"route_model"`, if set).
 
+Preferences > Speech shows `"front_model"` as **Voice model** while a front
+is set up, and changes it (`POST /api/voice/settings` with `front_model`):
+one of Claude Code's models (`"opus"`, `"sonnet"`, `"haiku"`, with a
+context tag such as `"opus[1m]"` or not) or a Claude model's id
+(`"claude-..."`); an empty one keeps `"opus"`, the default. Another name
+is refused, and without a front the setting is not offered, since setting
+`"front_model"` is what turns the front on. The front's sessions start
+again on the new model from the next thing said.
+
 `"front_mode"` says what the front does with the agents' answers on a call:
 `"companion"` (the default) gives each finished answer to the front, whole,
 with the agent's name, and the front says what is worth saying from its

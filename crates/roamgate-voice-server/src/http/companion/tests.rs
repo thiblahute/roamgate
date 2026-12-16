@@ -357,6 +357,12 @@ async fn decides_in_the_routers_place_and_says_what_it_does() {
             "route": true,
             "front": true,
             "front_mode": "companion",
+            "front_model": "opus",
+            "front_models": [
+                {"id": "opus", "label": "Opus"},
+                {"id": "sonnet", "label": "Sonnet"},
+                {"id": "haiku", "label": "Haiku"},
+            ],
             "speech_rate": 1.2,
             "max_pause_ms": 8000,
         })

@@ -800,9 +800,21 @@ impl VoiceServer {
                     agent: Some(agent),
                     library: Some(library),
                     companion: Arc::new(move || status.status()),
-                    mode: Arc::new(move || read().ok()?.front_mode()),
-                    save_mode: Arc::new(move |mode| {
-                        roamgate_voice_server::config::write_front_mode(mode, &mode_path)
+                    mode: {
+                        let read = read.clone();
+                        Arc::new(move || read().ok()?.front_mode())
+                    },
+                    save_mode: {
+                        let path = mode_path.clone();
+                        Arc::new(move |mode| {
+                            roamgate_voice_server::config::write_front_mode(mode, &path)
+                        })
+                    },
+                    front_model: Arc::new(move || {
+                        roamgate_voice_server::config::front_model_setting(&read().ok()?)
+                    }),
+                    save_front_model: Arc::new(move |model| {
+                        roamgate_voice_server::config::write_front_model(model, &mode_path)
                     }),
                     current_call,
                     low_gpu: Arc::new(move || low_gpu.reason()),

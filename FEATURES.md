@@ -997,7 +997,9 @@ Inspector state is scoped to each checkout; see
   the whole answer" ("lis-moi toute la réponse") reads one as written;
   "read everything" ("lis tout") has every answer read for the rest of the
   call, "just summarize" goes back. Speech settings' **Answers on calls**
-  keeps either as the default. When an agent asks you something (a
+  keeps either as the default, and **Voice model** picks the Claude model
+  that answers on calls (Opus by default, or Sonnet or Haiku), from the
+  voice's next session. When an agent asks you something (a
   permission, a question with choices, its terminal's menu), the question
   and every choice are read at once as written, and the choice you say
   ("two", "yes", "release/1.2") answers it; everything still shows in the

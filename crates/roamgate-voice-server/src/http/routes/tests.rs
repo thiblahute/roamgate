@@ -357,6 +357,66 @@ async fn keeps_what_the_front_does_with_answers_reported_with_it() {
 }
 
 #[tokio::test]
+async fn keeps_the_fronts_model_reported_with_it_opus_by_default() {
+    let model: Arc<Mutex<Option<String>>> = Arc::default();
+    let (read, write) = (model.clone(), model.clone());
+    let routes = routes(
+        Arc::new(FakeSpeaker::default()),
+        RoutesOptions {
+            companion: Arc::new(|| CompanionStatus {
+                route: true,
+                front: true,
+                epoch: None,
+            }),
+            front_model: Arc::new(move || lock(&read).clone()),
+            save_front_model: Arc::new(move |next| {
+                *lock(&write) = Some(next.to_owned());
+                Ok(())
+            }),
+            ..RoutesOptions::default()
+        },
+    );
+    let status = answer(&routes, Request::new("GET", "/api/voice")).await;
+    assert_eq!(status.body_json()["front_model"], "opus");
+    assert_eq!(
+        status.body_json()["front_models"],
+        json!([
+            {"id": "opus", "label": "Opus"},
+            {"id": "sonnet", "label": "Sonnet"},
+            {"id": "haiku", "label": "Haiku"},
+        ])
+    );
+    for bad in [json!("opus; rm"), json!("gpt-6"), json!(3), json!(null)] {
+        let refused = answer(&routes, settings(json!({"front_model": bad}))).await;
+        assert_eq!(refused.status, 400, "{bad}");
+    }
+    assert_eq!(*lock(&model), None);
+    let kept = answer(&routes, settings(json!({"front_model": " haiku "}))).await;
+    assert_eq!(kept.body_json(), json!({"front_model": "haiku"}));
+    let status = answer(&routes, Request::new("GET", "/api/voice")).await;
+    assert_eq!(status.body_json()["front_model"], "haiku");
+    let id = answer(&routes, settings(json!({"front_model": "claude-opus-5-5"}))).await;
+    assert_eq!(id.body_json(), json!({"front_model": "claude-opus-5-5"}));
+    let default = answer(&routes, settings(json!({"front_model": ""}))).await;
+    assert_eq!(default.body_json(), json!({"front_model": "opus"}));
+}
+
+#[tokio::test]
+async fn refuses_a_fronts_model_without_a_front() {
+    let routes = routes(
+        Arc::new(FakeSpeaker::default()),
+        RoutesOptions {
+            save_front_model: Arc::new(|_| panic!("kept without a front")),
+            ..RoutesOptions::default()
+        },
+    );
+    let status = answer(&routes, Request::new("GET", "/api/voice")).await;
+    assert!(status.body_json().get("front_model").is_none());
+    let refused = answer(&routes, settings(json!({"front_model": "opus"}))).await;
+    assert_eq!(refused.status, 409);
+}
+
+#[tokio::test]
 async fn keeps_the_longest_pause_reported_with_the_rest() {
     let speaker = Arc::new(FakeSpeaker::default());
     let routes = routes(speaker.clone(), RoutesOptions::default());
