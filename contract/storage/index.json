@@ -36,11 +36,18 @@
       "description": "the Claude mod hub's inbox",
       "status": "inventoried"
     },
+    "data:companion-proactive.json": {
+      "kind": "data",
+      "used_in": ["crates/roamgate-voice-server/src/companion/proactive.rs"],
+      "format": "json",
+      "description": "what the voice companion did on its own (companion_agent.proactive): {brief_day, last_sweep, for_you: [item ids waiting on the user at its last look], board_pending: [items], last_board_job, entries: [{id, kind, job, label, at, status, spoken?, answer?, error?, held?, seen}] (three days, 60 at most), brief: {day, at, spoken, answer, facts}}; rewritten whole through a rename; 0600",
+      "status": "inventoried"
+    },
     "data:companion-home": {
       "kind": "data",
       "used_in": ["crates/roamgate-voice-server/src/companion/agent.rs"],
       "format": "dir",
-      "description": "the voice companion's full agent home: its working folder, made on its first job (voice.json companion_agent.home moves it); 0700",
+      "description": "the voice companion's full agent home: its working folder, made on its first job (voice.json companion_agent.home moves it); 0700. Its proactive jobs write the day's facts in day/<YYYY-MM-DD>.json ({calendar, school, mail, messages} lists) and keep their notes of what they saw in proactive/seen.md",
       "status": "inventoried"
     },
     "data:connections.json": {

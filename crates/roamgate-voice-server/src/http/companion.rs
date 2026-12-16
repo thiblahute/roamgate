@@ -45,6 +45,7 @@ use crate::companion::front::{
 use crate::companion::images::{VOICE_IMAGE_HEADERS, upload_root, uploaded_images, voice_image};
 use crate::companion::memory::{CompanionMemory, MemoryKind, Note};
 use crate::companion::memory_files::CompanionMemoryFiles;
+use crate::companion::proactive::Proactive;
 use crate::companion::research::{VoiceResearch, research_context};
 use crate::companion::router::{RouteRequest, VoiceRoute, VoiceRouter, VoiceSessionInfo};
 use crate::companion::tools::{VoiceTools, tools_context};
@@ -204,6 +205,8 @@ pub struct CompanionOptions {
     pub memory_files: Option<CompanionMemoryFiles>,
     /// The jobs' answers nobody heard yet.
     pub waiting: Option<Arc<WaitingAnswers>>,
+    /// What the companion did on its own, and its last brief.
+    pub proactive: Option<Proactive>,
     pub speakers: Option<Arc<dyn Speakers>>,
     /// The light voice the call has ([`super::routes::light_voice`]).
     pub light_voice: Arc<dyn Fn() -> Option<String> + Send + Sync>,
@@ -236,6 +239,7 @@ impl Default for CompanionOptions {
             memory: None,
             memory_files: None,
             waiting: None,
+            proactive: None,
             speakers: None,
             light_voice: Arc::new(|| None),
             causes: Arc::new(TurnCauses::new(clock.clone())),
@@ -663,6 +667,9 @@ impl CompanionRoutes {
         if path.starts_with("/api/voice/answers") {
             return Some(self.answers(request));
         }
+        if path.starts_with("/api/voice/companion/proactive") {
+            return Some(self.proactive(request));
+        }
         Some(match (method, path) {
             ("POST", "/api/voice/companion/reset") => {
                 if !request.has_voice_header() {
@@ -905,6 +912,66 @@ impl CompanionRoutes {
                     memory.forget(&format!("{}: {}", named.name, named.description));
                 }
                 Answer::json(200, json!({ "deleted": file }))
+            }
+            _ => Answer::empty(405),
+        }
+    }
+
+    /// What the companion did on its own: GET its entries (newest last),
+    /// its last brief, its board and whether it runs; POST `/seen` marks
+    /// entries seen (`{ids}`), POST `/run` starts a brief or a sweep now
+    /// (`{kind}`).
+    fn proactive(&self, request: &Request) -> Answer {
+        let Some(proactive) = &self.0.proactive else {
+            return not_found("The companion does nothing on its own here.");
+        };
+        let body = || request.json_body();
+        match (request.method.as_str(), request.path.as_str()) {
+            ("GET", "/api/voice/companion/proactive") => {
+                let config = proactive.config();
+                Answer::json(
+                    200,
+                    json!({
+                        "enabled": config.as_ref().is_some_and(|(_, p)| p.enabled),
+                        "board": config.as_ref().map(|(agent, _)| agent.board.clone()),
+                        "entries": proactive.entries().iter().map(|e| e.to_json()).collect::<Vec<_>>(),
+                        "brief": proactive.brief().map(|b| b.to_json()),
+                    }),
+                )
+            }
+            ("POST", "/api/voice/companion/proactive/seen") => {
+                if !request.has_voice_header() {
+                    return needs_header();
+                }
+                let body = body();
+                let ids: Vec<&str> = body
+                    .as_ref()
+                    .and_then(|b| b.get("ids"))
+                    .and_then(Value::as_array)
+                    .map(|list| list.iter().filter_map(Value::as_str).collect())
+                    .unwrap_or_default();
+                Answer::json(200, json!({ "seen": proactive.seen(&ids) }))
+            }
+            ("POST", "/api/voice/companion/proactive/run") => {
+                if !request.has_voice_header() {
+                    return needs_header();
+                }
+                let kind = body()
+                    .and_then(|b| b.get("kind").and_then(Value::as_str).map(str::to_owned))
+                    .unwrap_or_default();
+                if kind != "brief" && kind != "sweep" {
+                    return Answer::error(400, r#"kind must be "brief" or "sweep"."#);
+                }
+                if proactive.config().is_none() {
+                    return Answer::error(
+                        409,
+                        "The companion's agent does not run: it needs a front, companion_mcp and companion_agent on.",
+                    );
+                }
+                match proactive.run_now(&kind) {
+                    Some(entry) => Answer::json(200, json!({ "entry": entry.to_json() })),
+                    None => Answer::error(503, "Too many jobs run now: try again in a moment."),
+                }
             }
             _ => Answer::empty(405),
         }

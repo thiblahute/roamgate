@@ -2245,9 +2245,56 @@ section of Preferences edits these settings and shows the table
 (`GET /api/voice/companion-agent`; `POST` `{companion_agent}` with the
 voice header keeps them, `null` restoring the defaults).
 
-A proactive companion (one that starts work on its own, from the calendar,
-mail or a schedule) would start its jobs through `VoiceTools::start_proactive`, as the
-front does, and so under the same policy: nothing for it is built yet.
+The agent has a Work board project of its own, `board` (`"life"` by
+default, letters, digits, `-` and `_`): it lists, adds, updates, closes
+and reopens items there alone (the `life_*` tools of `roamgate_work`, which
+refuse any item of another project, and declare the project on its first
+item). Every other board stays as without the agent: reading runs alone,
+a change waits for the user's yes.
+
+With the agent on, it also works on its own, as `"proactive"` in
+`companion_agent` sets (`false` turns it off):
+
+```json
+"companion_agent": {
+  "board": "life",
+  "proactive": {
+    "brief": "07:30",
+    "sweep_minutes": 60,
+    "quiet": { "from": "22:00", "to": "07:00" },
+    "sources": { "mail": true, "calendar": true, "messages": true,
+                 "school": true, "boards": true, "ci": false }
+  }
+}
+```
+
+- **The morning brief**, once a day at `brief` (local time; `false` for
+  none), or up to three hours later when Roamgate was not running: it
+  reads the sources, adds to its board what the user must not forget,
+  writes the day's facts (calendar, school, mail, messages) to
+  `day/<date>.json` in its home, and answers with the brief.
+- **A sweep** every `sweep_minutes` (10 to 1440; `0` for none) outside the
+  quiet hours (`quiet`, `false` for none, may cross midnight): it looks at
+  the sources for what is new since its notes (`proactive/seen.md` in its
+  home) and stays quiet when nothing is.
+- **Board events** (`sources.boards`): an item of any board that moves to
+  For you is looked at, at most every 15 minutes, out of the quiet hours,
+  batched; the job may prepare what the item needs but never answers or
+  changes it.
+
+The sources name what it reads with its MCP tools: mail, calendar,
+messages (WhatsApp, Matrix), school (Pronote), the boards, and CI (off by
+default). Each run is a job of the agent like a front's, through
+`VoiceTools::start_proactive`, under the same policy: anything outward
+waits for a yes, kept for 12 hours. Its reports say what happened, never
+which session or tool did it. A brief or a sweep with something to say is
+told in a notification that opens the Companion's **Today** view; what it
+did is kept in `<data>/companion-proactive.json` (the last 60 runs, at most
+three days, and the schedule) and shown once in the companion's
+conversation. `GET /api/voice/companion/proactive` gives the runs and the
+last brief; `POST .../proactive/seen` `{ids}` marks runs shown and `POST
+.../proactive/run` `{kind: "brief" | "sweep"}` starts one now (both with
+the voice header; 409 without the agent, 503 when too many jobs run).
 
 ### Voice calls
 
