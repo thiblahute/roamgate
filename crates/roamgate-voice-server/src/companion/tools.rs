@@ -308,9 +308,12 @@ pub fn job_decision(
     agent: Option<&CompanionAgentConfig>,
     approved: Option<&Approved>,
 ) -> (ToolDecision, Option<String>) {
-    let Some(agent) = agent.filter(|_| !tool.starts_with("mcp__")) else {
+    let Some(agent) = agent else {
         return (tool_decision(tool, input, policy, approved), None);
     };
+    if tool.starts_with("mcp__") {
+        return agent_mcp_decision(tool, input, policy, agent, approved);
+    }
     match agent::classify(tool, input, agent) {
         Verdict::Allow => (ToolDecision::Allow, None),
         Verdict::Ask(summary) => (held_unless_approved(tool, input, approved), Some(summary)),
@@ -320,6 +323,44 @@ pub fn job_decision(
             )),
             None,
         ),
+    }
+}
+
+/// What the agent may do with an MCP tool: the agent's `never` list
+/// refuses it; `companion_mcp.confirm` or the agent's `ask` list holds it;
+/// `companion_mcp.allow` runs it (a write or money still held, as
+/// [`tool_decision`]); one listed nowhere is decided by its name
+/// ([`agent::classify_mcp`]): a read runs alone, anything else is held.
+fn agent_mcp_decision(
+    tool: &str,
+    input: &Value,
+    policy: &CompanionMcpConfig,
+    agent: &CompanionAgentConfig,
+    approved: Option<&Approved>,
+) -> (ToolDecision, Option<String>) {
+    let in_list = |list: &[String]| list.iter().any(|pattern| matches_tool(pattern, tool));
+    if in_list(&agent.never) {
+        return (
+            ToolDecision::Deny(
+                "This tool is never used, even if asked: do not try another way. Stop and report it.".into(),
+            ),
+            None,
+        );
+    }
+    let label = tool_label(tool);
+    if in_list(policy.confirm_list()) || in_list(&agent.ask) {
+        return (
+            held_unless_approved(tool, input, approved),
+            Some(format!("Use {label}")),
+        );
+    }
+    if in_list(policy.allow_list()) {
+        return (tool_decision(tool, input, policy, approved), None);
+    }
+    match agent::classify_mcp(tool) {
+        Verdict::Allow => (ToolDecision::Allow, None),
+        Verdict::Ask(summary) => (held_unless_approved(tool, input, approved), Some(summary)),
+        Verdict::Never(reason) => (ToolDecision::Deny(reason), None),
     }
 }
 

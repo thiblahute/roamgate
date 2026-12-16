@@ -2111,3 +2111,77 @@ fn configured_tools_are_the_agent_with_a_data_folder_unless_turned_off() {
     );
     assert_eq!(none.0.get().unwrap().agent(), None);
 }
+
+#[test]
+fn the_agent_decides_an_unlisted_mcp_tool_by_its_kind() {
+    let mut agent = CompanionAgentConfig::defaults(std::path::Path::new("/data"));
+    agent.never = vec!["mcp__danger".into()];
+    agent.ask = vec!["mcp__zen-browser__get_cookies".into()];
+    let policy = CompanionMcpConfig {
+        allow: Some(vec!["mcp__spotify".into()]),
+        confirm: Some(vec!["mcp__zen-browser__find".into()]),
+        model: None,
+    };
+    let decide = |tool: &str| job_decision(tool, &json!({}), &policy, Some(&agent), None);
+    // Reading runs alone, as for the built-in tools.
+    for read in [
+        "mcp__zen-browser__tabs_context",
+        "mcp__zen-browser__read_page",
+        "mcp__claude_ai_Gmail__search_threads",
+        "mcp__pronote__homework",
+    ] {
+        assert_eq!(decide(read), (ToolDecision::Allow, None), "{read}");
+    }
+    // Acting on a page, writing or sending, money, or a name that says
+    // neither: held, with what it would do.
+    for (held, summary) in [
+        (
+            "mcp__zen-browser__navigate",
+            "Act on a page or an app: zen-browser navigate",
+        ),
+        (
+            "mcp__zen-browser__computer",
+            "Act on a page or an app: zen-browser computer",
+        ),
+        (
+            "mcp__zen-browser__javascript_tool",
+            "Act on a page or an app: zen-browser javascript_tool",
+        ),
+        (
+            "mcp__whatsapp__send_message",
+            "Change or send something: whatsapp send_message",
+        ),
+        ("mcp__shop__checkout", "Spend money: shop checkout"),
+        ("mcp__thing__frobnicate", "Use thing frobnicate"),
+    ] {
+        assert_eq!(
+            decide(held),
+            (ToolDecision::Hold, Some(summary.to_owned())),
+            "{held}"
+        );
+    }
+    // The lists still win: confirm and ask hold, never refuses, allow runs
+    // (a write it allows still held).
+    assert_eq!(decide("mcp__zen-browser__find").0, ToolDecision::Hold);
+    assert_eq!(
+        decide("mcp__zen-browser__get_cookies").0,
+        ToolDecision::Hold
+    );
+    assert!(matches!(
+        decide("mcp__danger__list").0,
+        ToolDecision::Deny(_)
+    ));
+    assert_eq!(decide("mcp__spotify__play").0, ToolDecision::Allow);
+    // Without the agent, a tool listed nowhere is still refused.
+    assert!(matches!(
+        job_decision(
+            "mcp__zen-browser__tabs_context",
+            &json!({}),
+            &policy,
+            None,
+            None
+        )
+        .0,
+        ToolDecision::Deny(_)
+    ));
+}
