@@ -6,8 +6,9 @@
 //!   with a voice library, `low_gpu` when the call has the light voice,
 //!   `debug` with ROAMGATE_VOICE_DEBUG set, and what the companion layer
 //!   adds ([`CompanionStatus`]).
-//! - POST /api/voice/settings: `{speech_rate}`, `{max_pause_ms}` and
-//!   `{front_mode}`, kept in voice.json.
+//! - POST /api/voice/settings: `{speech_rate}`, `{max_pause_ms}`,
+//!   `{front_mode}` and, with a front, `{front_model}` (a Claude Code
+//!   alias or Claude model id, empty for Opus), kept in voice.json.
 //! - GET /api/voice/companion-agent: the companion's full agent settings
 //!   (voice.json `companion_agent` with its defaults), the defaults, the
 //!   policy's rules and the harnesses it may run on; POST
@@ -238,6 +239,9 @@ pub struct AgentSettings {
 pub type HarnessStatus =
     Arc<dyn Fn(roamgate_harness::Harness, Option<String>) -> BoxFuture<Value> + Send + Sync>;
 
+/// Keeps the front's model in voice.json, or why not.
+pub type SaveFrontModel = Arc<dyn Fn(&str) -> Result<(), String> + Send + Sync>;
+
 /// What the routes work with; unset parts are Bun's defaults.
 pub struct RoutesOptions {
     /// The companion's full agent settings, when kept.
@@ -247,6 +251,10 @@ pub struct RoutesOptions {
     /// What the front does with answers (voice.json `front_mode`).
     pub mode: Arc<dyn Fn() -> Option<FrontMode> + Send + Sync>,
     pub save_mode: Arc<dyn Fn(FrontMode) -> Result<(), String> + Send + Sync>,
+    /// The front's model (voice.json `front_model`), and keeping another:
+    /// what was kept, or why not.
+    pub front_model: Arc<dyn Fn() -> Option<String> + Send + Sync>,
+    pub save_front_model: SaveFrontModel,
     /// The call the helper runs now (voice-socket.ts).
     pub current_call: CurrentCall,
     /// Who the low-GPU profile is on for, None off.
@@ -270,6 +278,8 @@ impl Default for RoutesOptions {
             companion: Arc::new(CompanionStatus::default),
             mode: Arc::new(|| None),
             save_mode: Arc::new(|_| Ok(())),
+            front_model: Arc::new(|| None),
+            save_front_model: Arc::new(|_| Ok(())),
             current_call: Arc::new(|| None),
             low_gpu: Arc::new(|| None),
             debug: Arc::new(|| {
@@ -360,6 +370,14 @@ impl VoiceRoutes {
             status.insert("front".into(), json!(true));
             let mode = (self.options.mode)().unwrap_or(FrontMode::Companion);
             status.insert("front_mode".into(), json!(mode.as_str()));
+            let model = (self.options.front_model)()
+                .unwrap_or_else(|| crate::config::DEFAULT_FRONT_MODEL.to_owned());
+            status.insert("front_model".into(), json!(model));
+            let models: Vec<Value> = roamgate_harness::models::CLAUDE_CODE_MODELS
+                .iter()
+                .map(|(id, label)| json!({"id": id, "label": label}))
+                .collect();
+            status.insert("front_models".into(), Value::Array(models));
             if let Some(epoch) = companion.epoch {
                 status.insert("companion_epoch".into(), js::number(epoch));
             }
@@ -395,6 +413,26 @@ impl VoiceRoutes {
                 .and_then(Value::as_object)
                 .and_then(|body| body.get(key))
         };
+        if let Some(wanted) = field("front_model") {
+            if !(self.options.companion)().front {
+                return Answer::error(409, "front_model needs a voice front (voice.json).");
+            }
+            let Some(model) = wanted.as_str().and_then(crate::config::front_model_choice) else {
+                return Answer::error(
+                    400,
+                    "front_model must be one of Claude Code's models (opus, sonnet, haiku) or a Claude model's id.",
+                );
+            };
+            if let Err(message) = (self.options.save_front_model)(&model) {
+                return Answer::error(500, message);
+            }
+            if ["speech_rate", "front_mode", "max_pause_ms"]
+                .iter()
+                .all(|key| field(key).is_none())
+            {
+                return Answer::json(200, json!({ "front_model": model }));
+            }
+        }
         if let Some(pause) = field("max_pause_ms") {
             let valid = pause
                 .as_f64()

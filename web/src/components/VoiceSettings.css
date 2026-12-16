@@ -198,7 +198,8 @@
 .voice-settings-rename input,
 .voice-new-field input,
 .voice-settings-language select,
-.voice-settings-hear-in select {
+.voice-settings-hear-in select,
+.voice-settings-voice-model select {
   min-width: 0;
   padding: 7px 10px;
   border: 1px solid var(--border);
@@ -297,6 +298,25 @@
 .voice-settings-companion-name input {
   flex: 0 1 220px;
   min-width: 0;
+}
+
+/* The voice front's model: a select, its hint below. */
+.voice-settings-voice-model {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  font-size: 13px;
+}
+
+.voice-settings-voice-model > label {
+  font-weight: 650;
+}
+
+.voice-settings-voice-model > .voice-settings-note {
+  flex-basis: 100%;
+  margin: 0;
 }
 
 /* ===== a new voice ===== */
