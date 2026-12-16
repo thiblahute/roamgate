@@ -403,6 +403,151 @@ pub fn spends_by_name(tool: &str) -> bool {
         .any(|word| MONEY_WORDS.contains(&word))
 }
 
+/// Words in an MCP tool's name that mean it only reads: run alone by the
+/// agent when the tool is in no list and nothing else in its name acts.
+pub const READ_WORDS: [&str; 58] = [
+    "get",
+    "list",
+    "search",
+    "read",
+    "find",
+    "fetch",
+    "query",
+    "context",
+    "status",
+    "screenshot",
+    "snapshot",
+    "show",
+    "view",
+    "info",
+    "describe",
+    "count",
+    "lookup",
+    "check",
+    "history",
+    "inspect",
+    "whoami",
+    "recent",
+    "saved",
+    "top",
+    "devices",
+    "contacts",
+    "messages",
+    "message",
+    "threads",
+    "thread",
+    "labels",
+    "logs",
+    "events",
+    "calendar",
+    "calendars",
+    "homework",
+    "grades",
+    "timetable",
+    "news",
+    "rooms",
+    "playlists",
+    "items",
+    "playing",
+    "played",
+    "children",
+    "discussions",
+    "discussion",
+    "absences",
+    "evaluations",
+    "files",
+    "content",
+    "metadata",
+    "permissions",
+    "revisions",
+    "chats",
+    "receipts",
+    "results",
+    "text",
+];
+
+/// Words in an MCP tool's name that mean it acts, on a page (browser
+/// control) or on something running: held like a write.
+pub const ACT_WORDS: [&str; 39] = [
+    "navigate",
+    "click",
+    "type",
+    "fill",
+    "form",
+    "input",
+    "javascript",
+    "evaluate",
+    "execute",
+    "run",
+    "upload",
+    "press",
+    "drag",
+    "hover",
+    "scroll",
+    "select",
+    "close",
+    "open",
+    "switch",
+    "resize",
+    "emulate",
+    "computer",
+    "dialog",
+    "goto",
+    "back",
+    "reload",
+    "tap",
+    "swipe",
+    "install",
+    "launch",
+    "kill",
+    "set",
+    "play",
+    "pause",
+    "next",
+    "previous",
+    "resume",
+    "transfer",
+    "volume",
+];
+
+/// An MCP tool's name after its server, split in lowercase words.
+fn mcp_words(tool: &str) -> Vec<String> {
+    let name = match tool
+        .strip_prefix("mcp__")
+        .and_then(|rest| rest.split_once("__"))
+    {
+        Some((_, name)) => name,
+        None => tool,
+    };
+    name.to_lowercase()
+        .split(|c: char| !c.is_ascii_alphabetic())
+        .filter(|word| !word.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+/// What the agent may do with an MCP tool voice.json's `companion_mcp`
+/// lists nowhere, by its name: a read runs alone; money, a write, a send
+/// or an action (browser control: navigate, click, type...) is asked, and
+/// so is a name that says neither.
+pub fn classify_mcp(tool: &str) -> Verdict {
+    let words = mcp_words(tool);
+    let label = super::tools::tool_label(tool);
+    if spends_by_name(tool) {
+        return Verdict::Ask(format!("Spend money: {label}"));
+    }
+    if super::tools::writes_by_name(tool) {
+        return Verdict::Ask(format!("Change or send something: {label}"));
+    }
+    if words.iter().any(|word| ACT_WORDS.contains(&word.as_str())) {
+        return Verdict::Ask(format!("Act on a page or an app: {label}"));
+    }
+    if words.iter().any(|word| READ_WORDS.contains(&word.as_str())) {
+        return Verdict::Allow;
+    }
+    Verdict::Ask(format!("Use {label}"))
+}
+
 static ATTRIBUTION: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r"(?i)co-authored-by:\s*claude|generated with \[?claude|claude\.ai/code|noreply@anthropic\.com|claude-session:",

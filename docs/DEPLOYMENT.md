@@ -2224,6 +2224,14 @@ decides each built-in call by kind, not the model:
 | Force pushes           | never | `git push --force`, `-f`, `--force-with-lease`, `+refspec`                                                                              |
 | Claude attribution     | never | `Co-Authored-By: Claude`, "Generated with Claude Code" or a session link in a commit, a merge request or an issue                       |
 
+An MCP tool `companion_mcp` lists nowhere is decided by its name the
+same way: a read (get, list, search, read, context, screenshot, a
+browser's tab list...) runs alone; money, a write or a send, an action on
+a page or an app (browser control: navigate, click, type, javascript...)
+and a name that says neither are asked. `companion_mcp.confirm` and the
+agent's `ask` hold a tool they name, its `never` refuses it, and
+`companion_mcp.allow` runs it as without the agent.
+
 A command line is judged whole: each command of a pipe or a list, what
 `$(...)`, backticks, `bash -c` and `xargs` run, and where each `cd` leads;
 the strongest kind wins. What asks is held as an MCP `confirm` tool is,
