@@ -8,7 +8,7 @@
   },
   "reply": {
     "type": "object",
-    "description": "Ranger's section of settings.json: the account its Claude Code runs on (null: the default profile on your own sign-in, which the account chain moves; an account is never moved), whether its session is reachable from the Claude app (Remote Control), and the Claude account profiles it can run on.",
+    "description": "Ranger's section of settings.json: the account its Claude Code runs on (null: the default profile on your own sign-in, which the account chain moves; an account is never moved), whether its session is reachable from the Claude app (Remote Control), and the Claude account profiles it can run on, and for each ACP harness Ranger may run on the profile it runs with and those it could.",
     "properties": {
       "account": {
         "type": ["string", "null"]
@@ -21,10 +21,30 @@
         "items": {
           "type": "string"
         }
+      },
+      "harnesses": {
+        "type": "object",
+        "description": "For each ACP harness Ranger may run on (maki; AGY is never offered, its built-in tools cannot be turned off): the settings.json profile it runs with (null: as installed) and the profiles that run its agent.",
+        "additionalProperties": {
+          "type": "object",
+          "properties": {
+            "profile": {
+              "type": ["string", "null"]
+            },
+            "profiles": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": ["profile", "profiles"]
+        }
       }
     },
     "additionalProperties": false,
-    "required": ["account", "remote_control", "accounts"]
+    "required": ["account", "remote_control", "accounts", "harnesses"]
   },
   "status": "typed"
 }

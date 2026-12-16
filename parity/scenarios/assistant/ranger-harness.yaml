@@ -1,0 +1,128 @@
+name: Ranger runs on maki with only its own tools, its profile as settings.ranger names it
+family: assistant
+description: >
+  settings.ranger.get lists maki's profiles; settings.ranger.update keeps
+  the one Ranger runs maki with (settings.json ranger.harness_profiles),
+  refusing one that runs another agent. The catalog lists maki with the
+  models `maki models` names and AGY as not offered. A Ranger turn on maki
+  runs `maki --append-system-prompt ... --allowed-tools todo_write acp`
+  with the profile's environment, in Ranger's own folder, and its answer
+  is Ranger's.
+platforms: [linux, macos]
+server:
+  herdr: false
+  start: false
+  herdrs:
+    healthy:
+      endpoint: true
+      workspaces:
+        - workspace_id: w1
+          label: Ranger workspace
+          worktree:
+            {
+              repo_key: workspace,
+              repo_name: workspace,
+              repo_root: "${ROOT}/workspace",
+              checkout_path: "${ROOT}/workspace",
+              is_linked_worktree: false,
+            }
+  env:
+    ROAMGATE_CONNECTIONS_PATH: "${ROOT}/connections.json"
+    ROAMGATE_ASSISTANT_DIR: "${ROOT}/ranger"
+    PARITY_FAKE_ENV_KEYS: MAKI_PROVIDER
+  files:
+    "${ROOT}/connections.json":
+      mode: "0600"
+      json:
+        version: 1
+        default_connection_id: healthy
+        profiles:
+          - {
+              id: healthy,
+              label: Healthy,
+              type: local,
+              control_socket_path: "${HERDR_healthy_CONTROL}",
+              client_socket_path: "${HERDR_healthy_CLIENT}",
+              auto_connect: true,
+            }
+    .claude/settings.json: { json: {} }
+    .config/roamgate/settings.json:
+      mode: "0600"
+      json:
+        version: 1
+        profiles:
+          list:
+            - { name: Work maki, agent: maki, env: { MAKI_PROVIDER: work } }
+            - { name: Perso, agent: claude, account: { id: perso } }
+          default: Claude
+  fakes:
+    maki:
+      # `maki models`.
+      default: { stdout: "team/kimi-k3\nteam/glm-5p2\n" }
+      model: team/glm-5p2
+      models: [team/kimi-k3, team/glm-5p2]
+      modes: [build, plan]
+      turns:
+        - - {
+              jsonrpc: "2.0",
+              method: session/update,
+              params:
+                {
+                  sessionId: "{{session_id}}",
+                  update:
+                    {
+                      sessionUpdate: agent_message_chunk,
+                      content: { type: text, text: "Ranger on {{model}}." },
+                    },
+                },
+            }
+steps:
+  - sh: chmod 700 ranger 2>/dev/null; mkdir -p workspace
+  - start: {}
+  - login: {}
+  - connect: {}
+  - call: settings.ranger.get
+    reply:
+      {
+        account: null,
+        remote_control: false,
+        accounts: [Perso],
+        harnesses: { maki: { profile: null, profiles: [Work maki] } },
+      }
+  - call: settings.ranger.update
+    params: { harness_profile: { harness: maki, profile: Perso } }
+    error:
+      {
+        message: 'settings.ranger.update takes account (a Claude account profile''s name, or null for your own sign-in), remote_control (a boolean) and harness_profile ({harness: "maki", profile: a maki profile''s name or null})',
+      }
+  - call: settings.ranger.update
+    params: { harness_profile: { harness: maki, profile: work maki } }
+    reply:
+      { harnesses: { maki: { profile: Work maki, profiles: [Work maki] } } }
+  - assert_file:
+      path: .config/roamgate/settings.json
+      json: { ranger: { harness_profiles: { maki: Work maki } } }
+  - call: connections.connect
+    params: { id: healthy }
+    reply: { state: ready }
+  - call: bridge.assistant.configure
+    params:
+      {
+        config:
+          {
+            provider: maki,
+            model: team/kimi-k3,
+            credential_source: assistant,
+            allowed_workspaces: [{ connection_id: healthy, workspace_id: w1 }],
+          },
+      }
+    reply: { config: { provider: maki, model: team/kimi-k3 } }
+    retry: 10000
+  - call: bridge.assistant.send
+    params: { text: Which harness are you on?, request_id: harness-question }
+  - fake_calls:
+      program: maki
+      argv_match: "--allowed-tools todo_write acp -m team/kimi-k3$"
+      count: 1
+      calls: [{ env: { MAKI_PROVIDER: work } }]
+    within_ms: 20000

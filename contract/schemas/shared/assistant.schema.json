@@ -770,6 +770,10 @@
                 },
                 "required": ["base_url", "api"],
                 "additionalProperties": false
+              },
+              "detail": {
+                "type": "string",
+                "description": "Why a harness is not usable now, or not offered for Ranger."
               }
             },
             "required": ["id", "label", "methods", "configured"],

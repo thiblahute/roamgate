@@ -3,12 +3,31 @@ import type { AssistantRemoteControl } from "../../../shared/assistant";
 import { bridge } from "../api";
 import { ThemedSelect } from "./ThemedSelect";
 
+/** An ACP harness's profile in Ranger's section: the one it runs with
+ * (null: as installed) and those it could. */
+export type RangerHarnessProfile = {
+  profile: string | null;
+  profiles: string[];
+};
+
 /** Ranger's section of settings.json (`settings.ranger.get`). */
 export type RangerSettings = {
   account: string | null;
   remote_control: boolean;
   accounts: string[];
+  /** By harness id (maki); absent on older bridges. */
+  harnesses?: Record<string, RangerHarnessProfile>;
 };
+
+function isHarnessProfile(value: unknown): value is RangerHarnessProfile {
+  const entry = value as Partial<RangerHarnessProfile> | null;
+  return (
+    !!entry &&
+    (entry.profile === null || typeof entry.profile === "string") &&
+    Array.isArray(entry.profiles) &&
+    entry.profiles.every((name) => typeof name === "string")
+  );
+}
 
 const OWN_SIGN_IN = "";
 
@@ -19,13 +38,18 @@ export function parseRangerSettings(value: unknown): RangerSettings {
     (reply.account !== null && typeof reply.account !== "string") ||
     typeof reply.remote_control !== "boolean" ||
     !Array.isArray(reply.accounts) ||
-    reply.accounts.some((name) => typeof name !== "string")
+    reply.accounts.some((name) => typeof name !== "string") ||
+    (reply.harnesses !== undefined &&
+      (typeof reply.harnesses !== "object" ||
+        reply.harnesses === null ||
+        !Object.values(reply.harnesses).every(isHarnessProfile)))
   )
     throw new Error("Invalid Ranger settings");
   return {
     account: reply.account,
     remote_control: reply.remote_control,
     accounts: reply.accounts,
+    ...(reply.harnesses ? { harnesses: reply.harnesses } : {}),
   };
 }
 

@@ -12,6 +12,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import {
   CLAUDE_CODE_PROVIDER,
+  isHarnessProvider,
   type AssistantAuthState,
   type AssistantConfig,
   type AssistantSnapshot,
@@ -25,6 +26,7 @@ import {
 import { useSystemBack } from "../systemBack";
 import { AssistantModelForm } from "./AssistantModelForm";
 import { RangerClaudeSettings } from "./RangerClaudeSettings";
+import { RangerHarnessSettings } from "./RangerHarnessSettings";
 import type { AssistantSettingsFields } from "./AssistantSettings";
 import { ThemedSelect } from "./ThemedSelect";
 
@@ -36,16 +38,25 @@ const credentialSources = [
   },
   {
     value: "pi",
-    label: "Shared Pi credentials",
-    detail: "Read and write Pi's saved credentials",
+    label: "The pi coding agent's",
+    detail:
+      "Read and write the logins, API keys and models pi keeps in ~/.pi/agent",
   },
 ];
 
-function credentialStatus(provider: AssistantSnapshot["providers"][number]) {
+export function credentialStatus(
+  provider: AssistantSnapshot["providers"][number],
+) {
   if (provider.id === CLAUDE_CODE_PROVIDER)
     return provider.configured
-      ? "Uses the sign-in of claude on the bridge"
+      ? "Harness: Claude Code, with the sign-in of claude on the bridge"
       : "The claude command was not found on the bridge";
+  if (isHarnessProvider(provider.id)) {
+    if (provider.detail) return provider.detail;
+    return provider.configured
+      ? `Harness: ${provider.label} on the bridge, its calls decided by Roamgate`
+      : `${provider.label} is not available on the bridge`;
+  }
   if (!provider.configured) return "No saved credentials";
   return provider.credential_method === "oauth"
     ? "Saved login (OAuth)"
@@ -239,11 +250,15 @@ export function AssistantModelSettings({
   const provider = snapshot.providers.find(
     (item) => item.id === config.provider,
   );
-  // Saved credentials first, then the long tail of providers to sign in to.
+  // The harnesses first (Claude Code, maki, AGY), then saved credentials,
+  // then the long tail of providers to sign in to.
+  const harness = (item: { id: string }) =>
+    item.id === CLAUDE_CODE_PROVIDER || isHarnessProvider(item.id);
   const providerOptions = [
-    ...snapshot.providers.filter((item) => item.configured),
+    ...snapshot.providers.filter(harness),
+    ...snapshot.providers.filter((item) => !harness(item) && item.configured),
     ...snapshot.providers
-      .filter((item) => !item.configured)
+      .filter((item) => !harness(item) && !item.configured)
       .sort((a, b) => a.label.localeCompare(b.label)),
   ].map((item) => ({
     value: item.id,
@@ -352,8 +367,8 @@ export function AssistantModelSettings({
                   <strong>Credential source</strong>
                   <span>
                     {config.credential_source === "pi"
-                      ? "Ranger and Pi share logins, API keys and custom models on this bridge."
-                      : "Ranger keeps its own logins, API keys and custom models on this bridge."}
+                      ? "For models Ranger reaches directly: the logins, API keys and custom models the pi coding agent keeps in ~/.pi/agent on this bridge."
+                      : "For models Ranger reaches directly: Ranger keeps its own logins, API keys and custom models on this bridge."}
                   </span>
                 </div>
                 <ThemedSelect
@@ -387,7 +402,7 @@ export function AssistantModelSettings({
                 </span>
                 <div className="config-item-copy">
                   <div className="assistant-provider-heading">
-                    <strong>Provider</strong>
+                    <strong>Harness or provider</strong>
                     <button
                       type="button"
                       className="assistant-icon-button"
@@ -405,7 +420,7 @@ export function AssistantModelSettings({
                   <span className="assistant-provider-status">
                     {provider
                       ? credentialStatus(provider)
-                      : "Choose a service to see its available models."}
+                      : "Choose a harness (Claude Code, maki) or a model provider to see its models."}
                   </span>
                 </div>
                 <div className="assistant-provider-controls">
@@ -554,58 +569,66 @@ export function AssistantModelSettings({
                   />
                 </div>
               ) : null}
-              <div className="config-preference-row assistant-custom-models">
-                <span className="config-item-icon">
-                  <Boxes aria-hidden="true" />
-                </span>
-                <div className="config-item-copy">
-                  <strong>Custom models</strong>
-                  <span>
-                    {customEndpoint
-                      ? `${provider?.label ?? config.provider} · ${endpointHost(customEndpoint.base_url)}`
-                      : "Connect an OpenAI- or Anthropic-compatible endpoint."}
+              {isHarnessProvider(config.provider) ? null : (
+                <div className="config-preference-row assistant-custom-models">
+                  <span className="config-item-icon">
+                    <Boxes aria-hidden="true" />
                   </span>
-                </div>
-                <div className="assistant-custom-actions">
-                  {customEndpoint && config.model ? (
+                  <div className="config-item-copy">
+                    <strong>Custom models</strong>
+                    <span>
+                      {customEndpoint
+                        ? `${provider?.label ?? config.provider} · ${endpointHost(customEndpoint.base_url)}`
+                        : "Connect an OpenAI- or Anthropic-compatible endpoint."}
+                    </span>
+                  </div>
+                  <div className="assistant-custom-actions">
+                    {customEndpoint && config.model ? (
+                      <button
+                        type="button"
+                        className="ghost"
+                        aria-label="Edit custom models"
+                        title={`Edit ${config.model} and its supported efforts`}
+                        data-settings-return="edit"
+                        disabled={settingsLocked}
+                        onClick={() => {
+                          settingsReturnTarget.current = "edit";
+                          setModelEditor("edit");
+                        }}
+                      >
+                        Edit
+                      </button>
+                    ) : null}
                     <button
                       type="button"
-                      className="ghost"
-                      aria-label="Edit custom models"
-                      title={`Edit ${config.model} and its supported efforts`}
-                      data-settings-return="edit"
+                      aria-label="Add custom models"
+                      title={
+                        customEndpoint
+                          ? "Add model IDs to this endpoint or a new one"
+                          : "Connect a compatible endpoint"
+                      }
+                      data-settings-return="add"
                       disabled={settingsLocked}
                       onClick={() => {
-                        settingsReturnTarget.current = "edit";
-                        setModelEditor("edit");
+                        settingsReturnTarget.current = "add";
+                        setModelEditor("add");
                       }}
                     >
-                      Edit
+                      <Plus size={14} aria-hidden="true" /> Add models
                     </button>
-                  ) : null}
-                  <button
-                    type="button"
-                    aria-label="Add custom models"
-                    title={
-                      customEndpoint
-                        ? "Add model IDs to this endpoint or a new one"
-                        : "Connect a compatible endpoint"
-                    }
-                    data-settings-return="add"
-                    disabled={settingsLocked}
-                    onClick={() => {
-                      settingsReturnTarget.current = "add";
-                      setModelEditor("add");
-                    }}
-                  >
-                    <Plus size={14} aria-hidden="true" /> Add models
-                  </button>
+                  </div>
                 </div>
-              </div>
+              )}
             </fieldset>
           </section>
           {config.provider === CLAUDE_CODE_PROVIDER ? (
             <RangerClaudeSettings remote={snapshot.remote_control} />
+          ) : null}
+          {isHarnessProvider(config.provider) && provider?.configured ? (
+            <RangerHarnessSettings
+              harness={config.provider}
+              label={provider.label}
+            />
           ) : null}
           {provider?.configured ? children : null}
         </>

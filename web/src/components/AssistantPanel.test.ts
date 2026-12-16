@@ -3110,7 +3110,7 @@ test("assistant uses saved workspace permissions, sends from the shared chat, an
       }),
       expect.objectContaining({
         value: "pi",
-        label: "Shared Pi credentials",
+        label: "The pi coding agent's",
         detail: "Switching clears the provider and model",
       }),
     ]);
