@@ -5,7 +5,8 @@ description: >
   companion_agent): Claude Code with its built-in tools, on Opus, in its
   home, every command and edit sent to Roamgate. A command writing in its
   home runs alone; a git push is held for the user's yes with a one-line
-  summary; a force push is refused. GET /api/voice/companion-agent gives
+  summary; a force push is refused; an MCP tool companion_mcp lists
+  nowhere is decided by its kind (a read, a browser's tab list, runs). GET /api/voice/companion-agent gives
   the settings with their defaults and the policy's rules; POST keeps
   them, refuses a bad one, and null brings the defaults back.
 server:
@@ -34,6 +35,18 @@ server:
               }
         - match: "write the idea and publish it"
           turn:
+            - {
+                type: control_request,
+                request_id: perm-0,
+                request:
+                  {
+                    subtype: can_use_tool,
+                    tool_name: mcp__zen-browser__tabs_context,
+                    input: {},
+                    tool_use_id: toolu_0,
+                  },
+              }
+            - { $await_response: true }
             - {
                 type: control_request,
                 request_id: perm-1,
@@ -128,6 +141,7 @@ steps:
             status: done,
             steps:
               [
+                Using zen-browser tabs_context,
                 Using Bash,
                 "Refused: Bash",
                 "Waiting for your OK: Push to a remote: git push origin main",
