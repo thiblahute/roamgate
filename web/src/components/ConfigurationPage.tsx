@@ -34,6 +34,7 @@ import { NodeRedirectSettings } from "./NodeRedirectSettings";
 import { SitesWeWorkOnSettings } from "./SitesWeWorkOnSettings";
 import { SpeechSettings } from "./SpeechSettings";
 import { AgentIntegrationsSettings } from "./AgentIntegrationsSettings";
+import { CompanionAgentSettings } from "./CompanionAgentSettings";
 import { AgentAutoRenameSettings } from "./AgentAutoRenameSettings";
 import { AutoSyncRepositoriesSettings } from "./AutoSyncRepositoriesSettings";
 import {
@@ -158,6 +159,8 @@ export function ConfigurationPage({
     Behavior:
       "Preferences apply to this browser. Push delivery preferences apply to this device.",
     Speech: "Choose a voice, speech engine and dictation settings.",
+    Companion:
+      "The voice companion's full agent: where it works and what it may do without asking you.",
     "Keyboard shortcuts":
       "Presets sync across browsers connected to this Roamgate server.",
     "Mobile terminal shortcuts":
@@ -204,6 +207,8 @@ export function ConfigurationPage({
             }
           />
         );
+      case "Companion":
+        return <CompanionAgentSettings />;
       case "Models & credentials":
       case "Workspace access":
         return <AssistantSettings section={section} />;

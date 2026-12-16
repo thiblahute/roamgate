@@ -6,6 +6,32 @@ version with the inventory digest the check computes (`inventory: <sha256>`,
 also in `contract.json`), what changed, and the family it concerns, so the
 Rust owner of that family can take it over.
 
+## 1.135
+
+inventory: 6249cfecdce991949147a8a2786e14c2dd64c3230c5994c496cfebd5ebc46a49
+
+The voice companion as a full agent.
+
+- voice.json `companion_agent` (`enabled`, `home`, `scratch`, `model`,
+  `effort`, `minutes`, `ask`, `never`; `false` for off): with a front and
+  `companion_mcp`, each tool job is a full agent by default: Claude Code
+  with its built-in tools (Bash, Read, Edit, Write, Glob, Grep, WebSearch,
+  WebFetch, Task and their kin), on Opus at medium effort, in its home
+  (`<data>/companion-home` by default, made 0700), for up to 30 minutes.
+  Every command and edit is sent to Roamgate, which decides it by kind:
+  reading, work in its home and scratch folders, the web and its own
+  subagents run alone; anything public or sent as the user, money, files
+  outside its home, other repositories, system changes and other
+  processes are held for the user's yes, with a one-line `summary` on the
+  held call (`/api/voice/tools`' `held`: `{tool, input, summary?}`, now
+  in its schema); pruning worktrees, force pushes
+  and Claude attribution are never done. Family: voice.
+- http `GET /api/voice/companion-agent`: the settings with their
+  defaults, the defaults and the policy's rules; `POST` keeps
+  `companion_agent` (null for the defaults, false for off; voice header;
+  a bad setting is a 400). Family: voice.
+- storage `data:companion-home`: the agent's working folder.
+
 ## 1.134
 
 inventory: 9ed855976f72d628ea61c17ca7249ecaa199a50c14dda43ce96f6818baa1e8e9

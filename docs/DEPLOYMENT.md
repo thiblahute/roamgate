@@ -2172,6 +2172,75 @@ at once, each for at most 2 minutes. `GET /api/voice/tools` lists the
 jobs, `?job=` gives one, `POST /api/voice/tools/cancel` `{job?}` stops one
 or all.
 
+#### The companion as a full agent
+
+With `"companion_mcp"` set, each tool job is also, by default, a full
+agent (`crates/roamgate-voice-server/src/companion/agent.rs`): Claude Code
+with its built-in tools (`Bash`, `Read`, `Edit`, `Write`, `NotebookEdit`,
+`Glob`, `Grep`, `WebSearch`, `WebFetch`, `Task` and its subagents,
+`Monitor`, `ToolSearch`) besides the MCP tools above, in its own working
+folder, with the agent's system prompt. Its settings add `ask` rules for
+`Bash`, `Edit`, `Write`, `NotebookEdit`, `Monitor` and `WebFetch`, so
+every command and edit comes to Roamgate whatever a settings file allows;
+each command starts in the home (`CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR`),
+and Claude Code's own attribution is off. voice.json's
+`"companion_agent"` sets it (all optional; `false` turns it off, the jobs
+then being the MCP-only ones above):
+
+```json
+"companion_agent": {
+  "enabled": true,
+  "home": "~/.config/roamgate/companion-home",
+  "scratch": ["/tmp"],
+  "model": "opus",
+  "effort": "medium",
+  "minutes": 30,
+  "ask": ["docker *"],
+  "never": ["rm -rf *"]
+}
+```
+
+`home` (`<data>/companion-home` by default, made 0700 on the first job) is
+its working folder; `scratch` the other folders it may change alone (the
+system's temporary folder by default). It runs on `model` (Opus by
+default; `companion_mcp.model` is then not used) at `effort` (`low`,
+`medium`, `high` or `max`), for at most `minutes` (1 to 1440). Roamgate
+decides each built-in call by kind, not the model:
+
+| Kind                   | Runs  | For example                                                                                                                             |
+| ---------------------- | ----- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Reading                | alone | any file, `git log`, `git diff`, listings, `gh pr list`                                                                                 |
+| Local work             | alone | commands, notes and edits in its home and scratch folders                                                                               |
+| The web                | alone | web search, fetching a page, downloads into its home                                                                                    |
+| Its own helpers        | alone | subagents, its task list                                                                                                                |
+| CI                     | alone | `glab ci retry`, `gh run rerun`, `gh workflow run`                                                                                      |
+| Public or as the user  | asks  | `git push`, `gh`/`glab` create, edit, comment, close, merge, `gh api`/`glab api` writes, `curl` posting data, mail and message programs |
+| Money                  | asks  | an MCP tool whose name says pay, buy, purchase, checkout, order...                                                                      |
+| Files outside its home | asks  | `rm`, `mv`, `cp`, `>` redirections, `sed -i`, `Edit`/`Write` there; a path only known when it runs                                      |
+| Other repositories     | asks  | an edit, a git change or any other command in another repository or worktree                                                            |
+| The system             | asks  | `sudo`, `host-spawn`, `systemctl` changes, package installs, `ssh`, system settings                                                     |
+| Other processes        | asks  | `kill` of a process it did not start (`kill %1` and `$!` run), `pkill`, `killall`                                                       |
+| Pruning worktrees      | never | `git worktree prune`                                                                                                                    |
+| Force pushes           | never | `git push --force`, `-f`, `--force-with-lease`, `+refspec`                                                                              |
+| Claude attribution     | never | `Co-Authored-By: Claude`, "Generated with Claude Code" or a session link in a commit, a merge request or an issue                       |
+
+A command line is judged whole: each command of a pipe or a list, what
+`$(...)`, backticks, `bash -c` and `xargs` run, and where each `cd` leads;
+the strongest kind wins. What asks is held as an MCP `confirm` tool is,
+with a one-line `summary` of what it would do (`"Push to a remote: git
+push origin main"`) on the held call, in the job's steps and in what the
+front is told, and runs only as that exact call after the user's yes.
+What is never done is refused with why, and the job is told not to work
+around it. `ask` and `never` add commands (`*` for any text) to ask about
+or refuse; nothing in the settings lets a kind through. The **Companion**
+section of Preferences edits these settings and shows the table
+(`GET /api/voice/companion-agent`; `POST` `{companion_agent}` with the
+voice header keeps them, `null` restoring the defaults).
+
+A proactive companion (one that starts work on its own, from the calendar,
+mail or a schedule) would start its jobs through `VoiceTools::start_proactive`, as the
+front does, and so under the same policy: nothing for it is built yet.
+
 ### Voice calls
 
 A voice chat is a WebRTC call between the page and the voice helper: the

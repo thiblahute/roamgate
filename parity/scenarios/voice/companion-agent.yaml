@@ -1,0 +1,177 @@
+name: the companion's tool jobs are a full agent whose calls Roamgate decides by kind
+family: voice
+description: >
+  With a front and companion_mcp, a tool job is the full agent (voice.json
+  companion_agent): Claude Code with its built-in tools, on Opus, in its
+  home, every command and edit sent to Roamgate. A command writing in its
+  home runs alone; a git push is held for the user's yes with a one-line
+  summary; a force push is refused. GET /api/voice/companion-agent gives
+  the settings with their defaults and the policy's rules; POST keeps
+  them, refuses a bad one, and null brings the defaults back.
+server:
+  env: { HTTPS_PROXY: "http://127.0.0.1:9", https_proxy: "http://127.0.0.1:9" }
+  files:
+    .config/roamgate/voice.json:
+      json:
+        helper: "${BIN}/roamgate-voice"
+        whisper_model: "${BIN}/roamgate-voice"
+        kokoro_model: "${BIN}/roamgate-voice"
+        kokoro_voices: "${BIN}/roamgate-voice"
+        front_model: parity-model
+        companion_mcp: { allow: [mcp__files] }
+        companion_agent: { ask: ["docker *"] }
+  fakes:
+    claude:
+      answers:
+        - match: "work for me"
+          turn:
+            - {
+                type: result,
+                subtype: success,
+                is_error: false,
+                result: '{"to":"tool","task":"write the idea and publish it","reply":"On it."}',
+                session_id: "{{session_id}}",
+              }
+        - match: "write the idea and publish it"
+          turn:
+            - {
+                type: control_request,
+                request_id: perm-1,
+                request:
+                  {
+                    subtype: can_use_tool,
+                    tool_name: Bash,
+                    input: { command: echo idea > idea.md },
+                    tool_use_id: toolu_1,
+                  },
+              }
+            - { $await_response: true }
+            - {
+                type: control_request,
+                request_id: perm-2,
+                request:
+                  {
+                    subtype: can_use_tool,
+                    tool_name: Bash,
+                    input: { command: git push --force origin main },
+                    tool_use_id: toolu_2,
+                  },
+              }
+            - { $await_response: true }
+            - {
+                type: control_request,
+                request_id: perm-3,
+                request:
+                  {
+                    subtype: can_use_tool,
+                    tool_name: Bash,
+                    input: { command: git push origin main },
+                    tool_use_id: toolu_3,
+                  },
+              }
+            - { $await_response: true }
+            - {
+                type: result,
+                subtype: success,
+                is_error: false,
+                result: '{"spoken":"{{response_behavior}}: {{response_message}}","answer":"Pushed?","sources":[]}',
+                session_id: "{{session_id}}",
+              }
+steps:
+  - login: {}
+  - http: GET /api/voice/companion-agent
+    expect:
+      {
+        status: 200,
+        json:
+          {
+            settings:
+              {
+                enabled: true,
+                home: "{{string}}",
+                model: opus,
+                effort: medium,
+                minutes: 30,
+                ask: ["docker *"],
+                never: [],
+              },
+            defaults: { enabled: true, model: opus, ask: [] },
+            rules: "{{array}}",
+          },
+      }
+  - http: POST /api/voice/route
+    headers: { x-roamgate-voice: "1" }
+    body:
+      {
+        said: work for me,
+        current: "",
+        sessions: [],
+        routes: [current, self, nobody, web, tool],
+      }
+    within_ms: 20000
+    expect:
+      {
+        status: 200,
+        json:
+          { to: tool, task: write the idea and publish it, job: "{{string}}" },
+      }
+    save: { agent_job: /json/job }
+  # The write in its home ran, the force push was refused, the push held.
+  - http: GET /api/voice/tools?job=${agent_job}
+    retry: 10000
+    expect:
+      {
+        status: 200,
+        json:
+          {
+            id: "${agent_job}",
+            status: done,
+            steps:
+              [
+                Using Bash,
+                "Refused: Bash",
+                "Waiting for your OK: Push to a remote: git push origin main",
+              ],
+            held:
+              {
+                tool: Bash,
+                input: { command: git push origin main },
+                summary: "Push to a remote: git push origin main",
+              },
+            spoken: "{{contains:deny: Held for the user's confirmation}}",
+          },
+      }
+  - fake_calls:
+      {
+        program: claude,
+        argv_match: "--model opus --effort medium --tools Bash,Read,Edit,Write",
+        count: 1,
+      }
+  - assert_file: { path: .config/roamgate/companion-home }
+  # The settings page keeps them; a bad one is refused.
+  - http: POST /api/voice/companion-agent
+    body: { companion_agent: { effort: high } }
+    expect: { status: 403 }
+  - http: POST /api/voice/companion-agent
+    headers: { x-roamgate-voice: "1" }
+    body: { companion_agent: { effort: huge } }
+    expect:
+      {
+        status: 400,
+        json:
+          {
+            error: "companion_agent.effort must be one of low, medium, high, max.",
+          },
+      }
+  - http: POST /api/voice/companion-agent
+    headers: { x-roamgate-voice: "1" }
+    body: { companion_agent: { effort: high, never: ["rm -rf *"] } }
+    expect:
+      {
+        status: 200,
+        json: { settings: { effort: high, never: ["rm -rf *"], ask: [] } },
+      }
+  - http: POST /api/voice/companion-agent
+    headers: { x-roamgate-voice: "1" }
+    body: { companion_agent: null }
+    expect: { status: 200, json: { settings: { effort: medium, never: [] } } }

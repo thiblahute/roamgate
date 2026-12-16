@@ -8,6 +8,10 @@
 //!   adds ([`CompanionStatus`]).
 //! - POST /api/voice/settings: `{speech_rate}`, `{max_pause_ms}` and
 //!   `{front_mode}`, kept in voice.json.
+//! - GET /api/voice/companion-agent: the companion's full agent settings
+//!   (voice.json `companion_agent` with its defaults), the defaults and
+//!   the policy's rules; POST `{companion_agent}` keeps them (null for the
+//!   defaults, false for off).
 //! - POST /api/voice/speak: `{text, language?, reading?, rate?, call?}`
 //!   in, Ogg Opus speech out (or queued into the call's mix).
 //! - POST /api/voice/timing and /api/voice/trace: logged.
@@ -212,8 +216,20 @@ pub struct CompanionStatus {
 pub type CompanionStatusSource = Arc<dyn Fn() -> CompanionStatus + Send + Sync>;
 pub type CurrentCall = Arc<dyn Fn() -> Option<Arc<dyn CallLine>> + Send + Sync>;
 
+/// Where the companion's full agent settings are kept.
+pub struct AgentSettings {
+    /// Roamgate's data folder (the home's default parent).
+    pub data: std::path::PathBuf,
+    /// voice.json's `companion_agent` as stored.
+    pub stored: Arc<dyn Fn() -> Option<Value> + Send + Sync>,
+    /// Keeps a new `companion_agent` (None: the defaults).
+    pub save: Arc<dyn Fn(Option<Value>) -> Result<(), String> + Send + Sync>,
+}
+
 /// What the routes work with; unset parts are Bun's defaults.
 pub struct RoutesOptions {
+    /// The companion's full agent settings, when kept.
+    pub agent: Option<AgentSettings>,
     pub library: Option<Arc<dyn Voices>>,
     pub companion: CompanionStatusSource,
     /// What the front does with answers (voice.json `front_mode`).
@@ -237,6 +253,7 @@ pub struct RoutesOptions {
 impl Default for RoutesOptions {
     fn default() -> Self {
         Self {
+            agent: None,
             library: None,
             companion: Arc::new(CompanionStatus::default),
             mode: Arc::new(|| None),
@@ -306,6 +323,8 @@ impl VoiceRoutes {
         match (method, path) {
             ("GET", "/api/voice") => Some(self.status()),
             ("POST", "/api/voice/settings") => Some(self.settings(request)),
+            ("GET", "/api/voice/companion-agent") => Some(self.agent_settings()),
+            ("POST", "/api/voice/companion-agent") => Some(self.save_agent_settings(request)),
             ("POST", "/api/voice/timing") => Some(self.timing(request)),
             ("POST", "/api/voice/trace") => Some(self.trace(request)),
             (_, "/api/voice/speak") => Some(self.speak(request).await),
@@ -414,6 +433,44 @@ impl VoiceRoutes {
             200,
             json!({ "speech_rate": js::number(self.helper.speech_rate()) }),
         )
+    }
+
+    fn agent_settings(&self) -> Answer {
+        let Some(agent) = &self.options.agent else {
+            return Answer::error(404, "The companion has no agent settings here.");
+        };
+        Answer::json(
+            200,
+            crate::companion::agent::agent_settings_json((agent.stored)().as_ref(), &agent.data),
+        )
+    }
+
+    fn save_agent_settings(&self, request: &Request) -> Answer {
+        if !request.has_voice_header() {
+            return needs_header();
+        }
+        let Some(agent) = &self.options.agent else {
+            return Answer::error(404, "The companion has no agent settings here.");
+        };
+        let Some(wanted) = request
+            .json_body()
+            .as_ref()
+            .and_then(Value::as_object)
+            .and_then(|body| body.get("companion_agent").cloned())
+        else {
+            return Answer::error(400, "companion_agent is required (null for the defaults).");
+        };
+        let wanted = (!wanted.is_null()).then_some(wanted);
+        if let Some(message) = wanted
+            .as_ref()
+            .and_then(crate::companion::agent::check_agent_settings)
+        {
+            return Answer::error(400, format!("{message}."));
+        }
+        if let Err(message) = (agent.save)(wanted) {
+            return Answer::error(500, message);
+        }
+        self.agent_settings()
     }
 
     fn timing(&self, request: &Request) -> Answer {
