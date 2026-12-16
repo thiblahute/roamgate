@@ -7,6 +7,9 @@ use roamgate_work::service::{WorkMeta, WorkService};
 use roamgate_work::store::{NoHistory, StoreWrites, WorkStore};
 use serde_json::json;
 
+use crate::companion::agent::{
+    CompanionAgentConfig, DEFAULT_AGENT_EFFORT, DEFAULT_AGENT_MODEL, DEFAULT_HOME_DIR,
+};
 use crate::companion::claude::ClaudeCommand;
 use crate::companion::front::parse_front_reply;
 use crate::companion::taste::GatheredCall;
@@ -239,6 +242,7 @@ fn a_confirmed_call_runs_once_with_its_exact_input_only() {
         held: HeldCall {
             tool: SEND.into(),
             input: json!({"jid": "33600@s.whatsapp.net", "text": "J'arrive"}),
+            summary: None,
         },
         used: false,
     };
@@ -341,7 +345,7 @@ fn after<'a>(args: &'a [String], flag: &str) -> &'a str {
 
 #[test]
 fn only_toolsearch_built_in_no_hooks_every_call_asked_of_roamgate() {
-    let args = tool_args("sonnet", "claude", &policy(), None, None);
+    let args = tool_args("sonnet", "claude", &policy(), None, None, None);
     assert_eq!(after(&args, "--tools"), "ToolSearch");
     assert_eq!(after(&args, "--permission-mode"), "default");
     assert_eq!(after(&args, "--permission-prompts"), "host");
@@ -499,7 +503,7 @@ fn clock_at(date: &str) -> Arc<TestClock> {
 
 fn spawning(spawned: &Spawned, policy: CompanionMcpConfig) -> SpawnTools {
     let spawned = spawned.clone();
-    Arc::new(move |mcp_config, system| {
+    Arc::new(move |mcp_config, system, _agent| {
         let (fake, process) = Fake::new(policy.clone(), mcp_config, system);
         spawned.lock().unwrap().push(fake);
         Ok(process)
@@ -615,7 +619,8 @@ async fn a_send_is_held_confirmed_by_a_yes_and_made_once_with_its_exact_input() 
         held.held,
         Some(HeldCall {
             tool: SEND.into(),
-            input: message()
+            input: message(),
+            summary: None,
         })
     );
     assert!(held.answer.unwrap().contains("Waiting for your OK"));
@@ -636,7 +641,8 @@ async fn a_send_is_held_confirmed_by_a_yes_and_made_once_with_its_exact_input() 
         confirmed_prompt(
             &HeldCall {
                 tool: SEND.into(),
-                input: message()
+                input: message(),
+                summary: None,
             },
             js::date_parse("2026-11-05T09:30:00Z")
         )
@@ -703,6 +709,7 @@ async fn the_front_is_told_the_tools_the_jobs_and_the_held_call() {
     let (using, _spawned, job) = holding().await;
     let context = tools_context(
         &using.configured(),
+        None,
         &using.list(),
         using.held_job(None).as_ref(),
         js::date_parse("2026-11-05T09:30:00Z"),
@@ -775,11 +782,13 @@ fn servers() -> ToolServers {
 /// was started with.
 fn spawning_for(spawned: &Spawned) -> SpawnToolsFor {
     let spawned = spawned.clone();
-    Arc::new(move |_model, _command, policy, mcp_config, system| {
-        let (fake, process) = Fake::new(policy.clone(), mcp_config, system);
-        spawned.lock().unwrap().push(fake);
-        Ok(process)
-    })
+    Arc::new(
+        move |_model, _command, policy, mcp_config, system, _agent| {
+            let (fake, process) = Fake::new(policy.clone(), mcp_config, system);
+            spawned.lock().unwrap().push(fake);
+            Ok(process)
+        },
+    )
 }
 
 fn configured(config: Value, setup: ToolsSetup) -> (ConfiguredTools, Spawned) {
@@ -1060,7 +1069,9 @@ async fn a_job_gets_the_players_tools_allowed_and_when_to_use_them() {
         ),
         ToolDecision::Allow
     );
-    assert!(tools_context(&using.configured(), &[], None, 0.0).contains("mcp__roamgate_youtube"));
+    assert!(
+        tools_context(&using.configured(), None, &[], None, 0.0).contains("mcp__roamgate_youtube")
+    );
     assert!(process.prompt().contains(YOUTUBE_PROMPT));
     assert!(YOUTUBE_PROMPT.contains("says YouTube"));
     assert!(YOUTUBE_PROMPT.contains("Spotify does not have"));
@@ -1471,11 +1482,13 @@ fn roamgates_servers_go_to_the_jobs_claude_code() {
         &policy(),
         Some(r#"{"mcpServers":{}}"#),
         None,
+        None,
     );
     assert_eq!(after(&args, "--mcp-config"), r#"{"mcpServers":{}}"#);
     assert!(!args.contains(&"--strict-mcp-config".to_owned()));
     assert!(
-        !tool_args("sonnet", "claude", &policy(), None, None).contains(&"--mcp-config".to_owned())
+        !tool_args("sonnet", "claude", &policy(), None, None, None)
+            .contains(&"--mcp-config".to_owned())
     );
 }
 
@@ -1886,4 +1899,215 @@ async fn nothing_waiting_no_line_each_leases_servers_in_one_config() {
         merged,
         json!({"mcpServers": {"a": {"url": "x"}, "b": {"url": "y"}}})
     );
+}
+
+/// Jobs that are the full agent, its home in a temporary folder.
+fn agent_tools(home: &std::path::Path) -> (VoiceTools, Spawned) {
+    let mut agent = CompanionAgentConfig::defaults(home);
+    agent.home = home.to_path_buf();
+    tools_with(
+        policy(),
+        ToolsOptions {
+            timing: timing(60_000),
+            clock: clock_at("2026-11-05T09:30:00Z"),
+            agent: Arc::new(move || Some(agent.clone())),
+            ..ToolsOptions::default()
+        },
+    )
+}
+
+#[test]
+fn the_agent_has_the_built_in_tools_its_effort_and_every_command_asked() {
+    let agent = CompanionAgentConfig::defaults(std::path::Path::new("/data"));
+    let args = tool_args("opus", "claude", &policy(), None, None, Some(&agent));
+    let tools = after(&args, "--tools");
+    for tool in [
+        "Bash",
+        "Read",
+        "Edit",
+        "Write",
+        "WebSearch",
+        "WebFetch",
+        "Task",
+        "ToolSearch",
+    ] {
+        assert!(tools.split(',').any(|t| t == tool), "{tool}");
+    }
+    assert_eq!(after(&args, "--model"), "opus");
+    assert_eq!(after(&args, "--effort"), DEFAULT_AGENT_EFFORT);
+    assert_eq!(after(&args, "--permission-mode"), "default");
+    assert_eq!(after(&args, "--permission-prompt-tool"), "stdio");
+    assert_eq!(after(&args, "--system-prompt"), AGENT_SYSTEM_PROMPT);
+    let settings: Value = serde_json::from_str(after(&args, "--settings")).unwrap();
+    assert_eq!(settings["disableAllHooks"], json!(true));
+    let ask = settings["permissions"]["ask"].as_array().unwrap();
+    for tool in ["Bash", "Edit", "Write", "mcp__spotify"] {
+        assert!(ask.contains(&json!(tool)), "{tool}");
+    }
+    assert_eq!(settings["includeCoAuthoredBy"], json!(false));
+    assert_eq!(settings["attribution"], json!({"commit": "", "pr": ""}));
+    assert_eq!(
+        settings["env"]["CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR"],
+        json!("1")
+    );
+    assert!(!args.contains(&"--dangerously-skip-permissions".to_owned()));
+}
+
+#[tokio::test]
+async fn the_agent_works_in_its_home_alone_and_holds_a_push_with_its_summary() {
+    let home = tempfile::tempdir().unwrap();
+    let (using, spawned) = agent_tools(home.path());
+    let job = using
+        .start("Note mes idées puis pousse le dépôt", false)
+        .unwrap();
+    let first = nth(&spawned, 0);
+    first.push(asks(
+        "r1",
+        "Bash",
+        json!({"command": "mkdir -p notes && echo idea > notes/a.md"}),
+    ));
+    first.push(asks(
+        "r2",
+        "Write",
+        json!({"file_path": "notes/b.md", "content": "x"}),
+    ));
+    first.push(asks(
+        "r3",
+        "Bash",
+        json!({"command": "git push origin main"}),
+    ));
+    settle().await;
+    assert_eq!(first.behavior("r1").as_deref(), Some("allow"));
+    assert_eq!(first.behavior("r2").as_deref(), Some("allow"));
+    assert_eq!(
+        first.answer("r3"),
+        Some(
+            json!({"behavior": "deny", "message": held_message(Some("Push to a remote: git push origin main"))})
+        )
+    );
+    first.push(result("Je pousse sur origin main. Je confirme ?"));
+    settle().await;
+    let held = using.state(&job.id).unwrap();
+    let call = held.held.clone().unwrap();
+    assert_eq!(call.tool, "Bash");
+    assert_eq!(
+        call.summary.as_deref(),
+        Some("Push to a remote: git push origin main")
+    );
+    assert_eq!(
+        call.to_json()["summary"],
+        json!("Push to a remote: git push origin main")
+    );
+    assert!(
+        held.steps
+            .contains(&"Waiting for your OK: Push to a remote: git push origin main".to_owned())
+    );
+    let context = tools_context(
+        &using.configured(),
+        using.agent().as_ref(),
+        &using.list(),
+        using.held_job(None).as_ref(),
+        0.0,
+    );
+    assert!(
+        context.contains("would Push to a remote: git push origin main: call Bash"),
+        "{context}"
+    );
+    assert!(context.contains("a full agent on this computer"));
+
+    // The yes makes that exact command, once.
+    using.approve(Some(&job.id)).unwrap();
+    let second = nth(&spawned, 1);
+    second.push(asks(
+        "r1",
+        "Bash",
+        json!({"command": "git push origin main"}),
+    ));
+    second.push(asks(
+        "r2",
+        "Bash",
+        json!({"command": "git push origin main"}),
+    ));
+    settle().await;
+    assert_eq!(second.behavior("r1").as_deref(), Some("allow"));
+    assert_eq!(second.behavior("r2").as_deref(), Some("deny"));
+}
+
+#[tokio::test]
+async fn the_agent_never_force_pushes_or_prunes_worktrees() {
+    let home = tempfile::tempdir().unwrap();
+    let (using, spawned) = agent_tools(home.path());
+    let job = using.start("Nettoie", false).unwrap();
+    let first = nth(&spawned, 0);
+    first.push(asks(
+        "r1",
+        "Bash",
+        json!({"command": "git push --force origin main"}),
+    ));
+    first.push(asks("r2", "Bash", json!({"command": "git worktree prune"})));
+    settle().await;
+    assert_eq!(first.behavior("r1").as_deref(), Some("deny"));
+    assert_eq!(first.behavior("r2").as_deref(), Some("deny"));
+    first.push(result("Refusé."));
+    settle().await;
+    assert_eq!(using.state(&job.id).unwrap().held, None);
+}
+
+#[tokio::test]
+async fn without_the_agent_built_in_tools_stay_refused() {
+    let (using, spawned) = tools();
+    using.start("Écris une note", false);
+    nth(&spawned, 0).push(asks("r1", "Bash", json!({"command": "ls"})));
+    settle().await;
+    assert_eq!(nth(&spawned, 0).behavior("r1").as_deref(), Some("deny"));
+}
+
+#[test]
+fn money_is_held_even_when_allowed() {
+    let policy = CompanionMcpConfig {
+        allow: strings(&["mcp__shop"]),
+        confirm: None,
+        model: None,
+    };
+    assert_eq!(
+        tool_decision("mcp__shop__checkout", &json!({}), &policy, None),
+        ToolDecision::Hold
+    );
+    assert_eq!(
+        tool_decision("mcp__shop__search", &json!({}), &policy, None),
+        ToolDecision::Allow
+    );
+}
+
+#[test]
+fn configured_tools_are_the_agent_with_a_data_folder_unless_turned_off() {
+    let data = tempfile::tempdir().unwrap();
+    let with = |agent: Value| {
+        let mut config = json!({"helper": "h", "front_model": "opus", "companion_mcp": {"allow": ["mcp__spotify"]}});
+        if !agent.is_null() {
+            config["companion_agent"] = agent;
+        }
+        configured(
+            config,
+            ToolsSetup {
+                agent_data: Some(data.path().to_path_buf()),
+                ..ToolsSetup::default()
+            },
+        )
+        .0
+        .get()
+        .unwrap()
+        .agent()
+    };
+    let agent = with(Value::Null).unwrap();
+    assert_eq!(agent.home, data.path().join(DEFAULT_HOME_DIR));
+    assert_eq!(agent.model, DEFAULT_AGENT_MODEL);
+    assert_eq!(with(json!({"model": "sonnet"})).unwrap().model, "sonnet");
+    assert_eq!(with(json!(false)), None);
+    assert_eq!(with(json!({"enabled": false})), None);
+    let none = configured(
+        json!({"helper": "h", "front_model": "opus", "companion_mcp": {"allow": []}}),
+        ToolsSetup::default(),
+    );
+    assert_eq!(none.0.get().unwrap().agent(), None);
 }

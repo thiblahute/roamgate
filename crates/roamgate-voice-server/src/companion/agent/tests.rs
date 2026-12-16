@@ -1,0 +1,382 @@
+use std::fs;
+
+use serde_json::json;
+
+use super::*;
+
+struct Setup {
+    _dirs: tempfile::TempDir,
+    config: CompanionAgentConfig,
+    home: PathBuf,
+    repo: PathBuf,
+    elsewhere: PathBuf,
+}
+
+/// A home, a scratch folder, a repository and a plain folder elsewhere.
+fn setup() -> Setup {
+    let dirs = tempfile::tempdir().unwrap();
+    let root = dirs.path().canonicalize().unwrap();
+    let data = root.join("data");
+    let repo = root.join("repo");
+    let elsewhere = root.join("elsewhere");
+    let scratch = root.join("scratch");
+    for dir in [&data, &repo.join(".git"), &elsewhere, &scratch] {
+        fs::create_dir_all(dir).unwrap();
+    }
+    let mut config = CompanionAgentConfig::defaults(&data);
+    config.scratch = vec![scratch];
+    fs::create_dir_all(&config.home).unwrap();
+    let home = config.home.clone();
+    Setup {
+        _dirs: dirs,
+        config,
+        home,
+        repo,
+        elsewhere,
+    }
+}
+
+fn bash(setup: &Setup, command: &str) -> Verdict {
+    classify("Bash", &json!({ "command": command }), &setup.config)
+}
+
+fn is_allow(verdict: &Verdict) -> bool {
+    *verdict == Verdict::Allow
+}
+
+fn asks(verdict: &Verdict, words: &str) -> bool {
+    matches!(verdict, Verdict::Ask(line) if line.contains(words))
+}
+
+fn never(verdict: &Verdict) -> bool {
+    matches!(verdict, Verdict::Never(_))
+}
+
+#[test]
+fn reading_anything_is_allowed() {
+    let s = setup();
+    for tool in [
+        "Read",
+        "Glob",
+        "Grep",
+        "WebSearch",
+        "WebFetch",
+        "Task",
+        "Agent",
+        "TodoWrite",
+        "ToolSearch",
+    ] {
+        assert!(
+            is_allow(&classify(
+                tool,
+                &json!({"file_path": "/etc/passwd"}),
+                &s.config
+            )),
+            "{tool}"
+        );
+    }
+    let repo = s.repo.to_string_lossy().to_string();
+    for command in [
+        "ls -la /etc",
+        "cat /etc/os-release | head -3",
+        &format!("cd {repo} && git log --oneline -5 && git status"),
+        &format!("git -C {repo} diff HEAD~1"),
+        &format!("cd {repo} && grep -rn foo . | wc -l"),
+        "gh pr list --repo a/b",
+        "glab mr view 12",
+        "curl -s https://example.org",
+        "systemctl status roamgate",
+        "dnf search ripgrep",
+        "journalctl --user -n 50",
+    ] {
+        assert!(
+            is_allow(&bash(&s, command)),
+            "{command}: {:?}",
+            bash(&s, command)
+        );
+    }
+}
+
+#[test]
+fn local_work_in_its_home_and_scratch_is_allowed() {
+    let s = setup();
+    let home = s.home.to_string_lossy().to_string();
+    for command in [
+        "echo hello > notes.md",
+        "mkdir -p trips/2027 && touch trips/2027/plan.md",
+        "rm -rf build tmp/*",
+        "python3 -c 'print(1)' >> log.txt 2>&1",
+        "git init notes && cd notes && git add -A && git commit -m 'First notes'",
+        "git clone https://example.org/a/b.git",
+        "curl -sL https://example.org/file.pdf -o file.pdf",
+        "tar xzf archive.tgz",
+        "sed -i 's/a/b/' plan.md",
+        "sleep 30 & kill %1",
+        &format!("cp /etc/hosts {home}/hosts.copy"),
+    ] {
+        assert!(
+            is_allow(&bash(&s, command)),
+            "{command}: {:?}",
+            bash(&s, command)
+        );
+    }
+    let scratch = s.config.scratch[0].join("x.txt");
+    assert!(is_allow(&classify(
+        "Write",
+        &json!({"file_path": scratch}),
+        &s.config
+    )));
+    assert!(is_allow(&classify(
+        "Edit",
+        &json!({"file_path": "notes/plan.md"}),
+        &s.config
+    )));
+    assert!(is_allow(&classify(
+        "Write",
+        &json!({"file_path": s.home.join("a/b.md")}),
+        &s.config
+    )));
+}
+
+#[test]
+fn public_actions_and_sends_ask() {
+    let s = setup();
+    for (command, words) in [
+        ("git push origin main", "Push to a remote"),
+        ("cd sub && git push", "Push to a remote"),
+        ("gh pr create --title x --body y", "Act on GitHub as you"),
+        ("gh issue comment 3 --body hi", "Act on GitHub as you"),
+        ("gh pr close 9", "Act on GitHub as you"),
+        ("glab mr create --title x", "Act on GitLab as you"),
+        ("glab mr note 4 -m hi", "Act on GitLab as you"),
+        (
+            "glab api projects/1/merge_requests --method POST --field title=x",
+            "Send to GitLab as you",
+        ),
+        (
+            "gh api repos/a/b/issues -f title=x",
+            "Send to GitHub as you",
+        ),
+        (
+            "curl -X POST https://hooks.example.org -d '{}'",
+            "Send data to a website",
+        ),
+        (
+            "curl --json '{\"a\":1}' https://api.example.org",
+            "Send data to a website",
+        ),
+        (
+            "echo hi | mail -s subject someone@example.org",
+            "Send a mail",
+        ),
+        ("matrix-commander -m hello", "Send a message"),
+    ] {
+        let verdict = bash(&s, command);
+        assert!(asks(&verdict, words), "{command}: {verdict:?}");
+    }
+}
+
+#[test]
+fn ci_pipelines_stay_allowed() {
+    let s = setup();
+    for command in [
+        "glab ci retry 12",
+        "gh run rerun 34",
+        "gh workflow run build.yml",
+        "glab ci run",
+    ] {
+        assert!(is_allow(&bash(&s, command)), "{command}");
+    }
+}
+
+#[test]
+fn files_outside_its_home_ask() {
+    let s = setup();
+    let elsewhere = s.elsewhere.join("old.txt").to_string_lossy().to_string();
+    for command in [
+        format!("rm {elsewhere}"),
+        format!("mv {elsewhere} {elsewhere}.bak"),
+        format!("echo x > {elsewhere}"),
+        format!("cp notes.md {elsewhere}"),
+        "rm -rf ~/Documents/old".to_owned(),
+        "rm $TARGET".to_owned(),
+    ] {
+        let verdict = bash(&s, &command);
+        assert!(matches!(verdict, Verdict::Ask(_)), "{command}: {verdict:?}");
+    }
+    let verdict = classify("Write", &json!({"file_path": elsewhere}), &s.config);
+    assert!(asks(&verdict, "outside its home"), "{verdict:?}");
+    // A link out of the home is where the write lands.
+    std::os::unix::fs::symlink(&s.elsewhere, s.home.join("out")).unwrap();
+    assert!(asks(&bash(&s, "echo x > out/file"), "outside its home"));
+    assert!(asks(&bash(&s, "rm ../../elsewhere/x"), "outside its home"));
+}
+
+#[test]
+fn changes_in_other_repositories_ask() {
+    let s = setup();
+    let repo = s.repo.to_string_lossy().to_string();
+    let file = s.repo.join("src/lib.rs");
+    assert!(asks(
+        &classify("Edit", &json!({"file_path": file}), &s.config),
+        "in the repository"
+    ));
+    for command in [
+        format!("cd {repo} && git commit -am fix"),
+        format!("git -C {repo} checkout -b topic"),
+        format!("cd {repo} && make"),
+        format!("cd {repo} && git branch -D old"),
+        format!("cd {repo} && cargo build"),
+    ] {
+        let verdict = bash(&s, &command);
+        assert!(asks(&verdict, "repository"), "{command}: {verdict:?}");
+    }
+}
+
+#[test]
+fn system_changes_and_foreign_processes_ask() {
+    let s = setup();
+    for (command, words) in [
+        ("sudo dnf install ripgrep", "Run as root"),
+        ("dnf install ripgrep", "Install or change system software"),
+        (
+            "systemctl --user restart roamgate",
+            "Change a system service",
+        ),
+        ("host-spawn gamemoded -s", "Run on the host system"),
+        ("ssh server uptime", "another machine"),
+        ("kill 1234", "Stop a process it did not start"),
+        ("pkill -f roamgate", "Stop a process it did not start"),
+        ("cargo install ripgrep", "Install a program"),
+        ("npm install -g typescript", "Install a program"),
+        (
+            "gsettings set org.gnome.desktop.interface color-scheme prefer-dark",
+            "system setting",
+        ),
+        ("reboot", "Change the system"),
+    ] {
+        let verdict = bash(&s, command);
+        assert!(asks(&verdict, words), "{command}: {verdict:?}");
+    }
+}
+
+#[test]
+fn money_is_asked_by_name() {
+    assert!(spends_by_name("mcp__shop__checkout_cart"));
+    assert!(spends_by_name("mcp__bank__make_payment"));
+    assert!(!spends_by_name("mcp__spotify__transfer"));
+    assert!(!spends_by_name("mcp__claude_ai_Gmail__search_threads"));
+}
+
+#[test]
+fn hard_rules_are_never_done() {
+    let s = setup();
+    for command in [
+        "git worktree prune",
+        "cd x && git worktree prune --dry-run",
+        "git push --force origin main",
+        "git push -f",
+        "git push --force-with-lease origin topic",
+        "git push origin +topic",
+        "git commit -m 'Fix\n\nCo-Authored-By: Claude <noreply@anthropic.com>'",
+        "gh pr create --body 'Generated with [Claude Code](https://claude.ai/code)'",
+        "git commit -m \"$(cat <<'EOF'\nFix it\n\nCo-Authored-By: Claude Opus <noreply@anthropic.com>\nEOF\n)\"",
+    ] {
+        let verdict = bash(&s, command);
+        assert!(never(&verdict), "{command}: {verdict:?}");
+    }
+    // Reading about attribution is fine.
+    assert!(is_allow(&bash(
+        &s,
+        "grep -rn 'Co-Authored-By: Claude' notes"
+    )));
+}
+
+#[test]
+fn substitutions_and_shells_are_judged_too() {
+    let s = setup();
+    assert!(asks(&bash(&s, "echo $(git push origin main)"), "Push"));
+    assert!(asks(&bash(&s, "bash -c 'git push'"), "Push"));
+    let elsewhere = s.elsewhere.to_string_lossy().to_string();
+    assert!(asks(
+        &bash(&s, &format!("cd {elsewhere} && ls | xargs rm")),
+        "only known when it runs"
+    ));
+    assert!(is_allow(&bash(&s, "ls | xargs rm")));
+    assert!(asks(&bash(&s, "eval \"$CMD\""), "built when it runs"));
+    // A here-document's text is not run.
+    assert!(is_allow(&bash(
+        &s,
+        "cat > note.md <<'EOF'\nrm -rf /\ngit push\nEOF"
+    )));
+}
+
+#[test]
+fn settings_add_asks_and_nevers() {
+    let mut s = setup();
+    s.config.ask = vec!["docker *".into()];
+    s.config.never = vec!["rm -rf *".into()];
+    assert!(asks(&bash(&s, "docker run alpine"), "your settings ask"));
+    assert!(never(&bash(&s, "rm -rf trips")));
+    assert!(is_allow(&bash(&s, "rm trips/a.md")));
+}
+
+#[test]
+fn reads_and_checks_its_settings() {
+    let data = Path::new("/data");
+    let defaults = CompanionAgentConfig::from_value(None, data);
+    assert!(defaults.enabled);
+    assert_eq!(defaults.home, data.join(DEFAULT_HOME_DIR));
+    assert_eq!(defaults.model, DEFAULT_AGENT_MODEL);
+    assert_eq!(defaults.limit_ms(), DEFAULT_AGENT_MINUTES * 60_000);
+    assert!(!CompanionAgentConfig::from_value(Some(&json!(false)), data).enabled);
+    let read = CompanionAgentConfig::from_value(
+        Some(
+            &json!({"home": "/srv/companion", "effort": "high", "minutes": 10, "ask": ["docker *"], "scratch": ["/scratch"]}),
+        ),
+        data,
+    );
+    assert_eq!(read.home, PathBuf::from("/srv/companion"));
+    assert_eq!(read.effort, "high");
+    assert_eq!(read.minutes, 10);
+    assert_eq!(read.ask, vec!["docker *"]);
+    assert_eq!(read.scratch, vec![PathBuf::from("/scratch")]);
+    assert_eq!(
+        check_agent_settings(&json!({"home": "/a", "ask": ["x"]})),
+        None
+    );
+    assert_eq!(check_agent_settings(&json!(false)), None);
+    for (bad, message) in [
+        (json!(3), "companion_agent must be an object or false"),
+        (
+            json!({"home": "relative"}),
+            "companion_agent.home must be an absolute path",
+        ),
+        (
+            json!({"effort": "huge"}),
+            "companion_agent.effort must be one of low, medium, high, max",
+        ),
+        (
+            json!({"minutes": 0}),
+            "companion_agent.minutes must be a number of minutes from 1 to 1440",
+        ),
+        (
+            json!({"ask": "docker"}),
+            "companion_agent.ask must be a list of strings",
+        ),
+        (
+            json!({"scratch": ["/"]}),
+            "companion_agent.scratch must list absolute folders",
+        ),
+        (
+            json!({"allow": ["x"]}),
+            "companion_agent.allow is not a setting",
+        ),
+    ] {
+        assert_eq!(
+            check_agent_settings(&bad).as_deref(),
+            Some(message),
+            "{bad}"
+        );
+    }
+}
