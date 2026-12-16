@@ -16,6 +16,15 @@ struct Setup {
 fn setup() -> Setup {
     let dirs = tempfile::tempdir().unwrap();
     let root = dirs.path().canonicalize().unwrap();
+    // A file tool gets `D:\...`, not the `\\?\` form canonicalize gives
+    // on Windows (whose `?` would read as a glob).
+    #[cfg(windows)]
+    let root = PathBuf::from(
+        root.to_string_lossy()
+            .strip_prefix(r"\\?\")
+            .map(str::to_owned)
+            .unwrap_or_else(|| root.to_string_lossy().into_owned()),
+    );
     let data = root.join("data");
     let repo = root.join("repo");
     let elsewhere = root.join("elsewhere");
@@ -193,14 +202,17 @@ fn ci_pipelines_stay_allowed() {
 fn files_outside_its_home_ask() {
     let s = setup();
     let elsewhere = s.elsewhere.join("old.txt").to_string_lossy().to_string();
-    for command in [
-        format!("rm {elsewhere}"),
-        format!("mv {elsewhere} {elsewhere}.bak"),
-        format!("echo x > {elsewhere}"),
-        format!("cp notes.md {elsewhere}"),
-        "rm -rf ~/Documents/old".to_owned(),
-        "rm $TARGET".to_owned(),
-    ] {
+    let mut commands = vec!["rm -rf ~/Documents/old".to_owned(), "rm $TARGET".to_owned()];
+    // A Windows path is no shell word: its `\` are escapes in a command.
+    if cfg!(unix) {
+        commands.extend([
+            format!("rm {elsewhere}"),
+            format!("mv {elsewhere} {elsewhere}.bak"),
+            format!("echo x > {elsewhere}"),
+            format!("cp notes.md {elsewhere}"),
+        ]);
+    }
+    for command in commands {
         let verdict = bash(&s, &command);
         assert!(matches!(verdict, Verdict::Ask(_)), "{command}: {verdict:?}");
     }
@@ -224,6 +236,10 @@ fn changes_in_other_repositories_ask() {
         &classify("Edit", &json!({"file_path": file}), &s.config),
         "in the repository"
     ));
+    // A Windows path is no shell word: its `\` are escapes in a command.
+    if !cfg!(unix) {
+        return;
+    }
     for command in [
         format!("cd {repo} && git commit -am fix"),
         format!("git -C {repo} checkout -b topic"),
