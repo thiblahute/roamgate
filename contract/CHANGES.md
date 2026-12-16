@@ -6,6 +6,20 @@ version with the inventory digest the check computes (`inventory: <sha256>`,
 also in `contract.json`), what changed, and the family it concerns, so the
 Rust owner of that family can take it over.
 
+## 1.134
+
+inventory: a68d2dcd76d1954d6f5f9b3f42f56788d5153b6353490a84df2354e5231e9bfe
+
+- With `companion_agent` on, an MCP tool `companion_mcp` lists nowhere is
+  no longer refused: it is decided by its name, as the built-in tools are
+  by kind. A read (get, list, search, read, context, screenshot...) runs
+  alone; money, a write or a send, an action on a page or an app (browser
+  control: navigate, click, type, javascript...) and a name that says
+  neither are held for the user's yes, with a one-line `summary`.
+  `companion_mcp.confirm` and the agent's `ask` still hold, its `never`
+  refuses, `companion_mcp.allow` runs as before. Without the agent, an
+  unlisted tool is still refused. Family: voice.
+
 ## 1.133
 
 inventory: a68d2dcd76d1954d6f5f9b3f42f56788d5153b6353490a84df2354e5231e9bfe
