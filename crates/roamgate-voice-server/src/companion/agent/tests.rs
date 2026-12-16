@@ -207,8 +207,11 @@ fn files_outside_its_home_ask() {
     let verdict = classify("Write", &json!({"file_path": elsewhere}), &s.config);
     assert!(asks(&verdict, "outside its home"), "{verdict:?}");
     // A link out of the home is where the write lands.
-    std::os::unix::fs::symlink(&s.elsewhere, s.home.join("out")).unwrap();
-    assert!(asks(&bash(&s, "echo x > out/file"), "outside its home"));
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(&s.elsewhere, s.home.join("out")).unwrap();
+        assert!(asks(&bash(&s, "echo x > out/file"), "outside its home"));
+    }
     assert!(asks(&bash(&s, "rm ../../elsewhere/x"), "outside its home"));
 }
 
