@@ -1,0 +1,100 @@
+name: the conversation keeps how each line came and the user's reactions on it
+family: voice
+description: >
+  With a front, a turn it routed to a session keeps the front's "how"
+  line on what it said, never in its words; the user reacts to that line
+  and takes a reaction back, every page reads them (with the count of
+  reactions changed, to read again), and they survive a restart.
+server:
+  env: { HTTPS_PROXY: "http://127.0.0.1:9", https_proxy: "http://127.0.0.1:9" }
+  files:
+    .config/roamgate/voice.json:
+      json:
+        helper: "${BIN}/roamgate-voice"
+        whisper_model: "${BIN}/roamgate-voice"
+        kokoro_model: "${BIN}/roamgate-voice"
+        kokoro_voices: "${BIN}/roamgate-voice"
+        front_model: parity-model
+  fakes:
+    claude:
+      answers:
+        - match: "run the tests"
+          turn:
+            - {
+                type: result,
+                subtype: success,
+                is_error: false,
+                result: '{"to":"self","reply":"Je lance les tests, je te dis s''ils passent.","how":"Sent to roamgate"}',
+                session_id: "{{session_id}}",
+              }
+steps:
+  - login: {}
+  - http: POST /api/voice/route
+    headers: { x-roamgate-voice: "1" }
+    body:
+      {
+        said: run the tests,
+        current: "",
+        sessions: [],
+        typed: true,
+        page: phone,
+        routes: [current, self, nobody],
+      }
+    within_ms: 20000
+    expect: { status: 200, json: { to: self, how: Sent to roamgate } }
+  - http: GET /api/voice/conversation
+    expect:
+      {
+        status: 200,
+        json:
+          {
+            entries:
+              [
+                { seq: 1, kind: heard, text: run the tests },
+                {
+                  seq: 2,
+                  kind: said,
+                  text: "Je lance les tests, je te dis s'ils passent.",
+                  how: Sent to roamgate,
+                },
+              ],
+            reacted: 0,
+          },
+      }
+  # Without the voice header, refused; no such entry, 404.
+  - http: POST /api/voice/conversation/react
+    body: { seq: 2, emoji: "👍", on: true }
+    expect: { status: 403 }
+  - http: POST /api/voice/conversation/react
+    headers: { x-roamgate-voice: "1" }
+    body: { seq: 99, emoji: "👍", on: true }
+    expect: { status: 404, json: { error: "{{string}}" } }
+  - http: POST /api/voice/conversation/react
+    headers: { x-roamgate-voice: "1" }
+    body: { seq: 2, emoji: "👍", on: true }
+    expect: { status: 200, json: { seq: 2, reactions: ["👍"], $exact: true } }
+  - http: POST /api/voice/conversation/react
+    headers: { x-roamgate-voice: "1" }
+    body: { seq: 2, emoji: "🎉", on: true }
+    expect: { status: 200, json: { seq: 2, reactions: ["👍", "🎉"] } }
+  - http: POST /api/voice/conversation/react
+    headers: { x-roamgate-voice: "1" }
+    body: { seq: 2, emoji: "👍", on: false }
+    expect: { status: 200, json: { seq: 2, reactions: ["🎉"] } }
+  - restart: {}
+  - login: {}
+  - http: GET /api/voice/conversation
+    expect:
+      {
+        status: 200,
+        json:
+          {
+            entries:
+              [
+                { seq: 1, text: run the tests },
+                { seq: 2, how: Sent to roamgate, reactions: ["🎉"] },
+              ],
+            last: 2,
+            reacted: 3,
+          },
+      }

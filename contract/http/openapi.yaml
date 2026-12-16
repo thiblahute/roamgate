@@ -1520,6 +1520,111 @@ paths:
                 },
             },
         }
+  /api/voice/companion/outputs:
+    get:
+      summary: "What the companion's agent made in its home folder: its files (no hidden one, no link), newest first, 200 at most"
+      x-status: typed
+      responses:
+        {
+          "200":
+            {
+              "description": "OK",
+              "content":
+                {
+                  "application/json":
+                    {
+                      "schema":
+                        {
+                          "type": "object",
+                          "required": ["home", "files"],
+                          "properties":
+                            {
+                              "home": { "type": "string" },
+                              "files":
+                                {
+                                  "type": "array",
+                                  "items":
+                                    {
+                                      "type": "object",
+                                      "required": ["path", "size", "at"],
+                                      "properties":
+                                        {
+                                          "path": { "type": "string" },
+                                          "size": { "type": "integer" },
+                                          "at": { "type": "integer" },
+                                        },
+                                      "additionalProperties": false,
+                                    },
+                                },
+                            },
+                          "additionalProperties": false,
+                        },
+                    },
+                },
+            },
+          "4XX":
+            {
+              "description": "Refused: not logged in (401, no body), the agent off (404).",
+              "content":
+                {
+                  "application/json":
+                    {
+                      "schema":
+                        {
+                          "type": "object",
+                          "required": ["error"],
+                          "properties": { "error": { "type": "string" } },
+                          "additionalProperties": false,
+                        },
+                    },
+                },
+            },
+        }
+  /api/voice/companion/outputs/file:
+    get:
+      summary: "A text file of the companion's home folder, ?path= in it (voice header): never hidden, a link or out of the folder, 256 KiB at most"
+      x-status: typed
+      responses:
+        {
+          "200":
+            {
+              "description": "OK",
+              "content":
+                {
+                  "application/json":
+                    {
+                      "schema":
+                        {
+                          "type": "object",
+                          "required": ["path", "text"],
+                          "properties":
+                            {
+                              "path": { "type": "string" },
+                              "text": { "type": "string" },
+                            },
+                          "additionalProperties": false,
+                        },
+                    },
+                },
+            },
+          "4XX":
+            {
+              "description": "Refused: not logged in (401, no body), no voice header (403), a path not in the folder (400), no such file (404), too large (413), not text (415).",
+              "content":
+                {
+                  "application/json":
+                    {
+                      "schema":
+                        {
+                          "type": "object",
+                          "required": ["error"],
+                          "properties": { "error": { "type": "string" } },
+                          "additionalProperties": false,
+                        },
+                    },
+                },
+            },
+        }
   /api/voice/companion/proactive:
     get:
       summary: "What the companion did on its own (companion_agent.proactive): its entries, newest last, its last brief with the day's facts, its own board and whether it runs"
@@ -1536,11 +1641,23 @@ paths:
                       "schema":
                         {
                           "type": "object",
-                          "required": ["enabled", "board", "entries", "brief"],
+                          "required":
+                            ["enabled", "board", "entries", "brief", "paused"],
                           "properties":
                             {
                               "enabled": { "type": "boolean" },
                               "board": { "type": ["string", "null"] },
+                              "paused":
+                                {
+                                  "type": "object",
+                                  "required": ["brief", "sweep"],
+                                  "properties":
+                                    {
+                                      "brief": { "type": "boolean" },
+                                      "sweep": { "type": "boolean" },
+                                    },
+                                  "additionalProperties": false,
+                                },
                               "entries":
                                 {
                                   "type": "array",
@@ -1563,7 +1680,12 @@ paths:
                                           "kind":
                                             {
                                               "enum":
-                                                ["brief", "sweep", "board"],
+                                                [
+                                                  "brief",
+                                                  "sweep",
+                                                  "board",
+                                                  "sessions",
+                                                ],
                                             },
                                           "job": { "type": "string" },
                                           "label": { "type": "string" },
@@ -1582,7 +1704,9 @@ paths:
                                           "answer": { "type": "string" },
                                           "error": { "type": "string" },
                                           "held": { "type": "string" },
+                                          "how": { "type": "string" },
                                           "seen": { "type": "boolean" },
+                                          "resolved": { "type": "boolean" },
                                         },
                                       "additionalProperties": false,
                                     },
@@ -1721,6 +1845,108 @@ paths:
                 },
             },
         }
+  /api/voice/companion/proactive/resolve:
+    post:
+      summary: "Marks runs of what the companion did on its own complete, or takes that back (voice header; {ids, resolved}, resolved true by default): the ids changed; a running one is not"
+      x-status: typed
+      responses:
+        {
+          "200":
+            {
+              "description": "OK",
+              "content":
+                {
+                  "application/json":
+                    {
+                      "schema":
+                        {
+                          "type": "object",
+                          "required": ["changed"],
+                          "properties":
+                            {
+                              "changed":
+                                {
+                                  "type": "array",
+                                  "items": { "type": "string" },
+                                },
+                            },
+                          "additionalProperties": false,
+                        },
+                    },
+                },
+            },
+          "4XX":
+            {
+              "description": "Refused: not logged in (401, no body), no voice header (403), the agent off (404).",
+              "content":
+                {
+                  "application/json":
+                    {
+                      "schema":
+                        {
+                          "type": "object",
+                          "required": ["error"],
+                          "properties": { "error": { "type": "string" } },
+                          "additionalProperties": false,
+                        },
+                    },
+                },
+            },
+        }
+  /api/voice/companion/proactive/pause:
+    post:
+      summary: "Pauses or resumes the companion's brief or its sweeps (voice header; {kind: brief | sweep, paused}): both pauses after"
+      x-status: typed
+      responses:
+        {
+          "200":
+            {
+              "description": "OK",
+              "content":
+                {
+                  "application/json":
+                    {
+                      "schema":
+                        {
+                          "type": "object",
+                          "required": ["paused"],
+                          "properties":
+                            {
+                              "paused":
+                                {
+                                  "type": "object",
+                                  "required": ["brief", "sweep"],
+                                  "properties":
+                                    {
+                                      "brief": { "type": "boolean" },
+                                      "sweep": { "type": "boolean" },
+                                    },
+                                  "additionalProperties": false,
+                                },
+                            },
+                          "additionalProperties": false,
+                        },
+                    },
+                },
+            },
+          "4XX":
+            {
+              "description": "Refused: not logged in (401, no body), no voice header (403), another kind (400), the agent off (404).",
+              "content":
+                {
+                  "application/json":
+                    {
+                      "schema":
+                        {
+                          "type": "object",
+                          "required": ["error"],
+                          "properties": { "error": { "type": "string" } },
+                          "additionalProperties": false,
+                        },
+                    },
+                },
+            },
+        }
   /api/voice/companion/proactive/run:
     post:
       summary: "Starts the companion's brief or a look around now (voice header; {kind: brief|sweep}): its entry"
@@ -1757,7 +1983,15 @@ paths:
                                     {
                                       "id": { "type": "string" },
                                       "kind":
-                                        { "enum": ["brief", "sweep", "board"] },
+                                        {
+                                          "enum":
+                                            [
+                                              "brief",
+                                              "sweep",
+                                              "board",
+                                              "sessions",
+                                            ],
+                                        },
                                       "job": { "type": "string" },
                                       "label": { "type": "string" },
                                       "at": { "type": "integer" },
@@ -1775,7 +2009,9 @@ paths:
                                       "answer": { "type": "string" },
                                       "error": { "type": "string" },
                                       "held": { "type": "string" },
+                                      "how": { "type": "string" },
                                       "seen": { "type": "boolean" },
+                                      "resolved": { "type": "boolean" },
                                     },
                                   "additionalProperties": false,
                                 },
@@ -1894,7 +2130,7 @@ paths:
                       "schema":
                         {
                           "type": "object",
-                          "required": ["entries", "more", "last"],
+                          "required": ["entries", "more", "last", "reacted"],
                           "properties":
                             {
                               "entries":
@@ -1943,12 +2179,19 @@ paths:
                                           "who": { "type": "string" },
                                           "page": { "type": "string" },
                                           "ref": { "type": "string" },
+                                          "how": { "type": "string" },
+                                          "reactions":
+                                            {
+                                              "type": "array",
+                                              "items": { "type": "string" },
+                                            },
                                         },
                                       "additionalProperties": false,
                                     },
                                 },
                               "more": { "type": "boolean" },
                               "last": { "type": "integer" },
+                              "reacted": { "type": "integer" },
                             },
                           "additionalProperties": false,
                         },
@@ -1958,6 +2201,55 @@ paths:
           "4XX":
             {
               "description": "Refused: not logged in (401, no body), no conversation kept here (404).",
+              "content":
+                {
+                  "application/json":
+                    {
+                      "schema":
+                        {
+                          "type": "object",
+                          "required": ["error"],
+                          "properties": { "error": { "type": "string" } },
+                          "additionalProperties": false,
+                        },
+                    },
+                },
+            },
+        }
+  /api/voice/conversation/react:
+    post:
+      summary: "Adds or takes back the user's reaction on an entry of the conversation (voice header; {seq, emoji, on}): its reactions after"
+      x-status: typed
+      responses:
+        {
+          "200":
+            {
+              "description": "OK",
+              "content":
+                {
+                  "application/json":
+                    {
+                      "schema":
+                        {
+                          "type": "object",
+                          "required": ["seq", "reactions"],
+                          "properties":
+                            {
+                              "seq": { "type": "integer" },
+                              "reactions":
+                                {
+                                  "type": "array",
+                                  "items": { "type": "string" },
+                                },
+                            },
+                          "additionalProperties": false,
+                        },
+                    },
+                },
+            },
+          "4XX":
+            {
+              "description": "Refused: not logged in (401, no body), no voice header (403), no such entry or no emoji (404).",
               "content":
                 {
                   "application/json":
@@ -2653,6 +2945,7 @@ paths:
                               "context": { "type": "string" },
                               "music": { "type": "string" },
                               "mode": { "type": "string" },
+                              "how": { "type": "string" },
                             },
                           "required": ["to"],
                           "additionalProperties": false,

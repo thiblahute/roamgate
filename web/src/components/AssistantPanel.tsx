@@ -72,6 +72,8 @@ import {
   recallRangerQueued,
   type RangerMessageExtras,
 } from "./RangerChat";
+import { CompanionMake } from "./CompanionMake";
+import { CompanionTasks } from "./CompanionTasks";
 import "./AssistantPanel.css";
 
 function connectionReady(snapshot: AssistantSnapshot) {
@@ -543,7 +545,9 @@ export function AssistantPanel({
   const [maximized, setMaximized] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [modelControlsOpen, setModelControlsOpen] = useState(false);
-  const [view, setView] = useState<"chat" | "tasks">("chat");
+  const [view, setView] = useState<"chat" | "tasks" | "make">("chat");
+  // A page of the companion's tasks is open in Tasks.
+  const [companionPage, setCompanionPage] = useState(false);
   const [panelWidth, setPanelWidth] = useState(380);
   const [maximumWidth, setMaximumWidth] = useState(380);
   useSystemBack(
@@ -1055,7 +1059,7 @@ export function AssistantPanel({
           </div>
           <div className="assistant-panel-meta">
             <nav className="assistant-primary-nav" aria-label="Ranger views">
-              {(["chat", "tasks"] as const).map((item) => (
+              {(["chat", "tasks", "make"] as const).map((item) => (
                 <button
                   type="button"
                   key={item}
@@ -1066,7 +1070,11 @@ export function AssistantPanel({
                     setHistoryOpen(false);
                   }}
                 >
-                  {item === "chat" ? "Chat" : "Tasks"}
+                  {item === "chat"
+                    ? "Chat"
+                    : item === "tasks"
+                      ? "Tasks"
+                      : "Make"}
                 </button>
               ))}
             </nav>
@@ -1192,7 +1200,7 @@ export function AssistantPanel({
             workspaces.
           </span>
         </div>
-      ) : view === "tasks" ? null : historySupported && historyOpen ? (
+      ) : view !== "chat" ? null : historySupported && historyOpen ? (
         <section
           className="assistant-chat-history"
           aria-label="Saved Ranger chats"
@@ -1450,8 +1458,22 @@ export function AssistantPanel({
           workspaces={permittedWorkspaces}
           onOpenSettings={onOpenSettings}
           onOpenSource={onOpenSource}
+          lead={
+            <CompanionTasks
+              active={view === "tasks"}
+              onPageChange={setCompanionPage}
+            />
+          }
+          leadOnly={companionPage}
         />
       ) : null}
+      <div
+        className="assistant-tasks"
+        aria-label="Made by Companion"
+        hidden={view !== "make"}
+      >
+        <CompanionMake active={view === "make"} />
+      </div>
       <ConfirmDialog
         open={confirmNew}
         title="Start a new Ranger chat?"

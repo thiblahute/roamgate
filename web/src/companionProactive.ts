@@ -13,7 +13,7 @@ import { toolState } from "./voiceRoute";
 
 export type ProactiveEntry = {
   id: string;
-  kind: "brief" | "sweep" | "board";
+  kind: "brief" | "sweep" | "board" | "sessions";
   /** The tool job, while the server keeps it. */
   job: string;
   label: string;
@@ -24,7 +24,11 @@ export type ProactiveEntry = {
   error?: string;
   /** What it holds for the user's yes, in one line. */
   held?: string;
+  /** How it came (what started it), folded under its report. */
+  how?: string;
   seen: boolean;
+  /** The user marked it complete. */
+  resolved?: boolean;
 };
 
 export type DayFacts = {
@@ -48,6 +52,8 @@ export type ProactiveState = {
   board: string | null;
   entries: ProactiveEntry[];
   brief: ProactiveBrief | null;
+  /** The brief and the sweeps the user paused. */
+  paused?: { brief: boolean; sweep: boolean };
 };
 
 const VOICE_HEADERS = { "x-roamgate-voice": "1" };
@@ -83,6 +89,70 @@ export async function loadProactive(): Promise<ProactiveState | null> {
   return isProactiveState(state) ? state : null;
 }
 
+async function postVoice(path: string, body: unknown): Promise<unknown> {
+  const response = await fetch(path, {
+    method: "POST",
+    headers: { ...VOICE_HEADERS, "content-type": "application/json" },
+    body: JSON.stringify(body),
+  }).catch(() => null);
+  if (!response?.ok) return null;
+  return response.json().catch(() => null);
+}
+
+/** Marks runs complete (only the user does), or takes that back. */
+export async function resolveProactive(
+  ids: readonly string[],
+  resolved = true,
+): Promise<boolean> {
+  const body = (await postVoice("/api/voice/companion/proactive/resolve", {
+    ids,
+    resolved,
+  })) as { changed?: unknown } | null;
+  return Array.isArray(body?.changed);
+}
+
+/** Pauses or resumes the brief or the sweeps; both pauses after. */
+export async function pauseProactive(
+  kind: "brief" | "sweep",
+  paused: boolean,
+): Promise<{ brief: boolean; sweep: boolean } | null> {
+  const body = (await postVoice("/api/voice/companion/proactive/pause", {
+    kind,
+    paused,
+  })) as { paused?: { brief: boolean; sweep: boolean } } | null;
+  return body?.paused ?? null;
+}
+
+/** What its agent made in its home folder; null when it does not run. */
+export async function loadOutputs(): Promise<{
+  home: string;
+  files: { path: string; size: number; at: number }[];
+} | null> {
+  const response = await fetch("/api/voice/companion/outputs").catch(
+    () => null,
+  );
+  if (!response?.ok) return null;
+  const body = await response.json().catch(() => null);
+  return body && Array.isArray(body.files) ? body : null;
+}
+
+/** A text file of its home; why not, as the server says it. */
+export async function readOutput(
+  path: string,
+): Promise<{ text: string } | { error: string }> {
+  const response = await fetch(
+    `/api/voice/companion/outputs/file?path=${encodeURIComponent(path)}`,
+    { headers: VOICE_HEADERS },
+  ).catch(() => null);
+  if (!response) return { error: "Roamgate could not be reached." };
+  const body = (await response.json().catch(() => null)) as {
+    text?: string;
+    error?: string;
+  } | null;
+  if (response.ok && typeof body?.text === "string") return { text: body.text };
+  return { error: body?.error ?? `It could not be read (${response.status}).` };
+}
+
 /** Shows an ended entry as a tool job's, from what the server kept of it. */
 export function showProactiveEntry(entry: ProactiveEntry) {
   logCompanion({
@@ -95,6 +165,7 @@ export function showProactiveEntry(entry: ProactiveEntry) {
     ...(entry.spoken ? { spoken: entry.spoken } : {}),
     ...(entry.answer ? { answer: entry.answer } : {}),
     ...(entry.error ? { error: entry.error } : {}),
+    ...(entry.how ? { how: entry.how } : {}),
   });
 }
 

@@ -42,7 +42,7 @@ async fn every_turn_is_appended_and_read_back_after_a_restart() {
             {"seq": 1, "at": 1000, "kind": "heard", "speaker": "user", "text": "hello"},
             {"seq": 2, "at": 1000, "kind": "said", "speaker": "assistant", "text": "Hi there",
              "channel": "typed", "page": "pg1"},
-        ], "more": false, "last": 2})
+        ], "more": false, "last": 2, "reacted": 0})
     );
     // It goes on from there.
     assert_eq!(again.record(said("heard", "next")), Some(3));
@@ -141,4 +141,50 @@ async fn a_new_conversation_starts_from_the_memory_not_summed_up() {
     let again = Conversation::new(Some(path), clock());
     again.seed_from_memory(&memory);
     assert_eq!(again.page(None, None, 10).entries.len(), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn how_and_reactions_are_kept_and_read_back_after_a_restart() {
+    let root = tempfile::tempdir().unwrap();
+    let path = conversation_path(root.path());
+    let conversation = Conversation::new(Some(path.clone()), clock());
+    conversation.record(said("heard", "lance les tests"));
+    let seq = conversation
+        .record(Said {
+            how: Some("  Sent to roamgate ".into()),
+            ..said("said", "Je lance les tests.")
+        })
+        .unwrap();
+    assert_eq!(
+        conversation.react(seq, "👍", true),
+        Some(vec!["👍".to_owned()])
+    );
+    assert_eq!(
+        conversation.react(seq, "🎉", true),
+        Some(vec!["👍".to_owned(), "🎉".to_owned()])
+    );
+    assert_eq!(
+        conversation.react(seq, "👍", false),
+        Some(vec!["🎉".to_owned()])
+    );
+    assert_eq!(conversation.react(99, "👍", true), None);
+    assert_eq!(conversation.react(seq, "  ", true), None);
+    let again = Conversation::new(Some(path), clock());
+    let entry = again.page(None, None, 10).entries[1].to_json();
+    assert_eq!(entry["how"], "Sent to roamgate");
+    assert_eq!(entry["reactions"], serde_json::json!(["🎉"]));
+    // A reaction line is no entry: the next seq follows the last entry.
+    assert_eq!(again.record(said("said", "Les tests passent.")), Some(3));
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_language_last_spoken_is_french_unless_it_looks_english() {
+    let conversation = Conversation::new(None, clock());
+    assert_eq!(conversation.last_language(), "French");
+    conversation.record(said("heard", "what is on my calendar today"));
+    assert_eq!(conversation.last_language(), "English");
+    conversation.record(said("said", "Nothing today."));
+    assert_eq!(conversation.last_language(), "English");
+    conversation.record(said("heard", "qu'est-ce que j'ai demain"));
+    assert_eq!(conversation.last_language(), "French");
 }

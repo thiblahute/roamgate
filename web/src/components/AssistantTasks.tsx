@@ -615,7 +615,13 @@ export function AssistantTasks({
   workspaces,
   onOpenSettings,
   onOpenSource,
+  lead,
+  leadOnly = false,
 }: {
+  /** Shown first in the list (the companion's tasks), not on a task's page. */
+  lead?: React.ReactNode;
+  /** The lead shows a page of its own: the Ranger tasks wait under it. */
+  leadOnly?: boolean;
   active?: boolean;
   requestedTask?: RangerTaskNotificationTarget | null;
   onRequestedTaskHandled?: () => void;
@@ -841,10 +847,14 @@ export function AssistantTasks({
             select(id ?? null);
           }}
         />
+      ) : !selectedId && leadOnly ? (
+        // A fragment as the list's: the lead keeps its state across both.
+        <>{lead}</>
       ) : !selectedId ? (
         <>
+          {lead}
           <div className="assistant-section-heading">
-            <h3>Tasks</h3>
+            <h3>{lead ? "Ranger's tasks" : "Tasks"}</h3>
             <button
               type="button"
               className="ghost"

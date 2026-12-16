@@ -508,3 +508,139 @@
   font-size: 12px;
   opacity: 0.75;
 }
+
+/* A line's actions: react and answer a part of it, at its head's end;
+   faint until the line is pointed at, always there to tap on a phone. */
+.companion-panel-line {
+  position: relative;
+}
+
+.companion-panel-line-actions {
+  grid-row: 1;
+  grid-column: 3;
+  justify-self: end;
+  display: inline-flex;
+  gap: 2px;
+  opacity: 0.35;
+  transition: opacity 120ms ease;
+}
+
+.companion-panel-line:hover .companion-panel-line-actions,
+.companion-panel-line:focus-within .companion-panel-line-actions {
+  opacity: 1;
+}
+
+.companion-panel-line-action {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.companion-panel-line-action:hover {
+  background: var(--panel-2);
+  color: var(--text);
+}
+
+.companion-panel-line > .chat-reactions,
+.companion-panel-line > .chat-reaction-picker {
+  grid-column: 1 / -1;
+}
+
+/* In the companion's lines the chips sit under the words, not cut into a
+   bubble's corner. */
+.companion-panel-line > .chat-reactions,
+.companion-panel-job > .chat-reactions {
+  margin: 4px 0 0;
+  padding: 0;
+}
+
+/* How a line came: one tap away, small and quiet. */
+.companion-panel-how {
+  grid-column: 1 / -1;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.companion-panel-how summary {
+  width: fit-content;
+  cursor: pointer;
+  list-style: none;
+}
+
+.companion-panel-how summary::before {
+  content: "\25B8  ";
+}
+
+.companion-panel-how[open] summary::before {
+  content: "\25BE  ";
+}
+
+.companion-panel-how span {
+  display: block;
+  padding: 2px 0 0 12px;
+  overflow-wrap: anywhere;
+}
+
+/* Work given to a session, folded to its how line. */
+.companion-panel-job.is-folded {
+  padding-top: 4px;
+  padding-bottom: 4px;
+  background: transparent;
+}
+
+.companion-panel-job-fold > summary {
+  cursor: pointer;
+  list-style: none;
+  font-size: 12px;
+}
+
+.companion-panel-job-fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.companion-panel-how-label,
+.companion-panel-session-name {
+  color: var(--muted);
+}
+
+.companion-panel-job-fold[open] > summary {
+  margin-bottom: 6px;
+}
+
+/* The part of the conversation the next message answers. */
+.companion-panel-quote {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 6px;
+  padding: 4px 8px;
+  border-left: 3px solid var(--accent);
+  border-radius: 6px;
+  background: var(--panel-2);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.companion-panel-quote span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.companion-panel-quote button {
+  display: inline-grid;
+  place-items: center;
+  padding: 2px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}

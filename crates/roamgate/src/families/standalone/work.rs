@@ -111,6 +111,15 @@ pub(super) const TARGETS: &[(&str, Target)] = &[
             errand_status(&layer, &cx, &connection, &pane).await
         })
     }),
+    ("voice.agent_sessions", |layer, cx, _| {
+        Box::pin(async move {
+            // Every connection's agent sessions with their state, as
+            // agent_sessions lists them, for the companion's own look.
+            Ok(Value::Array(
+                super::connections::messenger(&layer, &cx).list().await,
+            ))
+        })
+    }),
     ("voice.work_tool", |_, cx, args| {
         Box::pin(async move {
             let tool =

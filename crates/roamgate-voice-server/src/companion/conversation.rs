@@ -10,11 +10,15 @@
 //! chat, the Claude app) are channels of the same conversation.
 //!
 //! Each entry: `{seq, at, kind, speaker, text, channel?, who?, page?,
-//! ref?}`. `speaker` is who said it (`user`, `assistant`, or the agent
+//! ref?, how?, reactions?}`. `speaker` is who said it (`user`, `assistant`, or the agent
 //! that answered); `channel` is where it was taken (`voice`, `typed`,
 //! `chat`, `app`, `job`); `page` is the page that took it (each page load
 //! names itself), so that page can tell its own turns from the other
-//! devices'; `ref` is the proactive entry an entry tells.
+//! devices'; `ref` is the proactive entry an entry tells; `how` is the
+//! one written line on how it was done (the session it went to, the
+//! answer it tells), folded under it, never said aloud; `reactions` are
+//! the user's emoji on it. A reaction is appended as its own line
+//! (`{react: seq, emoji, on, at}`) and folded into its entry on load.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -39,6 +43,12 @@ pub const MAX_PAGE_ENTRIES: usize = 500;
 /// The same answer within this many entries is one (a page heard it and
 /// another polled it).
 const SAME_ANSWER_WITHIN: usize = 10;
+
+/// An entry's reactions, at most, and an emoji's length (UTF-16 units).
+pub const MAX_REACTIONS: usize = 12;
+const MAX_EMOJI_UNITS: usize = 16;
+/// A "how" line kept, at most (UTF-16 units).
+pub const MAX_HOW_UNITS: usize = 160;
 
 /// What an entry is.
 pub const KINDS: [&str; 6] = ["heard", "said", "work", "lookup", "answer", "proactive"];
@@ -72,6 +82,10 @@ pub struct ConversationEntry {
     pub page: Option<String>,
     /// The proactive entry it tells.
     pub refers: Option<String>,
+    /// How it was done, in one written line, folded under it.
+    pub how: Option<String>,
+    /// The user's reactions on it, in the order given.
+    pub reactions: Vec<String>,
 }
 
 impl ConversationEntry {
@@ -94,6 +108,12 @@ impl ConversationEntry {
         }
         if let Some(refers) = &self.refers {
             out["ref"] = json!(refers);
+        }
+        if let Some(how) = &self.how {
+            out["how"] = json!(how);
+        }
+        if !self.reactions.is_empty() {
+            out["reactions"] = json!(self.reactions);
         }
         out
     }
@@ -121,6 +141,8 @@ impl ConversationEntry {
             who,
             page: text("page"),
             refers: text("ref"),
+            how: text("how"),
+            reactions: Vec::new(),
         })
     }
 }
@@ -135,6 +157,8 @@ pub struct Said {
     pub who: Option<String>,
     pub page: Option<String>,
     pub refers: Option<String>,
+    /// How it was done ([`ConversationEntry::how`]).
+    pub how: Option<String>,
 }
 
 /// One page of the conversation, oldest first.
@@ -145,6 +169,9 @@ pub struct ConversationPage {
     pub more: bool,
     /// The newest entry's seq (0 with none).
     pub last: u64,
+    /// How many reactions were put or taken back so far: a page that saw
+    /// another number reads its entries again for their reactions.
+    pub reacted: u64,
 }
 
 impl ConversationPage {
@@ -153,6 +180,7 @@ impl ConversationPage {
             "entries": self.entries.iter().map(ConversationEntry::to_json).collect::<Vec<_>>(),
             "more": self.more,
             "last": self.last,
+            "reacted": self.reacted,
         })
     }
 }
@@ -160,6 +188,8 @@ impl ConversationPage {
 struct State {
     entries: Vec<ConversationEntry>,
     next_seq: u64,
+    /// Reactions put or taken back ([`ConversationPage::reacted`]).
+    reacted: u64,
     /// The file's last line has no newline (a write cut short).
     needs_newline: bool,
 }
@@ -197,22 +227,39 @@ impl Conversation {
     pub fn new(path: Option<PathBuf>, clock: Arc<dyn Clock>) -> Self {
         let mut entries = Vec::new();
         let mut needs_newline = false;
+        let mut reacted = 0;
         if let Some(path) = &path {
             match std::fs::read_to_string(path) {
                 Ok(text) => {
                     needs_newline = !text.is_empty() && !text.ends_with('\n');
-                    entries = text
+                    let mut reactions = Vec::new();
+                    for value in text
                         .lines()
                         .filter_map(|line| serde_json::from_str::<Value>(line).ok())
-                        .filter_map(|value| ConversationEntry::from_json(&value))
-                        .collect();
-                    // Appended in order: a stray older seq is dropped.
-                    let mut last = 0;
-                    entries.retain(|entry: &ConversationEntry| {
-                        let keep = entry.seq > last;
-                        last = last.max(entry.seq);
-                        keep
-                    });
+                    {
+                        if let Some(seq) = value.get("react").and_then(Value::as_u64) {
+                            let emoji = value.get("emoji").and_then(Value::as_str);
+                            let on = value.get("on").and_then(Value::as_bool).unwrap_or(true);
+                            if let Some(emoji) = emoji {
+                                reactions.push((seq, emoji.to_owned(), on));
+                            }
+                        } else if let Some(entry) = ConversationEntry::from_json(&value) {
+                            // Appended in order: a stray older seq is dropped.
+                            if entries
+                                .last()
+                                .is_none_or(|last: &ConversationEntry| entry.seq > last.seq)
+                            {
+                                entries.push(entry);
+                            }
+                        }
+                    }
+                    reacted = reactions.len() as u64;
+                    for (seq, emoji, on) in reactions {
+                        let at = entries.partition_point(|entry| entry.seq < seq);
+                        if let Some(entry) = entries.get_mut(at).filter(|e| e.seq == seq) {
+                            toggle(&mut entry.reactions, &emoji, on);
+                        }
+                    }
                 }
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
                 Err(error) => warn("companion conversation unreadable", error),
@@ -225,6 +272,7 @@ impl Conversation {
             state: Mutex::new(State {
                 entries,
                 next_seq,
+                reacted,
                 needs_newline,
             }),
         }))
@@ -315,22 +363,70 @@ impl Conversation {
             who,
             page: short(said.page, 80),
             refers: short(said.refers, 120),
+            how: short(said.how, MAX_HOW_UNITS),
+            reactions: Vec::new(),
         };
         state.next_seq += 1;
-        if let Some(path) = &self.0.path {
-            let mut line = js::stringify(&entry.to_json());
-            line.push('\n');
-            if state.needs_newline {
-                line.insert(0, '\n');
-            }
-            match append(path, &line) {
-                Ok(()) => state.needs_newline = false,
-                Err(error) => warn("companion conversation: not saved", error),
-            }
-        }
+        self.write(&mut state, &entry.to_json());
         let seq = entry.seq;
         state.entries.push(entry);
         Some(seq)
+    }
+
+    fn write(&self, state: &mut State, value: &Value) {
+        let Some(path) = &self.0.path else {
+            return;
+        };
+        let mut line = js::stringify(value);
+        line.push('\n');
+        if state.needs_newline {
+            line.insert(0, '\n');
+        }
+        match append(path, &line) {
+            Ok(()) => state.needs_newline = false,
+            Err(error) => warn("companion conversation: not saved", error),
+        }
+    }
+
+    /// Adds (`on`) or takes back the user's `emoji` on the entry `seq`:
+    /// its reactions now, None when there is no such entry or no emoji.
+    pub fn react(&self, seq: u64, emoji: &str, on: bool) -> Option<Vec<String>> {
+        let emoji = js::trim(emoji);
+        if emoji.is_empty() || js::len16(emoji) > MAX_EMOJI_UNITS {
+            return None;
+        }
+        let now = self.0.clock.now() as f64;
+        let mut state = self.0.state.lock().unwrap();
+        let at = state.entries.partition_point(|entry| entry.seq < seq);
+        let entry = state.entries.get_mut(at).filter(|e| e.seq == seq)?;
+        if on
+            && !entry.reactions.iter().any(|r| r == emoji)
+            && entry.reactions.len() >= MAX_REACTIONS
+        {
+            return None;
+        }
+        toggle(&mut entry.reactions, emoji, on);
+        let reactions = entry.reactions.clone();
+        state.reacted += 1;
+        let line = json!({"react": seq, "emoji": emoji, "on": on, "at": js::number(now)});
+        self.write(&mut state, &line);
+        Some(reactions)
+    }
+
+    /// The language the user last spoke or wrote to the companion in:
+    /// French, unless their last words look English (French when nothing
+    /// was heard yet).
+    pub fn last_language(&self) -> &'static str {
+        let state = self.0.state.lock().unwrap();
+        let last = state
+            .entries
+            .iter()
+            .rev()
+            .find(|entry| entry.kind == "heard" && !entry.text.trim().is_empty());
+        match last {
+            Some(entry) if !crate::http::companion::looks_french(&entry.text) => "English",
+            _ => "French",
+        }
     }
 
     /// Entries oldest first: the newest `limit` of those before `before`
@@ -356,7 +452,19 @@ impl Conversation {
             entries: all[from..to].to_vec(),
             more: from > 0,
             last,
+            reacted: state.reacted,
         }
+    }
+}
+
+fn toggle(reactions: &mut Vec<String>, emoji: &str, on: bool) {
+    let had = reactions.iter().position(|r| r == emoji);
+    match (on, had) {
+        (true, None) => reactions.push(emoji.to_owned()),
+        (false, Some(at)) => {
+            reactions.remove(at);
+        }
+        _ => {}
     }
 }
 
