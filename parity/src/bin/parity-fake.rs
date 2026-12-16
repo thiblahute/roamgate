@@ -68,6 +68,19 @@ fn fallback(program: &str, args: &[String]) -> i32 {
                 .map(|status| status.code().unwrap_or(1))
                 .unwrap_or(127)
         }
+        // No GUI session (`launchctl print gui/<uid>`, as over ssh): the
+        // accounts work never waits on a launchd job nothing runs.
+        "launchctl"
+            if args.len() == 2
+                && args[0] == "print"
+                && args[1].strip_prefix("gui/").is_some_and(|uid| {
+                    !uid.is_empty() && uid.bytes().all(|b| b.is_ascii_digit())
+                }) =>
+        {
+            eprintln!("Bad request.\nCould not find domain for {}", args[1]);
+            113
+        }
+        "security" => keychain(args),
         "systemctl" | "journalctl" | "launchctl" | "schtasks" | "powershell" | "pwsh"
         | "xdg-open" | "open" | "explorer" | "lsof" | "ss" | "ps" | "nvidia-smi" | "rocm-smi"
         | "system_profiler" => 0,
@@ -79,6 +92,115 @@ fn fallback(program: &str, args: &[String]) -> i32 {
             1
         }
     }
+}
+
+/// Apple's `security` over an empty Keychain of the run's own (files
+/// under the fakes directory, `<service>@<account>`), as Roamgate calls it:
+/// find-generic-password -w (44 when absent), add-generic-password -U,
+/// delete-generic-password, and `-i`'s lines on stdin.
+fn keychain(args: &[String]) -> i32 {
+    let Some(store) = script::fakes_dir().map(|fakes| fakes.join("keychain")) else {
+        return 127;
+    };
+    if args.first().map(String::as_str) == Some("-i") {
+        for line in read_stdin().lines() {
+            let Some(words) = split_line(line) else {
+                return 1;
+            };
+            if words.is_empty() {
+                continue;
+            }
+            let code = keychain_command(&store, &words);
+            if code != 0 {
+                return code;
+            }
+        }
+        return 0;
+    }
+    keychain_command(&store, args)
+}
+
+fn keychain_command(store: &Path, args: &[String]) -> i32 {
+    let option = |flag: &str| {
+        args.iter()
+            .position(|arg| arg == flag)
+            .and_then(|at| args.get(at + 1))
+            .cloned()
+    };
+    let (Some(service), Some(account)) = (option("-s"), option("-a")) else {
+        eprintln!("parity fake security: no -s and -a in: {}", args.join(" "));
+        return 2;
+    };
+    let path = store.join(format!("{service}@{account}").replace(['/', '\\'], "_"));
+    match args[0].as_str() {
+        "find-generic-password" => match std::fs::read_to_string(&path) {
+            Ok(secret) => {
+                println!("{secret}");
+                0
+            }
+            Err(_) => {
+                eprintln!(
+                    "security: SecKeychainSearchCopyNext: The specified item could not be found in the keychain."
+                );
+                44
+            }
+        },
+        "add-generic-password" => {
+            let Some(secret) = option("-w") else {
+                return 2;
+            };
+            let written =
+                std::fs::create_dir_all(store).and_then(|()| std::fs::write(&path, secret));
+            i32::from(written.is_err())
+        }
+        "delete-generic-password" => {
+            if std::fs::remove_file(&path).is_ok() {
+                0
+            } else {
+                44
+            }
+        }
+        other => {
+            eprintln!("parity fake security: no fake for {other}");
+            2
+        }
+    }
+}
+
+/// One `security -i` line in words: blanks split them, `"..."` holds
+/// blanks, `\\` escapes the next character.
+fn split_line(line: &str) -> Option<Vec<String>> {
+    let (mut words, mut word, mut quoted, mut started) = (Vec::new(), String::new(), false, false);
+    let mut chars = line.chars();
+    while let Some(ch) = chars.next() {
+        match ch {
+            '\\' => {
+                word.push(chars.next()?);
+                started = true;
+            }
+            '"' => {
+                quoted = !quoted;
+                started = true;
+            }
+            ch if ch.is_whitespace() && !quoted => {
+                if started {
+                    words.push(std::mem::take(&mut word));
+                    started = false;
+                }
+            }
+            ch => {
+                word.push(ch);
+                started = true;
+            }
+        }
+    }
+    if quoted {
+        return None;
+    }
+    if started {
+        words.push(word);
+    }
+    Some(words)
 }
 
 fn main() -> ExitCode {

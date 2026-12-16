@@ -632,6 +632,15 @@ impl Run {
             "ROAMGATE_HOST_SPAWN",
             text(&bin.join(fakes::exe("host-spawn"))),
         );
+        // Never the user's login Keychain on a Mac (Roamgate's default is
+        // /usr/bin/security there): the run's own, empty. Elsewhere naming
+        // one would turn the Keychain on, so it stays unset.
+        if cfg!(target_os = "macos") {
+            set(
+                "ROAMGATE_SECURITY_PROGRAM",
+                text(&bin.join(fakes::exe("security"))),
+            );
+        }
         private_dir(&root.join("ssh"))?;
         set("ROAMGATE_SSH_RUNTIME_DIR", text(&root.join("ssh")));
         set("PARITY_FAKE_HTTP", http.base.clone());

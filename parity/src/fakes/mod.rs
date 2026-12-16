@@ -60,6 +60,7 @@ pub const COMMAND_FAKES: &[(&str, &[&str])] = &[
             "explorer",
         ],
     ),
+    ("fake-security", &["security"]),
     ("fake-rsync", &["rsync"]),
     ("fake-ytdlp", &["yt-dlp"]),
     ("fake-herdr-cli", &["herdr"]),
