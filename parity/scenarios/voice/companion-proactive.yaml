@@ -1,0 +1,193 @@
+name: the companion briefs the user on its own, under the agent's policy
+family: voice
+description: >
+  With the companion's full agent on, companion_agent.proactive makes it
+  work on its own: GET /api/voice/companion/proactive gives what it did,
+  its last brief and its own board; POST /run starts a brief now, a job
+  of the agent like any other (proactive: true), whose result is kept
+  with the brief, shown once (POST /seen) and told in a notification. A
+  sweep with nothing to tell stays quiet. The settings show its board and
+  its schedule.
+server:
+  env: { HTTPS_PROXY: "http://127.0.0.1:9", https_proxy: "http://127.0.0.1:9" }
+  files:
+    .config/roamgate/voice.json:
+      json:
+        helper: "${BIN}/roamgate-voice"
+        whisper_model: "${BIN}/roamgate-voice"
+        kokoro_model: "${BIN}/roamgate-voice"
+        kokoro_voices: "${BIN}/roamgate-voice"
+        front_model: parity-model
+        companion_mcp: { allow: [mcp__files] }
+        companion_agent:
+          {
+            proactive:
+              { brief: false, sweep_minutes: 0, sources: { ci: true } },
+          }
+  fakes:
+    claude:
+      answers:
+        - match: "morning brief"
+          turn:
+            - {
+                type: result,
+                subtype: success,
+                is_error: false,
+                result: '{"spoken":"A dentist at nine, then a quiet day.","answer":"## Today\n- 09:00 Dentist","sources":[]}',
+                session_id: "{{session_id}}",
+              }
+        - match: "Look on your own"
+          turn:
+            - {
+                type: result,
+                subtype: success,
+                is_error: false,
+                result: '{"spoken":"NOTHING","answer":"","sources":[]}',
+                session_id: "{{session_id}}",
+              }
+steps:
+  - login: {}
+  - http: GET /api/voice/companion-agent
+    expect:
+      {
+        status: 200,
+        json:
+          {
+            settings:
+              {
+                board: life,
+                proactive:
+                  {
+                    enabled: true,
+                    brief: false,
+                    sweep_minutes: 0,
+                    quiet: { from: "22:00", to: "07:00" },
+                    sources:
+                      {
+                        mail: true,
+                        calendar: true,
+                        messages: true,
+                        school: true,
+                        boards: true,
+                        ci: true,
+                      },
+                  },
+              },
+            defaults:
+              { board: life, proactive: { brief: "07:30", sweep_minutes: 60 } },
+          },
+      }
+  - http: GET /api/voice/companion/proactive
+    expect:
+      {
+        status: 200,
+        json: { enabled: true, board: life, entries: [], brief: null },
+      }
+  - http: POST /api/voice/companion/proactive/run
+    headers: { x-roamgate-voice: "1" }
+    body: { kind: lunch }
+    expect: { status: 400 }
+  - http: POST /api/voice/companion/proactive/run
+    body: { kind: brief }
+    expect: { status: 403 }
+  - http: POST /api/voice/companion/proactive/run
+    headers: { x-roamgate-voice: "1" }
+    body: { kind: brief }
+    expect:
+      {
+        status: 200,
+        json:
+          {
+            entry:
+              {
+                id: "{{string}}",
+                kind: brief,
+                job: "{{string}}",
+                label: Morning brief,
+                status: running,
+                seen: false,
+              },
+          },
+      }
+    save: { entry: /json/entry/id, job: /json/entry/job }
+  # A job of the agent like any other, marked as its own.
+  - http: GET /api/voice/tools?job=${job}
+    retry: 15000
+    expect:
+      {
+        status: 200,
+        json:
+          {
+            id: "${job}",
+            question: Morning brief,
+            status: done,
+            proactive: true,
+          },
+      }
+  # The loop looks at its job every two seconds.
+  - advance: 2000
+  - http: GET /api/voice/companion/proactive
+    retry: 15000
+    expect:
+      {
+        status: 200,
+        json:
+          {
+            entries:
+              [
+                {
+                  id: "${entry}",
+                  status: done,
+                  spoken: "A dentist at nine, then a quiet day.",
+                  answer: "## Today\n- 09:00 Dentist",
+                  seen: false,
+                },
+              ],
+            brief:
+              {
+                day: "{{string}}",
+                spoken: "A dentist at nine, then a quiet day.",
+                answer: "## Today\n- 09:00 Dentist",
+                facts: null,
+              },
+          },
+      }
+  - fake_calls:
+      {
+        program: claude,
+        argv_match: "--model opus --effort medium --tools Bash,Read,Edit,Write",
+        count: 1,
+      }
+  - http: POST /api/voice/companion/proactive/seen
+    headers: { x-roamgate-voice: "1" }
+    body: { ids: ["${entry}", nope] }
+    expect: { status: 200, json: { seen: ["${entry}"] } }
+  - http: POST /api/voice/companion/proactive/seen
+    headers: { x-roamgate-voice: "1" }
+    body: { ids: ["${entry}"] }
+    expect: { status: 200, json: { seen: [] } }
+  # A look around with nothing to tell stays quiet, seen already.
+  - http: POST /api/voice/companion/proactive/run
+    headers: { x-roamgate-voice: "1" }
+    body: { kind: sweep }
+    expect:
+      { status: 200, json: { entry: { kind: sweep, label: Looked around } } }
+    save: { sweep: /json/entry/id, sweep_job: /json/entry/job }
+  - http: GET /api/voice/tools?job=${sweep_job}
+    retry: 15000
+    expect: { status: 200, json: { status: done } }
+  - advance: 2000
+  - http: GET /api/voice/companion/proactive
+    retry: 15000
+    expect:
+      {
+        status: 200,
+        json:
+          {
+            entries:
+              [
+                { id: "${entry}", seen: true },
+                { id: "${sweep}", status: quiet, seen: true },
+              ],
+          },
+      }

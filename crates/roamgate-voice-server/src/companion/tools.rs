@@ -272,6 +272,10 @@ pub fn tool_decision(
         .allow_list()
         .iter()
         .any(|pattern| matches_tool(pattern, tool));
+    // The agent's own board's tools keep themselves to its board.
+    if allowed && !listed && checks_itself(tool) {
+        return ToolDecision::Allow;
+    }
     if listed || (allowed && (writes_by_name(tool) || agent::spends_by_name(tool))) {
         return held_unless_approved(tool, input, approved);
     }
@@ -415,6 +419,9 @@ pub struct ToolJob {
     pub confirms: Option<String>,
     /// It was given the user's taste: what it plays is a pick.
     pub picks: bool,
+    /// Started by the companion on its own ([`super::proactive`]): kept,
+    /// and its held call waits, longer.
+    pub proactive: bool,
 }
 
 impl ToolJob {
@@ -432,6 +439,9 @@ impl ToolJob {
         }
         if self.picks {
             out.insert("picks".into(), json!(true));
+        }
+        if self.proactive {
+            out.insert("proactive".into(), json!(true));
         }
         if let Some(held) = &self.held {
             out.insert("held".into(), held.to_json());
@@ -473,6 +483,13 @@ const TOOLS_EFFORT: &str = "low";
 pub const MAX_RUNNING: usize = 3;
 /// A held call not confirmed by then is forgotten.
 pub const HELD_MS: i64 = 5 * 60_000;
+/// A job started on its own: its held call waits this long for the user,
+/// who reads it later.
+pub const PROACTIVE_HELD_MS: i64 = 12 * 60 * 60_000;
+/// And the job is kept this long.
+pub const PROACTIVE_KEPT_MS: i64 = 24 * 60 * 60_000;
+/// A job started on its own is asked this much, at most.
+const MAX_PROACTIVE_CHARS: i64 = 12_000;
 const MAX_KEPT: usize = 30;
 const MAX_TASK_CHARS: i64 = 2000;
 /// Claude Code's limit on one MCP result, in tokens (25,000 by default):
@@ -779,6 +796,11 @@ pub trait VoiceWorkBoard: Send + Sync {
     fn tool(&self, name: &str, params: Value) -> BoxFuture<'static, Result<String, String>>;
     /// Each item's state.
     fn states(&self) -> Vec<String>;
+    /// Every item: id, project, title, state and ask, for the proactive
+    /// loop's look; None when they cannot be read.
+    fn items(&self) -> BoxFuture<'static, Option<Vec<Value>>>;
+    /// Declares `project` (the agent's own board) when it is not yet.
+    fn declare(&self, project: &str) -> BoxFuture<'static, Result<(), String>>;
 }
 
 impl VoiceWorkBoard for roamgate_work::service::WorkService {
@@ -803,6 +825,46 @@ impl VoiceWorkBoard for roamgate_work::service::WorkService {
                 .collect()
         })
     }
+
+    fn items(&self) -> BoxFuture<'static, Option<Vec<Value>>> {
+        let items = self.read(|store| store.items().iter().map(board_item_json).collect());
+        async move { Some(items) }.boxed()
+    }
+
+    fn declare(&self, project: &str) -> BoxFuture<'static, Result<(), String>> {
+        let service = self.clone();
+        let params = life_project(project);
+        async move {
+            service
+                .project_set(
+                    params.as_object().expect("an object"),
+                    &roamgate_work::service::WorkMeta::user(),
+                )
+                .await
+                .map(|_| ())
+                .map_err(|error| error.message)
+        }
+        .boxed()
+    }
+}
+
+/// The agent's own board as `work_project` declares it.
+pub fn life_project(project: &str) -> Value {
+    json!({"name": project})
+}
+
+/// An item as the proactive loop reads it.
+pub fn board_item_json(item: &roamgate_work::model::WorkItem) -> Value {
+    let mut out = json!({
+        "id": item.id,
+        "project": item.project,
+        "title": item.title,
+        "state": item.state,
+    });
+    if let Some(ask) = &item.ask {
+        out["ask"] = json!(ask);
+    }
+    out
 }
 
 /// The board's tools for a job, served by [`WORK_MCP_SERVER`]: the user's
@@ -827,6 +889,245 @@ pub fn work_voice_tools(
                         call.await.map(McpToolResult::text).map_err(|message| {
                             ClaudeError::user(format!("The Work board: {message}"))
                         })
+                    }
+                    .boxed()
+                }),
+            }
+        })
+        .collect()
+}
+
+/// The prefix of the agent's own board tools ([`life_voice_tools`]): they
+/// check themselves that they change only that board's items, so they run
+/// without asking.
+pub const LIFE_TOOL_PREFIX: &str = "life_";
+
+/// Whether `tool` is one of the agent's own board tools, which run alone.
+pub fn checks_itself(tool: &str) -> bool {
+    tool.strip_prefix(&format!("mcp__{WORK_MCP_SERVER}__"))
+        .is_some_and(|name| name.starts_with(LIFE_TOOL_PREFIX))
+}
+
+/// What the agent's jobs are told of their own board.
+pub fn life_prompt(project: &str) -> String {
+    format!(
+        r#"Your own Work board is the project "{project}": the user's private life you keep for them (errands, appointments, family, school, admin, health and money reminders). Keep it true with your life_* tools of roamgate_work (life_list, life_add, life_update, life_done, life_reopen; load them with ToolSearch "select:mcp__roamgate_work__life_add" and the others): they run without asking, and only on that project. Give each item a short clear title; put it in "you" with an ask when the user must act, "open" otherwise, and done once it is. The other projects are the user's work, owned by their agents: read them with work_list; changing them waits for the user's yes."#
+    )
+}
+
+/// The text a board tool gave, as JSON: what follows its first line (the
+/// untrusted-data warning), or the whole of it.
+fn tool_json(text: &str) -> Option<Value> {
+    let start = text.find('{')?;
+    serde_json::from_str(&text[start..]).ok()
+}
+
+/// The agent's own board's tools: the user's tools of the board, kept to
+/// `project` (an item of another project is refused before anything is
+/// written), served with the board's.
+pub fn life_voice_tools(board: WorkBoardSource, project: String) -> Vec<McpTool> {
+    type Call = Arc<
+        dyn Fn(Value, Arc<dyn VoiceWorkBoard>, String) -> BoxFuture<'static, Result<String, String>>
+            + Send
+            + Sync,
+    >;
+    let item_schema =
+        json!({"type": "string", "description": "The item's id (8 characters are enough)."});
+    let state_schema =
+        json!({"type": "string", "enum": ["you", "doing", "verify", "open", "done"]});
+    let tags_schema = json!({"type": "array", "items": {"type": "string"}});
+    // The item's project must be the board's.
+    async fn owned(
+        board: &Arc<dyn VoiceWorkBoard>,
+        project: &str,
+        item: &str,
+    ) -> Result<(), String> {
+        let read = board.tool("work_list", json!({"item": item})).await?;
+        let found = tool_json(&read)
+            .and_then(|v| v.get("item")?.get("project")?.as_str().map(str::to_owned));
+        match found {
+            Some(found) if found == project => Ok(()),
+            Some(found) => Err(format!(
+                "item {item} is on the board {found}, not yours ({project}): changing it waits for the user's yes, with work_update"
+            )),
+            None => Err(format!("no item {item} on your board ({project})")),
+        }
+    }
+    fn item_of(params: &Value) -> Result<String, String> {
+        params
+            .get("item")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|i| !i.is_empty())
+            .map(str::to_owned)
+            .ok_or_else(|| "item is required".to_owned())
+    }
+    fn only(params: &Value, keys: &[&str]) -> Map<String, Value> {
+        params
+            .as_object()
+            .map(|o| {
+                o.iter()
+                    .filter(|(k, v)| keys.contains(&k.as_str()) && !v.is_null())
+                    .map(|(k, v)| (k.clone(), v.clone()))
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+    let tools: Vec<(&str, String, Value, Call)> = vec![
+        (
+            "life_list",
+            format!(
+                "Your own board (project {project}): its items, open ones by default; with item, one item with its description and comments; with query, the items those words find."
+            ),
+            json!({"type": "object", "properties": {
+                "item": item_schema, "state": state_schema, "query": {"type": "string"},
+                "open": {"type": "boolean", "description": "Live items only (default true)."}
+            }}),
+            Arc::new(|params, board, project| {
+                async move {
+                    if let Ok(item) = item_of(&params) {
+                        owned(&board, &project, &item).await?;
+                        return board.tool("work_list", json!({"item": item})).await;
+                    }
+                    let mut call = only(&params, &["state", "query", "open"]);
+                    call.insert("project".into(), json!(project));
+                    if !call.contains_key("open") && !call.contains_key("state") {
+                        call.insert("open".into(), json!(true));
+                    }
+                    board.tool("work_list", Value::Object(call)).await
+                }
+                .boxed()
+            }),
+        ),
+        (
+            "life_add",
+            format!(
+                "Add an item to your own board (project {project}): a short clear title, and text for the details; state open by default (you, with ask, when the user must act)."
+            ),
+            json!({"type": "object", "required": ["title"], "properties": {
+                "title": {"type": "string"}, "text": {"type": "string"},
+                "state": state_schema, "ask": {"type": "string"},
+                "answers": tags_schema, "tags": tags_schema
+            }}),
+            Arc::new(|params, board, project| {
+                async move {
+                    let title = params
+                        .get("title")
+                        .and_then(Value::as_str)
+                        .map(str::trim)
+                        .filter(|t| !t.is_empty())
+                        .ok_or("title is required")?
+                        .to_owned();
+                    let text = params
+                        .get("text")
+                        .and_then(Value::as_str)
+                        .map(str::trim)
+                        .filter(|t| !t.is_empty())
+                        .unwrap_or(&title)
+                        .to_owned();
+                    let mut add = only(&params, &["tags"]);
+                    add.insert("text".into(), json!(text));
+                    add.insert("project".into(), json!(project));
+                    let add = Value::Object(add);
+                    let added = match board.tool("work_add", add.clone()).await {
+                        // Its first item: the board is declared first.
+                        Err(error) if error.contains("no project") => {
+                            board.declare(&project).await?;
+                            board.tool("work_add", add).await?
+                        }
+                        other => other?,
+                    };
+                    let id = tool_json(&added)
+                        .and_then(|v| v.get("item")?.get("id")?.as_str().map(str::to_owned))
+                        .ok_or("the item was added but its id did not come back")?;
+                    let mut update = only(&params, &["state", "ask", "answers"]);
+                    update.insert("item".into(), json!(id));
+                    update.insert("title".into(), json!(title));
+                    update.insert("needs_triage".into(), json!(false));
+                    board.tool("work_update", Value::Object(update)).await
+                }
+                .boxed()
+            }),
+        ),
+        (
+            "life_update",
+            format!(
+                "Change an item of your own board (project {project}): title, state (you with ask and answers when the user must act), tags, or its description (text)."
+            ),
+            json!({"type": "object", "required": ["item"], "properties": {
+                "item": item_schema, "title": {"type": "string"}, "state": state_schema,
+                "ask": {"type": "string"}, "answers": tags_schema, "tags": tags_schema,
+                "add_tags": tags_schema, "remove_tags": tags_schema, "text": {"type": "string"}
+            }}),
+            Arc::new(|params, board, project| {
+                async move {
+                    let item = item_of(&params)?;
+                    owned(&board, &project, &item).await?;
+                    let mut update = only(
+                        &params,
+                        &[
+                            "title",
+                            "state",
+                            "ask",
+                            "answers",
+                            "tags",
+                            "add_tags",
+                            "remove_tags",
+                            "text",
+                        ],
+                    );
+                    update.insert("item".into(), json!(item));
+                    board.tool("work_update", Value::Object(update)).await
+                }
+                .boxed()
+            }),
+        ),
+        (
+            "life_done",
+            format!("Mark an item of your own board (project {project}) done."),
+            json!({"type": "object", "required": ["item"], "properties": {"item": item_schema}}),
+            Arc::new(|params, board, project| {
+                async move {
+                    let item = item_of(&params)?;
+                    owned(&board, &project, &item).await?;
+                    board.tool("work_done", json!({"item": item})).await
+                }
+                .boxed()
+            }),
+        ),
+        (
+            "life_reopen",
+            format!("Reopen a done item of your own board (project {project}), open by default."),
+            json!({"type": "object", "required": ["item"], "properties": {
+                "item": item_schema, "state": state_schema, "ask": {"type": "string"}, "answers": tags_schema
+            }}),
+            Arc::new(|params, board, project| {
+                async move {
+                    let item = item_of(&params)?;
+                    owned(&board, &project, &item).await?;
+                    let mut reopen = only(&params, &["state", "ask", "answers"]);
+                    reopen.insert("item".into(), json!(item));
+                    board.tool("work_reopen", Value::Object(reopen)).await
+                }
+                .boxed()
+            }),
+        ),
+    ];
+    tools
+        .into_iter()
+        .map(|(name, description, parameters, call)| {
+            let board = board.clone();
+            let project = project.clone();
+            McpTool {
+                name: name.to_owned(),
+                description,
+                parameters,
+                call: Arc::new(move |params, _cancel| {
+                    let made = call(params, board(), project.clone());
+                    async move {
+                        made.await
+                            .map(McpToolResult::text)
+                            .map_err(|message| ClaudeError::user(format!("Your board: {message}")))
                     }
                     .boxed()
                 }),
@@ -1351,7 +1652,7 @@ impl VoiceTools {
         let block = taste
             .map(|t| t.prompt_block(rejected.as_deref()))
             .unwrap_or_default();
-        let prompt = tool_prompt(
+        let mut prompt = tool_prompt(
             &asked,
             self.now(),
             device.as_ref(),
@@ -1359,15 +1660,45 @@ impl VoiceTools {
             &block,
             (self.0.options.work)().is_some(),
         );
-        self.run(asked, prompt, None, None, !block.is_empty())
+        self.with_life(&mut prompt);
+        self.run(asked, prompt, None, None, !block.is_empty(), false)
     }
 
-    /// The hook of a proactive companion (one that starts work on its own,
-    /// from the calendar, mail or a schedule; not built): a job started as
-    /// the front starts one, under the same policy, its `origin` in its
-    /// question so the front can tell the user where it came from.
+    /// The agent's own board, when its jobs have one.
+    fn life(&self) -> Option<String> {
+        let agent = (self.0.options.agent)().filter(|agent| agent.enabled)?;
+        (self.0.options.work)()?;
+        Some(agent.board)
+    }
+
+    fn with_life(&self, prompt: &mut String) {
+        if let Some(project) = self.life() {
+            prompt.push_str("\n\n");
+            prompt.push_str(&life_prompt(&project));
+        }
+    }
+
+    /// A job the companion starts on its own ([`super::proactive`]: the
+    /// brief, a sweep, the boards): as the front starts one, under the same
+    /// policy, `origin` as its question (what the user sees it was), told
+    /// that nobody waits for it. Its held call waits [`PROACTIVE_HELD_MS`].
+    /// None when empty or too many run.
     pub fn start_proactive(&self, origin: &str, task: &str) -> Option<ToolJob> {
-        self.start(&format!("{task} (on its own, from {origin})"), false)
+        let asked = js::slice16(js::trim(task), 0, Some(MAX_PROACTIVE_CHARS));
+        if asked.is_empty() || self.0.state.lock().unwrap().running.len() >= MAX_RUNNING {
+            return None;
+        }
+        let mut prompt = tool_prompt(
+            &asked,
+            self.now(),
+            None,
+            false,
+            "",
+            (self.0.options.work)().is_some(),
+        );
+        self.with_life(&mut prompt);
+        prompt.push_str("\n\nNobody asked this now: you do it on your own, and the user reads your report later, in writing (on a call, it is said). Write it for that.");
+        self.run(origin.to_owned(), prompt, None, None, false, true)
     }
 
     /// The held call the user's words `said` confirm: `id`'s, or the last
@@ -1384,7 +1715,7 @@ impl VoiceTools {
     /// The user's yes to `id`'s held call (or the last one held) given
     /// otherwise than in words: a click on that very call. As confirm.
     pub fn approve(&self, id: Option<&str>) -> Option<ToolJob> {
-        let (question, held, job_id) = {
+        let (question, held, job_id, proactive) = {
             let mut state = self.0.state.lock().unwrap();
             let job_id = self.held_id(&state, id)?;
             if state.running.len() >= MAX_RUNNING {
@@ -1393,7 +1724,7 @@ impl VoiceTools {
             let job = state.jobs.get_mut(&job_id)?;
             let held = job.held.clone()?;
             job.held_outcome = Some(HeldOutcome::Confirmed);
-            (job.question.clone(), held, job_id)
+            (job.question.clone(), held, job_id, job.proactive)
         };
         let prompt = confirmed_prompt(&held, self.now());
         self.run(
@@ -1402,6 +1733,7 @@ impl VoiceTools {
             Some(Approved { held, used: false }),
             Some(job_id),
             false,
+            proactive,
         )
     }
 
@@ -1428,6 +1760,11 @@ impl VoiceTools {
         let now = self.now();
         let held = self.0.options.timing.held as f64;
         let mut waiting = state.jobs.values().filter(|job| {
+            let held = if job.proactive {
+                held.max(PROACTIVE_HELD_MS as f64)
+            } else {
+                held
+            };
             job.held.is_some()
                 && job.held_outcome.is_none()
                 && job.status == ResearchStatus::Done
@@ -1447,6 +1784,7 @@ impl VoiceTools {
         approved: Option<Approved>,
         confirms: Option<String>,
         picks: bool,
+        proactive: bool,
     ) -> Option<ToolJob> {
         let id = {
             let mut state = self.0.state.lock().unwrap();
@@ -1469,6 +1807,7 @@ impl VoiceTools {
                     held_outcome: None,
                     confirms,
                     picks,
+                    proactive,
                 },
             );
             self.forget_old(&mut state);
@@ -2013,9 +2352,14 @@ impl VoiceTools {
     fn forget_old(&self, state: &mut State) {
         let now = self.now();
         let kept = self.0.options.timing.kept as f64;
-        state
-            .jobs
-            .retain(|_, job| job.finished.is_none_or(|finished| now - finished <= kept));
+        state.jobs.retain(|_, job| {
+            let kept = if job.proactive {
+                kept.max(PROACTIVE_KEPT_MS as f64)
+            } else {
+                kept
+            };
+            job.finished.is_none_or(|finished| now - finished <= kept)
+        });
         let mut extra = state.jobs.len().saturating_sub(MAX_KEPT);
         if extra > 0 {
             state.jobs.retain(|_, job| {
@@ -2380,10 +2724,12 @@ impl ConfiguredTools {
         let work: Arc<dyn Fn() -> Option<Arc<dyn JobWork>> + Send + Sync> = {
             let server = servers.work.clone();
             let board = setup.work.clone();
+            let agent = agent.clone();
             Arc::new(move || {
                 Some(Arc::new(BoardJob {
                     server: server.clone(),
                     board: board.clone()?,
+                    life: agent().map(|agent| agent.board),
                 }) as Arc<dyn JobWork>)
             })
         };
@@ -2453,17 +2799,23 @@ impl JobYoutube for PlayerJob {
     }
 }
 
-/// The Work board's server for a job.
+/// The Work board's server for a job, with the agent's own board's tools
+/// when the job is the agent.
 struct BoardJob {
     server: ClaudeMcp,
     board: WorkBoardSource,
+    life: Option<String>,
 }
 
 impl JobWork for BoardJob {
     fn open(&self) -> io::Result<ServerLease> {
+        let mut tools = work_voice_tools(self.board.clone());
+        if let Some(project) = &self.life {
+            tools.extend(life_voice_tools(self.board.clone(), project.clone()));
+        }
         self.server
             .open(McpTurn {
-                tools: work_voice_tools(self.board.clone()),
+                tools,
                 cancel: CancellationToken::new(),
                 sources: None,
             })

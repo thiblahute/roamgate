@@ -45,17 +45,32 @@ function closePanel() {
 
 /** Each ask, so an open conversation focuses its message box again. */
 let asks = 0;
+/** Each view asked, so an open conversation switches to it again. */
+let views = 0;
 
 /**
  * The companion's own conversation, over the app; with `ask`, its message
  * box focused, to type to it (an open one takes the focus there again).
  */
-export function showCompanionPanel({ ask = false }: { ask?: boolean } = {}) {
+export function showCompanionPanel({
+  ask = false,
+  view,
+}: {
+  ask?: boolean;
+  view?: "today" | "conversation";
+} = {}) {
   mount();
   if (ask) asks += 1;
+  if (view) views += 1;
   if (panel) {
-    if (ask)
-      panel.root.render(<CompanionPanel onClose={closePanel} ask={asks} />);
+    if (ask || view)
+      panel.root.render(
+        <CompanionPanel
+          onClose={closePanel}
+          ask={ask ? asks : 0}
+          {...(view ? { view, viewAsk: views } : {})}
+        />,
+      );
     return;
   }
   const host = document.createElement("div");
@@ -63,5 +78,11 @@ export function showCompanionPanel({ ask = false }: { ask?: boolean } = {}) {
   document.body.append(host);
   const shown = createRoot(host);
   panel = { root: shown, host, focus: document.activeElement };
-  shown.render(<CompanionPanel onClose={closePanel} ask={ask ? asks : 0} />);
+  shown.render(
+    <CompanionPanel
+      onClose={closePanel}
+      ask={ask ? asks : 0}
+      {...(view ? { view, viewAsk: views } : {})}
+    />,
+  );
 }

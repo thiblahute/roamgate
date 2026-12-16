@@ -17,6 +17,21 @@ const defaults: CompanionAgent = {
   minutes: 30,
   ask: [],
   never: [],
+  board: "life",
+  proactive: {
+    enabled: true,
+    brief: "07:30",
+    sweep_minutes: 60,
+    quiet: { from: "22:00", to: "07:00" },
+    sources: {
+      mail: true,
+      calendar: true,
+      messages: true,
+      school: true,
+      boards: true,
+      ci: false,
+    },
+  },
 };
 
 describe("companion agent settings", () => {
@@ -38,6 +53,30 @@ describe("companion agent settings", () => {
       minutes: 45,
       ask: ["docker *", "podman *"],
     });
+  });
+
+  test("what it does on its own keeps only what differs", () => {
+    const draft = {
+      ...draftOf(defaults),
+      board: "home",
+      brief: "",
+      sweep: "30",
+      quietFrom: "",
+      quietTo: "",
+      sources: { ...defaults.proactive.sources, ci: true },
+    };
+    expect(agentSettingsBody(draft, defaults)).toEqual({
+      board: "home",
+      proactive: {
+        brief: false,
+        sweep_minutes: 30,
+        quiet: false,
+        sources: { ci: true },
+      },
+    });
+    expect(
+      agentSettingsBody({ ...draftOf(defaults), proactive: false }, defaults),
+    ).toEqual({ proactive: { enabled: false } });
   });
 
   test("lists are one entry per line", () => {

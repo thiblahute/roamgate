@@ -24,6 +24,17 @@ use std::sync::LazyLock;
 use regex::Regex;
 use serde_json::{Map, Value, json};
 
+use super::proactive::{ProactiveConfig, check_proactive};
+
+/// Whether `name` may be the agent's board: a Work project's name.
+pub fn board_name_ok(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 40
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
 /// The model of the agent's jobs when `companion_agent` names none.
 pub const DEFAULT_AGENT_MODEL: &str = "opus";
 /// Its effort when `companion_agent` names none.
@@ -32,6 +43,8 @@ pub const DEFAULT_AGENT_EFFORT: &str = "medium";
 pub const DEFAULT_AGENT_MINUTES: u64 = 30;
 /// Where the home is, under Roamgate's data folder, when not set.
 pub const DEFAULT_HOME_DIR: &str = "companion-home";
+/// Its own Work board project when not set.
+pub const DEFAULT_BOARD: &str = "life";
 /// The efforts Claude Code takes.
 pub const EFFORTS: [&str; 4] = ["low", "medium", "high", "max"];
 
@@ -87,6 +100,10 @@ pub struct CompanionAgentConfig {
     pub ask: Vec<String>,
     /// Commands always refused.
     pub never: Vec<String>,
+    /// Its own Work board project: items of it it changes without asking.
+    pub board: String,
+    /// What it does on its own ([`super::proactive`]).
+    pub proactive: ProactiveConfig,
 }
 
 fn expand_home(path: &str, user_home: &Path) -> PathBuf {
@@ -116,6 +133,8 @@ impl CompanionAgentConfig {
             minutes: DEFAULT_AGENT_MINUTES,
             ask: Vec::new(),
             never: Vec::new(),
+            board: DEFAULT_BOARD.into(),
+            proactive: ProactiveConfig::default(),
         }
     }
 
@@ -173,6 +192,12 @@ impl CompanionAgentConfig {
         if let Some(never) = strings("never") {
             config.never = never;
         }
+        if let Some(board) = value.get("board").and_then(Value::as_str).map(str::trim)
+            && board_name_ok(board)
+        {
+            config.board = board.to_owned();
+        }
+        config.proactive = ProactiveConfig::from_value(value.get("proactive"));
         config
     }
 
@@ -187,6 +212,8 @@ impl CompanionAgentConfig {
             "minutes": self.minutes,
             "ask": self.ask,
             "never": self.never,
+            "board": self.board,
+            "proactive": self.proactive.to_json(),
         })
     }
 
@@ -205,7 +232,16 @@ pub fn check_agent_settings(value: &Value) -> Option<String> {
         return Some("companion_agent must be an object or false".into());
     };
     let known = [
-        "enabled", "home", "scratch", "model", "effort", "minutes", "ask", "never",
+        "enabled",
+        "home",
+        "scratch",
+        "model",
+        "effort",
+        "minutes",
+        "ask",
+        "never",
+        "board",
+        "proactive",
     ];
     if let Some(key) = object.keys().find(|key| !known.contains(&key.as_str())) {
         return Some(format!("companion_agent.{key} is not a setting"));
@@ -253,6 +289,19 @@ pub fn check_agent_settings(value: &Value) -> Option<String> {
             return Some(format!("companion_agent.{key} must be a list of strings"));
         }
     }
+    if object
+        .get("board")
+        .is_some_and(|v| !v.as_str().is_some_and(|b| board_name_ok(b.trim())))
+    {
+        return Some(
+            "companion_agent.board must be a project name (letters, digits, - and _)".into(),
+        );
+    }
+    if let Some(proactive) = object.get("proactive")
+        && let Some(error) = check_proactive(proactive)
+    {
+        return Some(error);
+    }
     if let Some(scratch) = object.get("scratch").and_then(Value::as_array) {
         for dir in scratch.iter().filter_map(Value::as_str) {
             let dir = dir.trim();
@@ -281,6 +330,16 @@ pub fn policy_rules() -> Value {
         ),
         row("The web", "allow", "Web search, fetching pages"),
         row("Its own helpers", "allow", "Subagents, its task list"),
+        row(
+            "Its own board",
+            "allow",
+            "Adding, changing and closing items of its Work board project",
+        ),
+        row(
+            "Your other boards",
+            "ask",
+            "Adding, changing, commenting on or answering any other Work item",
+        ),
         row(
             "Public or as you",
             "ask",
