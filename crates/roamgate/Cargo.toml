@@ -42,6 +42,7 @@ roamgate-codex = { path = "../roamgate-codex" }
 roamgate-cli = { path = "../roamgate-cli" }
 roamgate-assistant = { path = "../roamgate-assistant" }
 roamgate-connections = { path = "../roamgate-connections" }
+roamgate-harness = { path = "../roamgate-harness" }
 roamgate-conversation = { path = "../roamgate-conversation" }
 roamgate-exec = { path = "../roamgate-exec" }
 roamgate-forge = { path = "../roamgate-forge" }

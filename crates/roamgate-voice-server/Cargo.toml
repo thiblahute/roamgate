@@ -22,6 +22,7 @@ roamgate-agents = { path = "../roamgate-agents" }
 roamgate-base = { path = "../roamgate-base" }
 roamgate-claude = { path = "../roamgate-claude" }
 roamgate-conversation = { path = "../roamgate-conversation" }
+roamgate-harness = { path = "../roamgate-harness" }
 roamgate-protocol = { path = "../roamgate-protocol" }
 roamgate-review = { path = "../roamgate-review" }
 roamgate-work = { path = "../roamgate-work" }
