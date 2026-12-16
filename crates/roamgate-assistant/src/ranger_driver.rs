@@ -1,6 +1,7 @@
 //! Ranger's model driver (`assistant/ranger-driver.ts`): Claude Code for
-//! its own provider, native HTTP for every other. A chat that changes driver starts
-//! afresh: neither can read the other's saved context.
+//! its own provider, an ACP harness (maki) for a harness's provider id
+//! ([`crate::harness_driver`]), native HTTP for every other. A chat that
+//! changes driver starts afresh: none can read another's saved context.
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -10,6 +11,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::driver::{AssistantDriver, DriverHooks, LoginInteraction, RunInput, SaveModels};
 use crate::errors::{AssistantError, AssistantResult};
+use crate::harness_driver::{harness_session, is_harness_provider};
 use crate::tools::BoxFuture;
 use crate::wire::{CLAUDE_CODE_PROVIDER, is_uuid};
 
@@ -32,12 +34,14 @@ pub fn is_claude_code_pointer(entries: &[Value]) -> bool {
 enum Kind {
     Native,
     Claude,
+    Harness,
 }
 
 /// `createRangerDriver(directory, credentialDirectory, {native, claude})`.
 pub struct RangerDriver {
     native: Arc<dyn AssistantDriver>,
     claude: Arc<dyn AssistantDriver>,
+    harness: Option<Arc<dyn AssistantDriver>>,
     running: Arc<Mutex<Option<Kind>>>,
 }
 
@@ -46,8 +50,15 @@ impl RangerDriver {
         Self {
             native,
             claude,
+            harness: None,
             running: Arc::default(),
         }
+    }
+
+    /// With Ranger's ACP harnesses' driver too.
+    pub fn with_harness(mut self, harness: Arc<dyn AssistantDriver>) -> Self {
+        self.harness = Some(harness);
+        self
     }
 
     /// `createRangerDriver(directory, credentialDirectory)`: Native HTTP
@@ -64,11 +75,16 @@ impl RangerDriver {
         let native = crate::native::Native::new(directory, credential_directory, data.clone());
         let claude = crate::claude_driver::RangerClaude::new(
             directory.to_path_buf(),
-            data,
+            data.clone(),
             crate::claude_driver::ranger_command_source(false),
             directory == credential_directory,
         );
-        Self::new(Arc::new(native), Arc::new(claude))
+        let harness = crate::harness_driver::RangerHarness::new(
+            directory.to_path_buf(),
+            data,
+            crate::claude_driver::shared_mcp(),
+        );
+        Self::new(Arc::new(native), Arc::new(claude)).with_harness(Arc::new(harness))
     }
 }
 
@@ -90,10 +106,25 @@ fn models(catalog: &Value) -> Vec<Value> {
 
 impl AssistantDriver for RangerDriver {
     fn catalog(&self, source: &str) -> BoxFuture<AssistantResult<Value>> {
-        let (native, claude, source) =
-            (self.native.clone(), self.claude.clone(), source.to_owned());
+        let (native, claude, harness, source) = (
+            self.native.clone(),
+            self.claude.clone(),
+            self.harness.clone(),
+            source.to_owned(),
+        );
         Box::pin(async move {
-            let own = claude.catalog(&source).await?;
+            let mut own = claude.catalog(&source).await?;
+            // The harnesses next to Claude Code: one failing to list hides
+            // nothing else.
+            if let Some(harness) = harness
+                && let Ok(listed) = harness.catalog(&source).await
+            {
+                let mut all_providers = providers(&own);
+                all_providers.extend(providers(&listed));
+                let mut all_models = models(&own);
+                all_models.extend(models(&listed));
+                own = json!({"providers": all_providers, "models": all_models});
+            }
             let other = match native.catalog(&source).await {
                 Ok(other) => other,
                 // The native driver's models failing to load must not hide Claude Code.
@@ -122,7 +153,8 @@ impl AssistantDriver for RangerDriver {
     fn configure_model(&self, input: Value, save: SaveModels) -> BoxFuture<AssistantResult<()>> {
         let native = self.native.clone();
         Box::pin(async move {
-            if input.get("provider").and_then(Value::as_str) == Some(CLAUDE_CODE_PROVIDER) {
+            let provider = input.get("provider").and_then(Value::as_str).unwrap_or("");
+            if provider == CLAUDE_CODE_PROVIDER || is_harness_provider(provider) {
                 return Err(AssistantError::internal(
                     "Use a distinct custom provider identifier",
                 ));
@@ -167,6 +199,11 @@ impl AssistantDriver for RangerDriver {
                 ))
             });
         }
+        if is_harness_provider(provider)
+            && let Some(harness) = &self.harness
+        {
+            return harness.login(provider, method, source, interaction, cancel);
+        }
         self.native
             .login(provider, method, source, interaction, cancel)
     }
@@ -176,15 +213,24 @@ impl AssistantDriver for RangerDriver {
         mut input: RunInput,
         cancel: CancellationToken,
     ) -> BoxFuture<AssistantResult<Vec<Value>>> {
-        let kind =
-            if input.config.get("provider").and_then(Value::as_str) == Some(CLAUDE_CODE_PROVIDER) {
-                Kind::Claude
-            } else {
-                Kind::Native
-            };
+        let provider = input
+            .config
+            .get("provider")
+            .and_then(Value::as_str)
+            .unwrap_or("");
+        let kind = if provider == CLAUDE_CODE_PROVIDER {
+            Kind::Claude
+        } else if is_harness_provider(provider) && self.harness.is_some() {
+            Kind::Harness
+        } else {
+            Kind::Native
+        };
         let keep = match kind {
             Kind::Claude => is_claude_code_pointer(&input.entries),
             Kind::Native => is_native_pointer(&input.entries),
+            Kind::Harness => roamgate_harness::Harness::from_id(provider)
+                .and_then(|harness| harness_session(&input.entries, harness))
+                .is_some(),
         };
         if !keep {
             input.entries = Vec::new();
@@ -193,6 +239,7 @@ impl AssistantDriver for RangerDriver {
         let driver = match kind {
             Kind::Claude => self.claude.clone(),
             Kind::Native => self.native.clone(),
+            Kind::Harness => self.harness.clone().unwrap(),
         };
         let running = self.running.clone();
         Box::pin(async move {
@@ -220,17 +267,27 @@ impl AssistantDriver for RangerDriver {
 
     fn stop(&self) -> BoxFuture<AssistantResult<()>> {
         let (native, claude) = (self.native.stop(), self.claude.stop());
+        let harness = self.harness.as_ref().map(|harness| harness.stop());
         Box::pin(async move {
             let (a, b) = tokio::join!(native, claude);
-            a.and(b)
+            let c = match harness {
+                Some(harness) => harness.await,
+                None => Ok(()),
+            };
+            a.and(b).and(c)
         })
     }
 
     fn dispose(&self) -> BoxFuture<AssistantResult<()>> {
         let (native, claude) = (self.native.dispose(), self.claude.dispose());
+        let harness = self.harness.as_ref().map(|harness| harness.dispose());
         Box::pin(async move {
             let (a, b) = tokio::join!(native, claude);
-            a.and(b)
+            let c = match harness {
+                Some(harness) => harness.await,
+                None => Ok(()),
+            };
+            a.and(b).and(c)
         })
     }
 
@@ -489,6 +546,53 @@ mod tests {
         claude_gate.notify_one();
         claude_turn.await.unwrap().unwrap();
         assert_eq!(*steered.lock().unwrap(), ["to native"]);
+    }
+
+    #[tokio::test]
+    async fn a_harness_provider_goes_to_the_harness_driver_with_its_own_session_only() {
+        let runs: Runs = Arc::default();
+        let fake = |name: &'static str, result: Value| Fake {
+            name,
+            catalog: None,
+            fails: false,
+            steers: false,
+            runs: runs.clone(),
+            steered: Arc::default(),
+            gate: None,
+            result,
+        };
+        let driver = RangerDriver::new(
+            Arc::new(fake("native", native_pointer())),
+            Arc::new(fake("claude", claude_pointer())),
+        )
+        .with_harness(Arc::new(fake("harness", json!({}))));
+        let maki = crate::harness_driver::harness_pointer(roamgate_harness::Harness::Maki, "Ci5s");
+        driver
+            .run(input("maki", vec![maki.clone()]), CancellationToken::new())
+            .await
+            .unwrap();
+        driver
+            .run(
+                input("maki", vec![claude_pointer()]),
+                CancellationToken::new(),
+            )
+            .await
+            .unwrap();
+        driver
+            .run(
+                input(CLAUDE_CODE_PROVIDER, vec![maki.clone()]),
+                CancellationToken::new(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            *runs.lock().unwrap(),
+            vec![
+                ("harness", vec![maki]),
+                ("harness", vec![]),
+                ("claude", vec![])
+            ]
+        );
     }
 
     struct NoInteraction;

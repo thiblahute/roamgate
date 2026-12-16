@@ -1011,6 +1011,50 @@ pub fn ranger_command(
     Ok(command)
 }
 
+/// The command a harness runs (Ranger's or the companion's full agent on
+/// maki or AGY): `profile` when named (its agent must be the harness's
+/// `agent`: its program, environment and account), else the harness's
+/// program as installed, with your own sign-in.
+pub fn harness_command(
+    settings: Option<&Value>,
+    home: &Path,
+    agent: &str,
+    profile: Option<&str>,
+) -> Result<AgentCommand, String> {
+    let Some(wanted) = profile.filter(|name| !name.trim().is_empty()) else {
+        return Ok(AgentCommand {
+            profile: String::new(),
+            agent: agent.to_owned(),
+            program: agent.to_owned(),
+            env: IndexMap::new(),
+            unset: Vec::new(),
+            plain: false,
+            model: None,
+        });
+    };
+    let list = profiles_list(&profiles_of(settings));
+    let found = profile_named(&list, Some(wanted))
+        .ok_or_else(|| format!("The profile {wanted} does not exist"))?;
+    if profile_agent(&found) != agent {
+        return Err(format!(
+            "The profile {wanted} runs {}, not {agent}",
+            profile_agent(&found)
+        ));
+    }
+    profile_command(&found, home)
+        .map_err(|error| format!("The profile {wanted} cannot start: {error}"))
+}
+
+/// The profiles that run `agent` (a harness's), by name.
+pub fn harness_profiles(settings: Option<&Value>, agent: &str) -> Vec<String> {
+    all_profiles(&profiles_list(&profiles_of(settings)))
+        .iter()
+        .filter(|profile| profile_agent(profile) == agent)
+        .map(|profile| profile_name(profile).to_owned())
+        .filter(|name| !name.is_empty())
+        .collect()
+}
+
 /// What a pane's roamgate-hold trades a launch token for.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct LaunchSpec {

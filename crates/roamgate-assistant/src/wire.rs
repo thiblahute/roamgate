@@ -23,6 +23,15 @@ pub const ASSISTANT_MAX_QUEUED: usize = 8;
 /// The provider whose turns run on the bridge's Claude Code (`claude`).
 pub const CLAUDE_CODE_PROVIDER: &str = "claude-code";
 
+/// The ACP harnesses Ranger's picker lists next to Claude Code, by
+/// provider id (`crate::harness_driver`).
+pub const ASSISTANT_HARNESS_PROVIDERS: [&str; 2] = ["maki", "agy"];
+
+/// Whether a provider id is an ACP harness's.
+pub fn is_harness_provider(id: &str) -> bool {
+    ASSISTANT_HARNESS_PROVIDERS.contains(&id)
+}
+
 pub const ASSISTANT_THINKING_LEVELS: [&str; 7] =
     ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
 
@@ -657,6 +666,7 @@ fn provider(value: &Value) -> bool {
                 map.get("credential_method").and_then(Value::as_str),
                 Some("api_key" | "oauth")
             ))
+        && (!has(map, "detail") || text(map.get("detail")).is_some())
         && (!has(map, "custom")
             || record(map.get("custom")).is_some_and(|custom| {
                 custom.get("base_url").is_some_and(is_model_endpoint)
@@ -862,6 +872,7 @@ mod vectors_tests {
             "isAssistantTaskNotification" => json!(is_task_notification(&a)),
             "isAssistantTaskDetail" => json!(is_task_detail(&a)),
             "isAssistantMentionCatalog" => json!(is_mention_catalog(&a)),
+            "isHarnessProvider" => json!(is_harness_provider(a.as_str().unwrap_or(""))),
             "ASSISTANT_MAX_TOOL_ARGUMENTS" => json!(ASSISTANT_MAX_TOOL_ARGUMENTS),
             "ASSISTANT_MAX_TOOL_OUTPUT" => json!(ASSISTANT_MAX_TOOL_OUTPUT),
             "ASSISTANT_MAX_THINKING" => json!(ASSISTANT_MAX_THINKING),

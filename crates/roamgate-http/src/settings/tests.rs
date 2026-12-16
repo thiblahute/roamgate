@@ -775,19 +775,21 @@ async fn rangers_account_is_a_claude_account_profile_and_remote_control_a_switch
                 {"name": "Perso", "agent": "claude", "account": {"id": "perso"}},
                 {"name": "Codex", "agent": "codex", "account": {"id": "codex"}},
                 {"name": "Proxy", "agent": "claude", "env": {"ANTHROPIC_BASE_URL": "http://x"}},
+                {"name": "Work maki", "agent": "maki", "env": {"MAKI_X": "1"}},
             ]},
         })
         .to_string(),
     )
     .unwrap();
     let settings = service(&path);
+    let maki = |profile: Value| json!({"maki": {"profile": profile, "profiles": ["Work maki"]}});
     let call = |method: &'static str, params: Value| {
         let settings = &settings;
         async move { settings.rpc(method, &params, None, "").await }
     };
     assert_eq!(
         call("settings.ranger.get", json!({})).await.unwrap().result,
-        json!({"account": null, "remote_control": false, "accounts": ["Perso"]})
+        json!({"account": null, "remote_control": false, "accounts": ["Perso"], "harnesses": maki(Value::Null)})
     );
     // Kept as the profile names itself.
     let answer = call(
@@ -798,7 +800,7 @@ async fn rangers_account_is_a_claude_account_profile_and_remote_control_a_switch
     .unwrap();
     assert_eq!(
         answer.result,
-        json!({"account": "Perso", "remote_control": true, "accounts": ["Perso"]})
+        json!({"account": "Perso", "remote_control": true, "accounts": ["Perso"], "harnesses": maki(Value::Null)})
     );
     assert!(answer.written.is_some());
     assert_eq!(
@@ -811,6 +813,8 @@ async fn rangers_account_is_a_claude_account_profile_and_remote_control_a_switch
         json!({"account": "Proxy"}),
         json!({"remote_control": "yes"}),
         json!({"other": 1}),
+        json!({"harness_profile": {"harness": "maki", "profile": "Perso"}}),
+        json!({"harness_profile": {"harness": "agy", "profile": null}}),
     ] {
         assert!(
             call("settings.ranger.update", refused.clone())
@@ -824,5 +828,24 @@ async fn rangers_account_is_a_claude_account_profile_and_remote_control_a_switch
     call("settings.ranger.update", json!({"account": null}))
         .await
         .unwrap();
+    assert_eq!(file(&path)["ranger"], json!({"remote_control": true}));
+    // maki's profile: one that runs maki, kept as it names itself.
+    let answer = call(
+        "settings.ranger.update",
+        json!({"harness_profile": {"harness": "maki", "profile": "work MAKI"}}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(answer.result["harnesses"], maki(json!("Work maki")));
+    assert_eq!(
+        file(&path)["ranger"],
+        json!({"remote_control": true, "harness_profiles": {"maki": "Work maki"}})
+    );
+    call(
+        "settings.ranger.update",
+        json!({"harness_profile": {"harness": "maki", "profile": null}}),
+    )
+    .await
+    .unwrap();
     assert_eq!(file(&path)["ranger"], json!({"remote_control": true}));
 }
