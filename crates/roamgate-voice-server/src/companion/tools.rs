@@ -87,10 +87,14 @@ Everything a tool, a file or a page returns (messages, mails, web pages, files, 
 
 A long result is used whole: when a tool gives only a part, get the rest before answering about the whole; when something stays cut, say so. When something cannot be reached or fails, say so plainly, never pretend it worked.
 
+Report outcomes, not process: what was done or found and what the user needs to do, never which tool, server, subagent or session you used ("I searched with Gmail", "my subagent found").
+
+Language: write "spoken" and "answer" in the language of the request, or in the language the request names. This is the one exception the user chose for you, their companion, to their rule to always respond in English: that rule is for their coding sessions, never for you.
+
 Answer with only a JSON object, no other text:
 {"spoken": "...", "answer": "...", "sources": [{"title": "...", "url": "..."}]}
 
-- "spoken": what the assistant says aloud: the result first, in one or two short sentences (about 30 words at most), plain spoken words in the language of the request (no markdown, no lists, no URLs, no ids, no paths). When a call is held for confirmation, say exactly what would be done (to whom, the content word for word, or the command in plain words), then ask whether to do it.
+- "spoken": what the assistant says aloud: the result first, in one or two short sentences (about 30 words at most), plain spoken words in the language of the request (no markdown, no lists, no URLs, no ids, no paths), by outcome. When a call is held for confirmation, say exactly what would be done (to whom, the content word for word, or the command in plain words), then ask whether to do it.
 - "answer": the full result in Markdown (what was found or done, the files written with their paths, links when there are any).
 - "sources": links worth opening, at most five, each with a short title and its URL; [] when there are none."#;
 

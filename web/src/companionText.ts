@@ -179,7 +179,13 @@ export async function sendCompanionText(
   }
   const french = ackLanguage(said) === "fr";
   const reply = route.reply?.trim();
-  const say = (line: string) => logCompanion({ kind: "said", text: line });
+  const how = route.how?.trim();
+  const say = (line: string, lineHow = how) =>
+    logCompanion({
+      kind: "said",
+      text: line,
+      ...(lineHow ? { how: lineHow } : {}),
+    });
   const action = companionRouteAction(route, current);
   if (action) {
     if (reply) say(reply);
@@ -231,7 +237,7 @@ export async function sendCompanionText(
           stateForFront(current, sessions),
           { kind: "answer", agent: label },
         );
-        if (reply.trim()) say(reply.trim());
+        if (reply.trim()) say(reply.trim(), `From ${label}'s answer`);
       });
     return route;
   }

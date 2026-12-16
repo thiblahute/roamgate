@@ -6,6 +6,53 @@ version with the inventory digest the check computes (`inventory: <sha256>`,
 also in `contract.json`), what changed, and the family it concerns, so the
 Rust owner of that family can take it over.
 
+## 1.139
+
+inventory: ba2b3835ce0f245d4f48c88eeac276d0002251e5848e61d296dab5ba96b3cf39
+
+The companion tells outcomes, in one thread, and takes in finished work.
+
+- http `POST /api/voice/conversation/react` (voice header; `{seq,
+  emoji, on}`): puts the user's reaction on an entry of the conversation
+  or takes it back, `{seq, reactions}`; 404 for no such entry or no
+  emoji, 12 reactions an entry at most. `GET /api/voice/conversation`'s
+  entries carry `how?` (one written line on how it was done: the session
+  it went to, whose answer it tells, folded under it) and `reactions?`,
+  and its page `reacted`, the count of reactions put or taken back, for
+  a page to read again when another one reacted. Family: voice.
+- The front's JSON reply may carry `how` (160 UTF-16 units at most),
+  kept on the line it said, never said aloud; its words name the work by
+  what it is about, not the session. Family: voice.
+- voice.json `companion_agent.proactive.sources.sessions` (on by
+  default): an agent session whose turn ended (idle, done or blocked)
+  after working takes the proactive loop in, batched (every 15 minutes
+  at most, outside quiet hours, 8 sessions at most): a job of kind
+  `sessions` (label "Work that finished") is given each one's last words
+  as data and tells the outcome, or nothing. It does not notify.
+  Proactive entries carry `how?` (what took the loop in). The loop
+  reads the sessions through the new core reverse call
+  `voice.agent_sessions`. Family: voice.
+- The companion's jobs answer in the language of the request, and the
+  proactive jobs in the one the user last spoke to it in (French when
+  unknown). Family: voice.
+- http `POST /api/voice/companion/proactive/resolve` (voice header;
+  `{ids, resolved}`, true by default): only the user marks a run
+  complete, or takes that back, `{changed}`; a running one is not.
+  Entries carry `resolved` once marked. `POST .../proactive/pause`
+  (voice header; `{kind: brief | sweep, paused}`): `{paused: {brief,
+  sweep}}`, also in the GET; a paused one does not run until resumed.
+  Family: voice.
+- http `GET /api/voice/companion/outputs`: `{home, files: [{path, size,
+  at}]}`, what the companion's agent made in its home folder, newest
+  first, 200 at most, no hidden file and no link; `GET
+  .../outputs/file?path=` (voice header): `{path, text}`, 400 for a path
+  not in the folder, 404, 413 past 256 KiB, 415 for no text. Family:
+  voice.
+- storage `data:assistant-conversation.jsonl` gains `how` and the
+  reaction lines; `data:companion-proactive.json` gains `sessions`,
+  `sessions_pending`, `last_sessions_job`, `brief_paused`,
+  `sweep_paused` and the entries' `how` and `resolved`.
+
 ## 1.138
 
 inventory: 01c9c7dfb6e95da7c846c6af01e77dcad1c980d3a87f81cd05cbdd17df2679bf

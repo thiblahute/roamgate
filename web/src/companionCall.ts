@@ -42,65 +42,75 @@ export type CompanionPresence =
  * what it heard and said, the questions it relayed, and the work it
  * started on which session, with how it went.
  */
-export type CompanionLogEntry =
-  | { id: number; at: number; kind: "heard" | "said"; text: string }
-  | {
-      id: number;
-      at: number;
-      /**
-       * An agent's answer shown whole, as the user asked to see it: its
-       * text as written (markdown), folded in the panel.
-       */
-      kind: "answer";
-      agent: string;
-      text: string;
-    }
-  | {
-      id: number;
-      at: number;
-      kind: "job";
-      /**
-       * `<connection>/<pane>`, or "ranger" and "reviews" for Ranger and the
-       * reviews agent (voiceCompanion.ts askCompanionAgent), and how it is
-       * named aloud.
-       */
-      session: string;
-      label: string;
-      /** What was given to the session. */
-      words: string;
-      /** What was said, when the addressing was dropped from it. */
-      said?: string;
-      /** The companion's note of what the words referred to, sent with them. */
-      context?: string;
-      status: "running" | "answered" | "no answer" | "not started";
-      answer?: string;
-    }
-  | {
-      id: number;
-      at: number;
-      /**
-       * A web search it started (voiceRoute.ts ResearchJob), or with
-       * `tool`, a request done with its MCP tools (server voice-tools.ts).
-       */
-      kind: "web";
-      job: string;
-      tool?: boolean;
-      question: string;
-      status: "searching" | "done" | "failed" | "cancelled";
-      steps: readonly string[];
-      /** What it said of it, the whole answer and where it comes from. */
-      spoken?: string;
-      answer?: string;
-      sources?: readonly { title: string; url: string }[];
-      error?: string;
-      /**
-       * A tool job's call held for the user's yes or no, not made: answered
-       * by voice, by typing, or by its buttons. How it ended, once it did
-       * ("expired": nothing waits any more, forgotten or answered elsewhere).
-       */
-      held?: boolean;
-      heldOutcome?: "confirmed" | "declined" | "expired";
-    };
+/**
+ * What every entry may carry: how it came (where words went, whose answer
+ * it tells), shown folded under it.
+ */
+export type CompanionEntryCommon = {
+  how?: string;
+};
+
+export type CompanionLogEntry = CompanionEntryCommon &
+  (
+    | { id: number; at: number; kind: "heard" | "said"; text: string }
+    | {
+        id: number;
+        at: number;
+        /**
+         * An agent's answer shown whole, as the user asked to see it: its
+         * text as written (markdown), folded in the panel.
+         */
+        kind: "answer";
+        agent: string;
+        text: string;
+      }
+    | {
+        id: number;
+        at: number;
+        kind: "job";
+        /**
+         * `<connection>/<pane>`, or "ranger" and "reviews" for Ranger and the
+         * reviews agent (voiceCompanion.ts askCompanionAgent), and how it is
+         * named aloud.
+         */
+        session: string;
+        label: string;
+        /** What was given to the session. */
+        words: string;
+        /** What was said, when the addressing was dropped from it. */
+        said?: string;
+        /** The companion's note of what the words referred to, sent with them. */
+        context?: string;
+        status: "running" | "answered" | "no answer" | "not started";
+        answer?: string;
+      }
+    | {
+        id: number;
+        at: number;
+        /**
+         * A web search it started (voiceRoute.ts ResearchJob), or with
+         * `tool`, a request done with its MCP tools (server voice-tools.ts).
+         */
+        kind: "web";
+        job: string;
+        tool?: boolean;
+        question: string;
+        status: "searching" | "done" | "failed" | "cancelled";
+        steps: readonly string[];
+        /** What it said of it, the whole answer and where it comes from. */
+        spoken?: string;
+        answer?: string;
+        sources?: readonly { title: string; url: string }[];
+        error?: string;
+        /**
+         * A tool job's call held for the user's yes or no, not made: answered
+         * by voice, by typing, or by its buttons. How it ended, once it did
+         * ("expired": nothing waits any more, forgotten or answered elsewhere).
+         */
+        held?: boolean;
+        heldOutcome?: "confirmed" | "declined" | "expired";
+      }
+  );
 
 /** A web search's entry, as logCompanion takes it. */
 export type CompanionWebEntry = Omit<
@@ -260,7 +270,7 @@ export function setCompanionLine(line: string | null) {
 /** Notes what the companion heard or said; its id back. */
 export function logCompanion(
   entry:
-    | { kind: "heard" | "said"; text: string }
+    | { kind: "heard" | "said"; text: string; how?: string }
     | { kind: "answer"; agent: string; text: string }
     | Omit<Extract<CompanionLogEntry, { kind: "job" }>, "id" | "at">
     | CompanionWebEntry,
@@ -273,6 +283,23 @@ export function logCompanion(
     ),
   });
   return id;
+}
+
+/** Sets how the last line it said came (the front's "how"). */
+export function setCompanionHow(how: string | undefined) {
+  const line = how?.trim();
+  if (!line) return;
+  for (let at = state.log.length - 1; at >= 0; at--) {
+    const entry = state.log[at]!;
+    if (entry.kind !== "said") continue;
+    if (entry.how === line) return;
+    publish({
+      log: state.log.map((each) =>
+        each === entry ? { ...entry, how: line } : each,
+      ),
+    });
+    return;
+  }
 }
 
 /** Forgets the conversation (the companion started over). */

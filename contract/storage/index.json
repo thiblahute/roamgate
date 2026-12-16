@@ -40,14 +40,14 @@
       "kind": "data",
       "used_in": ["crates/roamgate-voice-server/src/companion/conversation.rs"],
       "format": "jsonl",
-      "description": "the assistant's whole conversation with the user, never compacted nor cleared by a reset: one line per entry {seq, at, kind: heard|said|work|lookup|answer|proactive, speaker: user|assistant|<agent>, text, channel?: voice|typed|chat|app|job, who?, page?, ref?}, appended; started from companion-memory.json's log when missing; a line cut short is skipped; 0600",
+      "description": "the assistant's whole conversation with the user, never compacted nor cleared by a reset: one line per entry {seq, at, kind: heard|said|work|lookup|answer|proactive, speaker: user|assistant|<agent>, text, channel?: voice|typed|chat|app|job, who?, page?, ref?, how?}, appended, and a line {react: seq, emoji, on, at} for each reaction put or taken back (folded into its entry's reactions on load); started from companion-memory.json's log when missing; a line cut short is skipped; 0600",
       "status": "inventoried"
     },
     "data:companion-proactive.json": {
       "kind": "data",
       "used_in": ["crates/roamgate-voice-server/src/companion/proactive.rs"],
       "format": "json",
-      "description": "what the voice companion did on its own (companion_agent.proactive): {brief_day, last_sweep, for_you: [item ids waiting on the user at its last look], board_pending: [items], last_board_job, entries: [{id, kind, job, label, at, status, spoken?, answer?, error?, held?, seen}] (three days, 60 at most), brief: {day, at, spoken, answer, facts}}; rewritten whole through a rename; 0600",
+      "description": "what the voice companion did on its own (companion_agent.proactive): {brief_day, last_sweep, for_you: [item ids waiting on the user at its last look], board_pending: [items], last_board_job, sessions: {address: state at its last look}, sessions_pending: [{address, name, workspace, state}], last_sessions_job, brief_paused, sweep_paused, entries: [{id, kind (brief, sweep, board, sessions), job, label, at, status, spoken?, answer?, error?, held?, how?, seen, resolved?}] (three days, 60 at most), brief: {day, at, spoken, answer, facts}}; rewritten whole through a rename; 0600",
       "status": "inventoried"
     },
     "data:companion-home": {

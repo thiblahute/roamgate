@@ -339,7 +339,7 @@ static FRENCH: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)\b(le|la|les|est|une|des|du|pour|avec|dans|quel|quelle|quels|c'est|qu'est|horaires|demain|aujourd'hui)\b|[çèêàù]").unwrap()
 });
 
-fn looks_french(text: &str) -> bool {
+pub(crate) fn looks_french(text: &str) -> bool {
     // JavaScript's \b is ASCII: a word next to an accented letter is not
     // one, which Rust's Unicode \b would take.
     FRENCH.find_iter(text).any(|found| {
@@ -671,11 +671,17 @@ impl CompanionRoutes {
         if path.starts_with("/api/voice/answers") {
             return Some(self.answers(request));
         }
+        if path.starts_with("/api/voice/companion/outputs") {
+            return Some(self.outputs(request));
+        }
         if path.starts_with("/api/voice/companion/proactive") {
             return Some(self.proactive(request));
         }
         if path == "/api/voice/conversation" {
             return Some(self.conversation(request));
+        }
+        if path == "/api/voice/conversation/react" {
+            return Some(self.react(request));
         }
         Some(match (method, path) {
             ("POST", "/api/voice/companion/reset") => {
@@ -808,7 +814,11 @@ impl CompanionRoutes {
         }
         memory.record(Note::new(MemoryKind::Heard, said).taken(page, channel));
         if let Some(reply) = route.str("reply").filter(|r| !r.is_empty()) {
-            memory.record(Note::new(MemoryKind::Said, reply).taken(page, channel));
+            memory.record(
+                Note::new(MemoryKind::Said, reply)
+                    .taken(page, channel)
+                    .how(route.str("how").filter(|h| !h.is_empty())),
+            );
         }
         let note = |kind, text: &str, who: Option<&str>| {
             let note = Note::new(kind, text).taken(page, channel);
@@ -971,6 +981,7 @@ impl CompanionRoutes {
                         "board": config.as_ref().map(|(agent, _)| agent.board.clone()),
                         "entries": proactive.entries().iter().map(|e| e.to_json()).collect::<Vec<_>>(),
                         "brief": proactive.brief().map(|b| b.to_json()),
+                        "paused": paused(proactive.paused()),
                     }),
                 )
             }
@@ -986,6 +997,36 @@ impl CompanionRoutes {
                     .map(|list| list.iter().filter_map(Value::as_str).collect())
                     .unwrap_or_default();
                 Answer::json(200, json!({ "seen": proactive.seen(&ids) }))
+            }
+            ("POST", "/api/voice/companion/proactive/resolve") => {
+                if !request.has_voice_header() {
+                    return needs_header();
+                }
+                let body = body();
+                let ids: Vec<&str> = body
+                    .as_ref()
+                    .and_then(|b| b.get("ids"))
+                    .and_then(Value::as_array)
+                    .map(|list| list.iter().filter_map(Value::as_str).collect())
+                    .unwrap_or_default();
+                let resolved = body
+                    .as_ref()
+                    .and_then(|b| b.get("resolved"))
+                    .and_then(Value::as_bool)
+                    .unwrap_or(true);
+                Answer::json(200, json!({ "changed": proactive.resolve(&ids, resolved) }))
+            }
+            ("POST", "/api/voice/companion/proactive/pause") => {
+                if !request.has_voice_header() {
+                    return needs_header();
+                }
+                let body = body().unwrap_or(Value::Null);
+                let kind = body.get("kind").and_then(Value::as_str).unwrap_or("");
+                let on = body.get("paused").and_then(Value::as_bool).unwrap_or(true);
+                match proactive.pause(kind, on) {
+                    Some(now) => Answer::json(200, json!({ "paused": paused(now) })),
+                    None => Answer::error(400, r#"kind must be "brief" or "sweep"."#),
+                }
             }
             ("POST", "/api/voice/companion/proactive/run") => {
                 if !request.has_voice_header() {
@@ -1009,6 +1050,68 @@ impl CompanionRoutes {
                 }
             }
             _ => Answer::empty(405),
+        }
+    }
+
+    /// What the companion's agent made, in its home: GET `/outputs` lists
+    /// the files (`{home, files: [{path, size, at}]}`, newest first), GET
+    /// `/outputs/file?path=` reads one (`{path, text}`; voice header).
+    fn outputs(&self, request: &Request) -> Answer {
+        use crate::companion::outputs::{Refused, list, read};
+        if request.method != "GET" {
+            return Answer::empty(405);
+        }
+        let Some((agent, _)) = self.0.proactive.as_ref().and_then(|p| p.config()) else {
+            return not_found("The companion's agent does not run here.");
+        };
+        match request.path.as_str() {
+            "/api/voice/companion/outputs" => Answer::json(
+                200,
+                json!({
+                    "home": agent.home.to_string_lossy(),
+                    "files": list(&agent.home).iter().map(|o| o.to_json()).collect::<Vec<_>>(),
+                }),
+            ),
+            "/api/voice/companion/outputs/file" => {
+                if !request.has_voice_header() {
+                    return needs_header();
+                }
+                let path = request.query_param("path").unwrap_or_default();
+                match read(&agent.home, &path) {
+                    Ok(text) => Answer::json(200, json!({ "path": path, "text": text })),
+                    Err(Refused::BadPath) => {
+                        Answer::error(400, "path: a file of the companion's folder.")
+                    }
+                    Err(Refused::Missing) => {
+                        Answer::error(404, "No such file in the companion's folder.")
+                    }
+                    Err(Refused::TooLarge) => Answer::error(413, "Too large to show here."),
+                    Err(Refused::NotText) => Answer::error(415, "Not a text file."),
+                }
+            }
+            _ => Answer::empty(404),
+        }
+    }
+
+    /// POST `/api/voice/conversation/react`: adds or takes back a
+    /// reaction on an entry (`{seq, emoji, on}`), for every page.
+    fn react(&self, request: &Request) -> Answer {
+        if request.method != "POST" {
+            return Answer::empty(405);
+        }
+        if !request.has_voice_header() {
+            return needs_header();
+        }
+        let Some(conversation) = &self.0.conversation else {
+            return not_found("The companion keeps no conversation here.");
+        };
+        let body = request.json_body().unwrap_or(Value::Null);
+        let seq = body.get("seq").and_then(Value::as_u64).unwrap_or(0);
+        let emoji = body.get("emoji").and_then(Value::as_str).unwrap_or("");
+        let on = body.get("on").and_then(Value::as_bool).unwrap_or(true);
+        match conversation.react(seq, emoji, on) {
+            Some(reactions) => Answer::json(200, json!({ "seq": seq, "reactions": reactions })),
+            None => Answer::error(404, "No such entry, or no emoji."),
         }
     }
 
@@ -1244,7 +1347,12 @@ impl CompanionRoutes {
                 });
             }
             if !reply.is_empty() {
-                memory.record(Note::new(MemoryKind::Said, reply.clone()).taken(page, channel));
+                let how = (!agent.is_empty()).then(|| format!("From {agent}'s answer"));
+                memory.record(
+                    Note::new(MemoryKind::Said, reply.clone())
+                        .taken(page, channel)
+                        .how(how.as_deref()),
+                );
             }
         }
         let front_ms = js::round(self.0.clock.monotonic() - started);
@@ -1696,6 +1804,11 @@ impl Turn {
 /// The page a request names (`page`: a page load's id), kept short.
 fn page_of(body: Option<&Map<String, Value>>) -> Option<String> {
     Some(trimmed(body, "page", 80)).filter(|page| !page.is_empty())
+}
+
+/// The brief's and the sweeps' pauses, as the page reads them.
+fn paused((brief, sweep): (bool, bool)) -> Value {
+    json!({ "brief": brief, "sweep": sweep })
 }
 
 #[cfg(test)]

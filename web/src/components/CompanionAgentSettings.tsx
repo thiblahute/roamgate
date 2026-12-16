@@ -236,6 +236,11 @@ async function request(body?: unknown): Promise<AgentSettingsAnswer> {
   return answer;
 }
 
+/** The companion agent's settings as the server reads them now. */
+export function loadAgentSettings(): Promise<AgentSettingsAnswer> {
+  return request();
+}
+
 /**
  * Starts a brief or a sweep now, whatever the schedule; why not, or null
  * once started (its result comes in the companion's conversation).

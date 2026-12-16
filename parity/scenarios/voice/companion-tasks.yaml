@@ -1,0 +1,156 @@
+name: the companion's tasks, for the user to steer and close
+family: voice
+description: >
+  What the companion does on its own, as tasks: only the user marks a run
+  complete (POST /proactive/resolve) or takes that back, the brief and
+  the sweeps can be paused and resumed (POST /proactive/pause), and what
+  its agent made in its home is listed and read back (GET
+  /api/voice/companion/outputs and /outputs/file), never a hidden file or
+  a path out of its folder.
+server:
+  env: { HTTPS_PROXY: "http://127.0.0.1:9", https_proxy: "http://127.0.0.1:9" }
+  files:
+    .config/roamgate/voice.json:
+      json:
+        helper: "${BIN}/roamgate-voice"
+        whisper_model: "${BIN}/roamgate-voice"
+        kokoro_model: "${BIN}/roamgate-voice"
+        kokoro_voices: "${BIN}/roamgate-voice"
+        front_model: parity-model
+        companion_mcp: { allow: [mcp__files] }
+        companion_agent:
+          {
+            proactive:
+              { brief: false, sweep_minutes: 0, sources: { ci: true } },
+          }
+    .config/roamgate/companion-home/day/2026-12-16.json:
+      text: '{"calendar": [{"time": "09:00", "title": "Dentist"}]}'
+    .config/roamgate/companion-home/drafts/reply.md:
+      text: "# A reply to the school"
+    .config/roamgate/companion-home/.claude/settings.json:
+      text: "{}"
+  fakes:
+    claude:
+      answers:
+        - match: "morning brief"
+          turn:
+            - {
+                type: result,
+                subtype: success,
+                is_error: false,
+                result: '{"spoken":"A dentist at nine, then a quiet day.","answer":"## Today\n- 09:00 Dentist","sources":[]}',
+                session_id: "{{session_id}}",
+              }
+        - match: "Look on your own"
+          turn:
+            - {
+                type: result,
+                subtype: success,
+                is_error: false,
+                result: '{"spoken":"NOTHING","answer":"","sources":[]}',
+                session_id: "{{session_id}}",
+              }
+steps:
+  - login: {}
+  - http: GET /api/voice/companion/proactive
+    expect:
+      {
+        status: 200,
+        json: { entries: [], paused: { brief: false, sweep: false } },
+      }
+  - http: POST /api/voice/companion/proactive/pause
+    body: { kind: brief, paused: true }
+    expect: { status: 403 }
+  - http: POST /api/voice/companion/proactive/pause
+    headers: { x-roamgate-voice: "1" }
+    body: { kind: board, paused: true }
+    expect: { status: 400 }
+  - http: POST /api/voice/companion/proactive/pause
+    headers: { x-roamgate-voice: "1" }
+    body: { kind: sweep, paused: true }
+    expect: { status: 200, json: { paused: { brief: false, sweep: true } } }
+  - http: GET /api/voice/companion/proactive
+    expect: { status: 200, json: { paused: { brief: false, sweep: true } } }
+  - http: POST /api/voice/companion/proactive/pause
+    headers: { x-roamgate-voice: "1" }
+    body: { kind: sweep, paused: false }
+    expect: { status: 200, json: { paused: { brief: false, sweep: false } } }
+  # A brief run now, then marked complete by the user.
+  - http: POST /api/voice/companion/proactive/run
+    headers: { x-roamgate-voice: "1" }
+    body: { kind: brief }
+    expect: { status: 200, json: { entry: { kind: brief, status: running } } }
+    save: { entry: /json/entry/id, job: /json/entry/job }
+  - http: POST /api/voice/companion/proactive/resolve
+    headers: { x-roamgate-voice: "1" }
+    body: { ids: ["${entry}"] }
+    expect: { status: 200, json: { changed: [] } }
+  - http: GET /api/voice/tools?job=${job}
+    retry: 15000
+    expect: { status: 200, json: { status: done } }
+  - advance: 2000
+  - http: GET /api/voice/companion/proactive
+    retry: 15000
+    expect:
+      { status: 200, json: { entries: [{ id: "${entry}", status: done }] } }
+  - http: POST /api/voice/companion/proactive/resolve
+    body: { ids: ["${entry}"] }
+    expect: { status: 403 }
+  - http: POST /api/voice/companion/proactive/resolve
+    headers: { x-roamgate-voice: "1" }
+    body: { ids: ["${entry}", nope] }
+    expect: { status: 200, json: { changed: ["${entry}"], $exact: true } }
+  - http: GET /api/voice/companion/proactive
+    expect:
+      { status: 200, json: { entries: [{ id: "${entry}", resolved: true }] } }
+  - http: POST /api/voice/companion/proactive/resolve
+    headers: { x-roamgate-voice: "1" }
+    body: { ids: ["${entry}"], resolved: false }
+    expect: { status: 200, json: { changed: ["${entry}"] } }
+  # What its agent made, in its home: never the hidden files.
+  - http: GET /api/voice/companion/outputs
+    expect:
+      {
+        status: 200,
+        json:
+          {
+            home: "{{string}}",
+            files:
+              {
+                $contains: [{ path: day/2026-12-16.json, size: "{{integer}}" }],
+              },
+          },
+      }
+  - http: GET /api/voice/companion/outputs
+    expect:
+      {
+        status: 200,
+        json:
+          {
+            files:
+              { $contains: [{ path: drafts/reply.md, at: "{{integer}}" }] },
+          },
+      }
+  - http: GET /api/voice/companion/outputs/file?path=drafts/reply.md
+    expect: { status: 403 }
+  - http: GET /api/voice/companion/outputs/file?path=drafts/reply.md
+    headers: { x-roamgate-voice: "1" }
+    expect:
+      {
+        status: 200,
+        json:
+          {
+            path: drafts/reply.md,
+            text: "# A reply to the school",
+            $exact: true,
+          },
+      }
+  - http: GET /api/voice/companion/outputs/file?path=../voice.json
+    headers: { x-roamgate-voice: "1" }
+    expect: { status: 400, json: { error: "{{string}}" } }
+  - http: GET /api/voice/companion/outputs/file?path=.claude/settings.json
+    headers: { x-roamgate-voice: "1" }
+    expect: { status: 400 }
+  - http: GET /api/voice/companion/outputs/file?path=nope.md
+    headers: { x-roamgate-voice: "1" }
+    expect: { status: 404 }

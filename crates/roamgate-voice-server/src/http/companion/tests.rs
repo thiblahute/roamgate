@@ -453,7 +453,9 @@ async fn an_answer_is_kept_with_what_it_said_of_it() {
         vec![
             // No call runs: written in the conversation.
             note(MemoryKind::Answer, "Les tests passent.", Some("roamgate")).taken(None, "typed"),
-            note(MemoryKind::Said, "Roamgate a fini.", None).taken(None, "typed"),
+            note(MemoryKind::Said, "Roamgate a fini.", None)
+                .taken(None, "typed")
+                .how(Some("From roamgate's answer")),
         ]
     );
 }
