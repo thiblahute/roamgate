@@ -30,8 +30,9 @@ A Web/PWA client for a running [Herdr](https://herdr.dev) server.
 - Drag a pane's handle onto another tab to move the pane there, or onto **+**
   to give it a tab of its own. Hold it over a tab to open that tab, then drop
   it on a pane's edge to place it on that side. Running programs keep going.
-- The command menu searches workspaces, worktrees, files, tabs, panes, and
-  agents, and opens typed file paths.
+- Select the magnifying glass in the top bar to open the command menu.
+  Search workspaces, worktrees, files, tabs, panes, and agents, or type a file
+  path to open it.
 - Desktop **Zen mode** hides app chrome so the terminal fills the window. The
   small tab at the top edge exits Zen or opens the application menu in place.
   When a view with its own header fills the top of the screen (the expanded
@@ -110,7 +111,7 @@ connection you are on.
 
 ### Workspace Scope
 
-**Switch between workspaces** in Menu → Configuration → Behavior turns the
+**Switch between workspaces** in Menu → Preferences → Behavior turns the
 switcher into a workspace switcher: one entry per workspace, most recently used
 first across every connection, landing on the pane you last used there. One
 press returns to the workspace you were on just before; each extra press while
@@ -563,6 +564,11 @@ Inspector state is scoped to each checkout; see
   server; extra tabs fold into +N). Hovering a row on a desktop shows a card
   with its full name, server, branch, path, changes, ahead and behind, and
   panes.
+- In **Workspace view options**, set **Tab display** to **Expanded** to list
+  tabs without an agent beneath their workspace. Click a row to open that tab
+  on its server. **Inline** keeps the numbered tabs in the workspace row.
+  Compact always uses Inline. Returning to Nested or Separate restores your
+  browser's saved choice.
 - Switch **Current / All servers** in the **Workspaces** heading in any agent
   layout. **All servers** marks the other servers' workspaces with their dot,
   preserving the existing worktree nesting and indentation. **Nested** also
@@ -1820,7 +1826,7 @@ again, and comments follow their code or show as outdated.
 - Vim-style keys throughout: counts, `gg`/`G`, Ctrl-d/u/f/b, `{`/`}` hunks, `]`/`[`
   files, word motions, `*`/`#` and `/`/`?` search, `:` commands, `zo`/`zO`/`zR`
   to show more context. Comments are written in a Vim editor (`:novim`, as
-  Configuration's **Vim keys** switch off, on every device, makes it a plain
+  Preferences' **Vim keys** switch off, on every device, makes it a plain
   one, the other keys stay);
   on touch screens its **Esc** button stands in for the missing key.
   `j`/`k` stop on each message under a line as on a line, so `r`, `e` and `dd`
@@ -2954,7 +2960,8 @@ tags or state.
 Open **Menu > Preferences** to edit settings. Select a category in the left
 sidebar or use the category picker at the top on narrow screens. Use **Back to
 workspace**, Esc, or browser Back to return to your session. Save any pending
-edits before switching categories.
+edits before switching categories. **Preferences > Speech** holds dictation,
+read-aloud and the server's voices.
 
 ## Mobile and PWA
 
@@ -3060,7 +3067,7 @@ file whose `git log` is its history (who changed what, when), review threads
 with their comments and screenshots, settings without secrets, connections,
 the Reviews' state, the companion's memories and the voice settings. It is
 on by default and commits a few seconds after a change; secrets never go
-in. Configuration, Instance, **History and backup** shows the last commit,
+in. Preferences, Instance, **History and backup** shows the last commit,
 the size and anything kept out, moves it, or commits now; `roamgate history
 status|commit` does the same from a terminal
 ([deployment](docs/DEPLOYMENT.md#local-history)).
