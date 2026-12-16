@@ -2185,3 +2185,161 @@ fn the_agent_decides_an_unlisted_mcp_tool_by_its_kind() {
         ToolDecision::Deny(_)
     ));
 }
+
+/// A board answering as the work tools do, each call kept.
+#[derive(Default)]
+struct LifeBoard {
+    calls: Mutex<Vec<(String, Value)>>,
+    declared: AtomicBool,
+}
+
+impl VoiceWorkBoard for LifeBoard {
+    fn tool(&self, name: &str, params: Value) -> BoxFuture<'static, Result<String, String>> {
+        self.calls
+            .lock()
+            .unwrap()
+            .push((name.to_owned(), params.clone()));
+        let declared = self.declared.load(Ordering::SeqCst);
+        let answer = match name {
+            "work_add" if !declared => Err("no project life: work_project declares one".into()),
+            "work_add" => Ok(format!(
+                "{}\n{}",
+                roamgate_work::tools::UNTRUSTED,
+                json!({"item": {"id": "aaaa1111", "project": "life"}})
+            )),
+            "work_list" => {
+                let project = match params["item"].as_str() {
+                    Some("aaaa1111") => "life",
+                    Some(_) => "roamgate",
+                    None => "",
+                };
+                Ok(format!(
+                    "{}\n{}",
+                    roamgate_work::tools::UNTRUSTED,
+                    json!({"item": {"id": params["item"], "project": project}})
+                ))
+            }
+            _ => Ok("ok".into()),
+        };
+        async move { answer }.boxed()
+    }
+
+    fn states(&self) -> Vec<String> {
+        Vec::new()
+    }
+
+    fn items(&self) -> BoxFuture<'static, Option<Vec<Value>>> {
+        async { None }.boxed()
+    }
+
+    fn declare(&self, project: &str) -> BoxFuture<'static, Result<(), String>> {
+        assert_eq!(project, "life");
+        self.declared.store(true, Ordering::SeqCst);
+        async { Ok(()) }.boxed()
+    }
+}
+
+#[tokio::test]
+async fn the_agents_own_board_tools_change_only_its_project() {
+    let board = Arc::new(LifeBoard::default());
+    let shared = board.clone();
+    let source: WorkBoardSource = Arc::new(move || shared.clone() as Arc<dyn VoiceWorkBoard>);
+    let tools = life_voice_tools(source, "life".into());
+    let names: Vec<&str> = tools.iter().map(|t| t.name.as_str()).collect();
+    assert_eq!(
+        names,
+        [
+            "life_list",
+            "life_add",
+            "life_update",
+            "life_done",
+            "life_reopen"
+        ]
+    );
+    let call = |name: &str, params: Value| {
+        let tool = tools.iter().find(|t| t.name == name).unwrap();
+        (tool.call)(params, CancellationToken::new())
+    };
+    let calls = || std::mem::take(&mut *board.calls.lock().unwrap());
+    // The first item declares the board, then is added on it and titled.
+    call(
+        "life_add",
+        json!({"title": "Renew the passport", "state": "you", "ask": "Book a slot", "project": "roamgate"}),
+    )
+    .await
+    .unwrap();
+    assert!(board.declared.load(Ordering::SeqCst));
+    let added = json!({"text": "Renew the passport", "project": "life"});
+    assert_eq!(
+        calls(),
+        vec![
+            ("work_add".to_owned(), added.clone()),
+            ("work_add".to_owned(), added),
+            (
+                "work_update".to_owned(),
+                json!({"state": "you", "ask": "Book a slot", "item": "aaaa1111", "title": "Renew the passport", "needs_triage": false})
+            ),
+        ]
+    );
+    call(
+        "life_list",
+        json!({"query": "passport", "project": "roamgate"}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        calls(),
+        vec![(
+            "work_list".to_owned(),
+            json!({"query": "passport", "project": "life", "open": true})
+        )]
+    );
+    call("life_done", json!({"item": "aaaa1111"}))
+        .await
+        .unwrap();
+    assert_eq!(
+        calls()[1],
+        ("work_done".to_owned(), json!({"item": "aaaa1111"}))
+    );
+    // Another project's item is refused before anything is written.
+    let refused = call("life_update", json!({"item": "bbbb2222", "state": "done"}))
+        .await
+        .unwrap_err();
+    assert!(
+        refused.to_string().contains("not yours (life)"),
+        "{refused}"
+    );
+    assert_eq!(
+        calls(),
+        vec![("work_list".to_owned(), json!({"item": "bbbb2222"}))]
+    );
+    assert!(call("life_done", json!({})).await.is_err());
+}
+
+#[test]
+fn the_agents_own_board_tools_run_alone_and_the_others_wait() {
+    let policy = CompanionMcpConfig {
+        allow: Some(vec!["mcp__roamgate_work".into()]),
+        confirm: Some(vec!["mcp__roamgate_work__work_update".into()]),
+        model: None,
+    };
+    assert_eq!(
+        tool_decision("mcp__roamgate_work__life_update", &json!({}), &policy, None),
+        ToolDecision::Allow
+    );
+    assert_eq!(
+        tool_decision("mcp__roamgate_work__work_update", &json!({}), &policy, None),
+        ToolDecision::Hold
+    );
+    assert!(!checks_itself("mcp__other__life_add"));
+    // Not allowed at all: still refused.
+    assert!(matches!(
+        tool_decision(
+            "mcp__roamgate_work__life_add",
+            &json!({}),
+            &CompanionMcpConfig::default(),
+            None
+        ),
+        ToolDecision::Deny(_)
+    ));
+}

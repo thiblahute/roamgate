@@ -1036,6 +1036,16 @@ Inspector state is scoped to each checkout; see
   an item, answer an item's question with one of its answers, or mark one
   done or reopen it, and it does it in your name once you say yes to its
   read-back, as for a message.
+  It also keeps a board of its own (**life** by default) for your private
+  life, which it changes alone, and works on its own: a morning brief at
+  7:30 (your calendar, school, mail and messages, what needs you, what it
+  did), a look around every hour outside 22:00 to 7:00 that stays quiet
+  when nothing is new, and a look at each item of your boards that comes
+  to For you. What it finds comes as a notification and in its
+  conversation; the **Today** view of the companion's panel shows the
+  day's calendar, its board, what waits on you across the boards and the
+  latest brief, with **Brief me now**. **Preferences > Companion** sets
+  the times, the sources and the quiet hours.
   Its conversation also takes text, in a call or without one, for a quick
   question with no microphone: **Ask the companion** in the application
   menu or the command menu (`Cmd+Option+Shift+V`, `Ctrl+Alt+Shift+V`), or

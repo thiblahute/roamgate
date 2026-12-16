@@ -61,3 +61,25 @@
 .companion-agent-rules tr[data-decision="never"] td:nth-child(2) {
   color: var(--danger-text);
 }
+
+.companion-agent-proactive {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border-soft);
+  border-radius: 6px;
+}
+
+.companion-agent-proactive legend {
+  padding: 0 4px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.companion-agent-sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: 12px;
+}

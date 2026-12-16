@@ -1,5 +1,6 @@
 import {
   ArrowDown,
+  CalendarDays,
   Check,
   Globe,
   Mic,
@@ -56,6 +57,8 @@ import { useCompanionReading } from "./CompanionReading";
 import { type CompanionReading, isBeingSaid } from "../companionReading";
 import { CompanionAnswer } from "./CompanionAnswer";
 import { CompanionMemories } from "./CompanionMemories";
+import { CompanionToday } from "./CompanionToday";
+import { watchProactive } from "../companionProactive";
 import {
   CallAppButton,
   CallOutputButton,
@@ -351,10 +354,24 @@ function StartOverButton() {
 export function CompanionPanel({
   onClose,
   ask = 0,
+  view: askedView,
+  viewAsk = 0,
 }: {
   onClose: () => void;
   ask?: number;
+  /** The view to show, asked anew each time `viewAsk` changes. */
+  view?: "today" | "conversation";
+  viewAsk?: number;
 }) {
+  const [view, setView] = useState<"today" | "conversation">(
+    askedView ?? "conversation",
+  );
+  useEffect(() => {
+    if (viewAsk && askedView) setView(askedView);
+  }, [viewAsk, askedView]);
+  // What it did on its own while the user was away comes in the
+  // conversation, and while it is open.
+  useEffect(() => watchProactive(), []);
   const call = useSyncExternalStore(subscribeCompanionCall, companionCallState);
   // Every connection's sessions, for typed turns to name (voiceSessions).
   useAllServerAgentSessions(true);
@@ -523,11 +540,32 @@ export function CompanionPanel({
                 <PhoneCall size={15} aria-hidden="true" /> Call
               </button>
             )}
+            <button
+              type="button"
+              className="secondary-btn"
+              aria-pressed={view === "today"}
+              title={
+                view === "today"
+                  ? "Back to the conversation"
+                  : "Today: the brief, its board and what waits on you"
+              }
+              onClick={() =>
+                setView(view === "today" ? "conversation" : "today")
+              }
+            >
+              <CalendarDays size={15} aria-hidden="true" />{" "}
+              {view === "today" ? "Conversation" : "Today"}
+            </button>
             <StartOverButton />
             <CloseButton onClick={onClose} />
           </div>
         </div>
-        <div className="companion-panel-body">
+        {view === "today" ? (
+          <div className="companion-panel-body">
+            <CompanionToday />
+          </div>
+        ) : null}
+        <div className="companion-panel-body" hidden={view === "today"}>
           <CompanionMemories />
           <ol
             ref={follow.ref}

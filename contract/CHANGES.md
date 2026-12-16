@@ -6,6 +6,45 @@ version with the inventory digest the check computes (`inventory: <sha256>`,
 also in `contract.json`), what changed, and the family it concerns, so the
 Rust owner of that family can take it over.
 
+## 1.135
+
+inventory: afbf0b43a25f31e44a71e98b9149889f9e92c2e63258ea4221ecda71bca696de
+
+The voice companion on its own, with its own Work board.
+
+- voice.json `companion_agent.board` (`life` by default): the agent's own
+  Work board project. Its jobs get `life_list`, `life_add`,
+  `life_update`, `life_done` and `life_reopen` beside the board's tools
+  (MCP server `roamgate_work`): they keep to that project (an item of
+  another one is refused before anything is written; the project is
+  declared by its first item) and run without asking; every other board
+  write still waits for the user's yes. Family: voice.
+- voice.json `companion_agent.proactive` (`enabled`, `brief` "HH:MM" or
+  false, `sweep_minutes` 0 or 10 to 1440, `quiet` {from, to} or false,
+  `sources` {mail, calendar, messages, school, boards, ci}; `false` for
+  off; on by default with a 07:30 brief, a sweep every 60 minutes, quiet
+  22:00 to 07:00, every source but ci): with the agent's jobs running,
+  a loop on the server starts a job (`VoiceTools::start_proactive`, the
+  same policy) for the morning brief (once a day at its local time, up
+  to three hours late), a sweep of the sources (outside quiet hours; a
+  job with nothing to tell answers NOTHING and stays quiet) and the
+  Work board's items newly waiting on the user (batched, every 15
+  minutes at most). Its held call waits 12 hours and the job is kept a
+  day (`/api/voice/tools`' jobs now have `proactive: true`). A finished
+  brief or sweep with something to tell is a notification (path
+  `/#roamgate-companion=today`). Family: voice.
+- http `GET /api/voice/companion/proactive`: `{enabled, board, entries,
+  brief}`; `POST /api/voice/companion/proactive/seen` `{ids}` and
+  `POST /api/voice/companion/proactive/run` `{kind: brief|sweep}` (voice
+  header; 409 without the agent, 503 when too many jobs run).
+  `/api/voice/companion-agent`'s settings gain `board` and `proactive`.
+  Family: voice.
+- reverse calls `voice.work_items` (every item's id, project, title,
+  state and ask) and `voice.work_project` (declares the agent's board).
+  Family: voice.
+- storage `data:companion-proactive.json`; the agent's home holds
+  `day/<date>.json` and `proactive/seen.md`.
+
 ## 1.134
 
 inventory: a68d2dcd76d1954d6f5f9b3f42f56788d5153b6353490a84df2354e5231e9bfe

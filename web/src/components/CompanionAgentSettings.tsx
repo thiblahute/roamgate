@@ -12,6 +12,27 @@ const AGENT_DESCRIPTION =
   "is read back to you and runs only after your yes. Your settings can " +
   "add commands to ask about or refuse, never loosen a rule.";
 
+export const SOURCES = [
+  { key: "mail", label: "Mail" },
+  { key: "calendar", label: "Calendar" },
+  { key: "messages", label: "Messages" },
+  { key: "school", label: "School" },
+  { key: "boards", label: "Work boards" },
+  { key: "ci", label: "CI" },
+] as const;
+
+export type SourceKey = (typeof SOURCES)[number]["key"];
+
+/** `companion_agent.proactive`: what it does on its own. */
+export type CompanionProactive = {
+  enabled: boolean;
+  /** "HH:MM", or false for no brief. */
+  brief: string | false;
+  sweep_minutes: number;
+  quiet: { from: string; to: string } | false;
+  sources: Record<SourceKey, boolean>;
+};
+
 /** voice.json's `companion_agent`, as the server reads it. */
 export type CompanionAgent = {
   enabled: boolean;
@@ -22,6 +43,8 @@ export type CompanionAgent = {
   minutes: number;
   ask: string[];
   never: string[];
+  board: string;
+  proactive: CompanionProactive;
 };
 
 export type PolicyRule = {
@@ -46,6 +69,15 @@ export type AgentDraft = {
   minutes: string;
   ask: string;
   never: string;
+  board: string;
+  proactive: boolean;
+  /** "" for no brief. */
+  brief: string;
+  sweep: string;
+  /** Both "" for no quiet hours. */
+  quietFrom: string;
+  quietTo: string;
+  sources: Record<SourceKey, boolean>;
 };
 
 export const EFFORTS = ["low", "medium", "high", "max"] as const;
@@ -79,7 +111,45 @@ export function draftOf(settings: CompanionAgent): AgentDraft {
     minutes: String(settings.minutes),
     ask: settings.ask.join("\n"),
     never: settings.never.join("\n"),
+    board: settings.board,
+    proactive: settings.proactive.enabled,
+    brief: settings.proactive.brief || "",
+    sweep: String(settings.proactive.sweep_minutes),
+    quietFrom: settings.proactive.quiet ? settings.proactive.quiet.from : "",
+    quietTo: settings.proactive.quiet ? settings.proactive.quiet.to : "",
+    sources: { ...settings.proactive.sources },
   };
+}
+
+/** What differs from the defaults in what it does on its own; null when nothing. */
+export function proactiveBody(
+  draft: AgentDraft,
+  defaults: CompanionProactive,
+): Record<string, unknown> | null {
+  const body: Record<string, unknown> = {};
+  if (draft.proactive !== defaults.enabled) body.enabled = draft.proactive;
+  const brief = draft.brief.trim() || false;
+  if (brief !== defaults.brief) body.brief = brief;
+  const sweep = Number(draft.sweep);
+  if (Number.isInteger(sweep) && sweep !== defaults.sweep_minutes)
+    body.sweep_minutes = sweep;
+  const quiet =
+    draft.quietFrom.trim() && draft.quietTo.trim()
+      ? { from: draft.quietFrom.trim(), to: draft.quietTo.trim() }
+      : false;
+  const sameQuiet =
+    quiet === false
+      ? defaults.quiet === false
+      : defaults.quiet !== false &&
+        quiet.from === defaults.quiet.from &&
+        quiet.to === defaults.quiet.to;
+  if (!sameQuiet) body.quiet = quiet;
+  const sources: Record<string, boolean> = {};
+  for (const { key } of SOURCES)
+    if (draft.sources[key] !== defaults.sources[key])
+      sources[key] = draft.sources[key];
+  if (Object.keys(sources).length) body.sources = sources;
+  return Object.keys(body).length ? body : null;
 }
 
 /**
@@ -108,6 +178,10 @@ export function agentSettingsBody(
     body.minutes = minutes;
   if (ask.length) body.ask = ask;
   if (never.length) body.never = never;
+  if (draft.board.trim() && draft.board.trim() !== defaults.board)
+    body.board = draft.board.trim();
+  const proactive = proactiveBody(draft, defaults.proactive);
+  if (proactive) body.proactive = proactive;
   return Object.keys(body).length ? body : null;
 }
 
@@ -122,7 +196,12 @@ function isAgent(value: unknown): value is CompanionAgent {
     typeof agent.effort === "string" &&
     typeof agent.minutes === "number" &&
     Array.isArray(agent.ask) &&
-    Array.isArray(agent.never)
+    Array.isArray(agent.never) &&
+    typeof agent.board === "string" &&
+    !!agent.proactive &&
+    typeof agent.proactive.enabled === "boolean" &&
+    typeof agent.proactive.sweep_minutes === "number" &&
+    !!agent.proactive.sources
   );
 }
 
@@ -157,6 +236,24 @@ async function request(body?: unknown): Promise<AgentSettingsAnswer> {
   return answer;
 }
 
+/**
+ * Starts a brief or a sweep now, whatever the schedule; why not, or null
+ * once started (its result comes in the companion's conversation).
+ */
+export async function runProactive(
+  kind: "brief" | "sweep",
+): Promise<string | null> {
+  const response = await fetch("/api/voice/companion/proactive/run", {
+    method: "POST",
+    headers: { "x-roamgate-voice": "1", "content-type": "application/json" },
+    body: JSON.stringify({ kind }),
+  }).catch(() => null);
+  if (!response) return "Roamgate could not be reached.";
+  if (response.ok) return null;
+  const answer = await response.json().catch(() => null);
+  return typeof answer?.error === "string" ? answer.error : response.statusText;
+}
+
 /** Preferences > Companion: the full agent and its standing permissions. */
 export function CompanionAgentSettings() {
   const [answer, setAnswer] = useState<AgentSettingsAnswer | null>(null);
@@ -164,6 +261,7 @@ export function CompanionAgentSettings() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const [ran, setRan] = useState<string | null>(null);
   const mounted = useRef(true);
 
   const take = useCallback((next: AgentSettingsAnswer) => {
@@ -338,6 +436,121 @@ export function CompanionAgentSettings() {
                 onChange={(event) => edit({ never: event.target.value })}
               />
             </label>
+            <label className="form-field">
+              <span>Its own Work board (project)</span>
+              <input
+                type="text"
+                value={draft.board}
+                placeholder={answer.defaults.board}
+                disabled={disabled}
+                onChange={(event) => edit({ board: event.target.value })}
+              />
+            </label>
+            <fieldset className="companion-agent-proactive">
+              <legend>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={draft.proactive}
+                    disabled={disabled}
+                    onChange={(event) =>
+                      edit({ proactive: event.target.checked })
+                    }
+                  />{" "}
+                  On its own: a morning brief, and a look around now and then
+                </label>
+              </legend>
+              <div className="companion-agent-inline">
+                <label className="form-field">
+                  <span>Morning brief at</span>
+                  <input
+                    type="time"
+                    value={draft.brief}
+                    disabled={disabled || !draft.proactive}
+                    onChange={(event) => edit({ brief: event.target.value })}
+                  />
+                </label>
+                <label className="form-field">
+                  <span>Look around every (minutes, 0 for never)</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={1440}
+                    value={draft.sweep}
+                    disabled={disabled || !draft.proactive}
+                    onChange={(event) => edit({ sweep: event.target.value })}
+                  />
+                </label>
+                <label className="form-field">
+                  <span>Quiet from</span>
+                  <input
+                    type="time"
+                    value={draft.quietFrom}
+                    disabled={disabled || !draft.proactive}
+                    onChange={(event) =>
+                      edit({ quietFrom: event.target.value })
+                    }
+                  />
+                </label>
+                <label className="form-field">
+                  <span>Quiet until</span>
+                  <input
+                    type="time"
+                    value={draft.quietTo}
+                    disabled={disabled || !draft.proactive}
+                    onChange={(event) => edit({ quietTo: event.target.value })}
+                  />
+                </label>
+              </div>
+              <div
+                className="companion-agent-sources"
+                role="group"
+                aria-label="What it looks at"
+              >
+                {SOURCES.map(({ key, label }) => (
+                  <label key={key}>
+                    <input
+                      type="checkbox"
+                      checked={draft.sources[key]}
+                      disabled={disabled || !draft.proactive}
+                      onChange={(event) =>
+                        edit({
+                          sources: {
+                            ...draft.sources,
+                            [key]: event.target.checked,
+                          },
+                        })
+                      }
+                    />{" "}
+                    {label}
+                  </label>
+                ))}
+              </div>
+              <div className="companion-agent-actions">
+                {(["brief", "sweep"] as const).map((kind) => (
+                  <button
+                    key={kind}
+                    type="button"
+                    className="ghost"
+                    disabled={disabled}
+                    onClick={() => {
+                      setRan(null);
+                      void runProactive(kind).then(
+                        (why) =>
+                          mounted.current &&
+                          setRan(
+                            why ??
+                              "Started: its result comes in the companion's conversation",
+                          ),
+                      );
+                    }}
+                  >
+                    {kind === "brief" ? "Brief me now" : "Look around now"}
+                  </button>
+                ))}
+                {ran ? <span role="status">{ran}</span> : null}
+              </div>
+            </fieldset>
             <div className="companion-agent-actions">
               <button
                 type="button"
