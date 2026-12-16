@@ -1485,7 +1485,7 @@ state; sends are never replayed.
   native HTTP clients. The server checkpoints prompts, tool calls and results
   under a per-conversation lock. Interrupted unsafe calls require review.
   A2A endpoints receive text via JSON-RPC and resume by remote context ID.
-  Only direct models and Claude Code can request Ranger tools.
+  Only direct models, Claude Code and maki can request Ranger tools.
   An explicitly selected Claude Code turn is
   one `claude -p` run resumed from the session the last turn saved, with
   built-in tools, other MCP servers, skills and hooks off. Ranger's tools
@@ -1508,6 +1508,27 @@ state; sends are never replayed.
   empty reply (`error`), with its question offered again.
   A chat that changes driver starts
   afresh, and input sent during a Claude Code turn waits as a follow-up.
+- **Harnesses** (`crates/roamgate-harness`): the one piece Ranger and the
+  voice companion's full agent pick their harness from. One setting type
+  (`HarnessChoice`: harness, model, effort, profile; Ranger's provider id
+  and `ranger.harness_profiles`, the companion's `companion_agent`), one
+  ACP turn (`run_acp_turn`: maki or AGY over conversation mode's shared ACP
+  codec, `crates/roamgate-conversation/src/acp.rs`, with maki's or AGY's
+  flavor; each turn one process, its session loaded when it has one, the
+  caller's tools given as an HTTP `mcpServers` entry of roamgate-claude's
+  loopback server), and one permission hook (`HarnessPolicy`): every
+  `session/request_permission` is normalized to Claude Code's vocabulary
+  (`Bash {command}`, `Edit {file_path}`, `mcp__<server>__<tool>`) and
+  decided by the caller's policy (Ranger: its own tools only; the
+  companion: `job_decision`, held calls stop the turn and the harness is
+  told why in a follow-up prompt), each call the harness ran unasked is
+  judged by the same policy and stops the turn when outside it, and the
+  harness's standing rules (maki's `permissions.toml` and `always_yolo`,
+  AGY's `permissions.allow`) are audited against it before the turn. The
+  policy is the caller's: a later one (Ranger's for the companion) plugs in
+  without touching the harness. Claude Code stays its callers' own driver
+  (`claude -p` stream-json, its Remote Control session). AGY is not offered
+  to Ranger (its built-in tools cannot be turned off) and Codex to neither.
 - **Tools** are defined in `crates/roamgate-assistant` and run through
   `callWorkspaceTool` against the turn's approved scope. Workspace
   evidence is treated as untrusted.

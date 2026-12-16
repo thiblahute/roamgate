@@ -358,7 +358,9 @@ certificates; services need absolute paths.
 ## Ranger model connection
 
 Open **Preferences > Ranger > Models & credentials** from the main menu or
-the gear in Ranger. Choose a **Provider** and **Sign in** or **Enter API key**.
+the gear in Ranger. Choose a **Harness or provider** (a harness first:
+Claude Code, maki; then the model providers) and, for a provider, **Sign in**
+or **Enter API key**.
 Pick a default model and select **Save settings**. Then open **Workspace access**
 in the Ranger group, select the workspaces Ranger may use and save that selection.
 
@@ -366,11 +368,34 @@ in the Ranger group, select the workspaces Ranger may use and save that selectio
   in as it is (a Claude subscription or API key), with the Opus, Sonnet or
   Haiku model; its effort follows the thinking level. It is listed when
   `claude` is on the bridge's `PATH`. Claude Code's own tools, MCP servers,
-  skills and hooks are off: it gets only Ranger's tools.
-- Under **Credential source**, **Ranger connection** keeps a separate store.
-  **Shared Pi credentials** uses Pi's `auth.json` and `models.json` for the
-  bridge account. Switching sources takes effect immediately and clears the
-  provider and model selection. Workspace permissions stay the same.
+  skills and hooks are off: it gets only Ranger's tools. **Reachable from the
+  Claude app** (`ranger.remote_control`) and **Account** (`ranger.account`)
+  are Claude Code's only: the Claude app reaches a Claude Code session
+  through Remote Control, which no other harness has.
+- **maki** runs each turn as `maki --append-system-prompt <Ranger's prompt>
+  --allowed-tools todo_write acp` in Ranger's private folder: none of maki's
+  built-in tools but its task list, Ranger's tools over the same loopback
+  MCP server as Claude Code's (`ranger__<tool>`), its models from `maki
+  models` (maki keeps its own effort). Every call maki asks about that is
+  not one of Ranger's tools is refused; a call maki ran without asking
+  that is not Ranger's stops the turn; and a rule of maki's own
+  (`permissions.toml`, an `[mcp.<server>]` allow, `always_yolo`) that could
+  let one through keeps the turn from starting, the provider's line saying
+  which. It runs as installed, or with the settings.json profile
+  `ranger.harness_profiles.maki` names (a profile whose agent is maki: its
+  program, environment and account), chosen under **maki profile and
+  permissions**. Its saved context is maki's session, loaded on the next
+  turn; switching harness starts a new chat context. **AGY** is listed but
+  not offered: its built-in tools cannot be turned off over ACP. **Codex**
+  is not offered either: its app server asks only about commands and
+  patches its sandbox escalates and takes Roamgate's tools only as stdio
+  servers.
+- Under **Credential source** (models Ranger reaches directly),
+  **Ranger connection** keeps a separate store. **The pi coding agent's**
+  uses the `auth.json` and `models.json` the pi coding agent keeps in
+  `~/.pi/agent` (`PI_CODING_AGENT_DIR`) for the bridge account. Switching
+  sources takes effect immediately and clears the provider and model
+  selection. Workspace permissions stay the same.
 - **Custom models** add an OpenAI- or Anthropic-compatible endpoint; use a
   separate provider ID per endpoint.
 - Sign in to Codex or Kimi with a device code. For other model APIs enter
@@ -2207,19 +2232,44 @@ then being the MCP-only ones above):
   "enabled": true,
   "home": "~/.config/roamgate/companion-home",
   "scratch": ["/tmp"],
+  "harness": "claude-code",
   "model": "opus",
   "effort": "medium",
+  "profile": "Work maki",
   "minutes": 30,
   "ask": ["docker *"],
   "never": ["rm -rf *"]
 }
 ```
 
+`harness` is what its jobs run on: `claude-code` (the default, and what a
+voice.json without it runs), `maki` (`maki --append-system-prompt <the
+agent's prompt> acp`) or `agy` (`agy acp --stdio`, the prompt put first in
+the request). `model` is then one of the harness's own (`maki models`,
+`agy models`; its default when unset), `effort` Claude Code's only (an
+`effort` on maki or AGY is refused), and `profile` a settings.json profile
+whose agent is the harness (its program, environment and account; unset:
+as installed). On maki and AGY the policy below is the same: each call the
+harness asks about (`session/request_permission`) is decided by it, a call
+that asks or is refused answered with ACP's refusal and the turn cancelled,
+the harness then told why in a message of its own so that its answer is
+the job's report; a call the harness ran without asking that the policy
+would not let run alone stops the job. Before a job starts, the harness's
+own standing rules are held to the policy: a command rule (maki's `[bash]`
+`allow`, AGY's `command(...)`: a rule matches the whole command line,
+redirections included), a write outside the home and scratch folders, an
+MCP server allowed whole or `always_yolo` keep it from starting, the error
+naming the rules and their file (`GET
+/api/voice/companion-agent/harness?harness=maki` says it too, with the
+harness's models and profiles). There the agent has Roamgate's own servers
+(YouTube, the Work board) and the harness's own MCP servers; Claude Code's
+servers and claude.ai connectors are Claude Code's only.
+
 `home` (`<data>/companion-home` by default, made 0700 on the first job) is
 its working folder; `scratch` the other folders it may change alone (the
-system's temporary folder by default). It runs on `model` (Opus by
-default; `companion_mcp.model` is then not used) at `effort` (`low`,
-`medium`, `high` or `max`), for at most `minutes` (1 to 1440). Roamgate
+system's temporary folder by default). On Claude Code it runs on `model`
+(Opus by default; `companion_mcp.model` is then not used) at `effort`
+(`low`, `medium`, `high` or `max`), for at most `minutes` (1 to 1440). Roamgate
 decides each built-in call by kind, not the model:
 
 | Kind                   | Runs  | For example                                                                                                                             |

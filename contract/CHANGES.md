@@ -6,6 +6,42 @@ version with the inventory digest the check computes (`inventory: <sha256>`,
 also in `contract.json`), what changed, and the family it concerns, so the
 Rust owner of that family can take it over.
 
+## 1.141
+
+inventory: 13585b1fffb71653ad8f6794db246b454657c031549014fa32e083a4fd61b5c2
+
+The agent harness is a choice, for Ranger and the companion's full agent
+(roamgate-harness).
+
+- Ranger's catalog (`bridge.assistant` snapshots) lists the ACP harnesses
+  next to Claude Code as providers: `maki` (its models from `maki
+  models`, no efforts) and `agy`, never configured for Ranger, with why in
+  the provider's new optional `detail` (AGY's built-in tools cannot be
+  turned off). A turn on maki runs `maki --append-system-prompt ...
+  --allowed-tools todo_write acp` in Ranger's private folder, Ranger's
+  tools over the same loopback MCP server, every other call refused; its
+  saved context is `{type: "ranger-harness", harness, session}`. A
+  standing rule of maki's own that could let a call through unasked
+  keeps the turn from starting. Family: assistant.
+- rpc `settings.ranger.get` and `settings.ranger.update`: `harnesses`
+  (`{maki: {profile, profiles}}`) in the reply, `harness_profile:
+  {harness, profile}` in the params; settings.json
+  `ranger.harness_profiles.<harness>` keeps it. Family: settings.
+- voice.json `companion_agent.harness` (`claude-code` by default, `maki`,
+  `agy`) and `companion_agent.profile`; `model` is the harness's own
+  (its default when unset on maki and AGY), `effort` Claude Code's only.
+  GET/POST /api/voice/companion-agent say `harness` and `profile` in
+  `settings` and `defaults`, and list `harnesses`; new GET
+  /api/voice/companion-agent/harness (`?harness=&profile=`): the
+  harness's models, its profiles, why it could not list them
+  (`error`) and why its standing rules keep it from the agent
+  (`standing`). A job on maki or AGY runs one ACP turn in the agent's
+  home; each call it asks about goes through the same by-kind policy as
+  on Claude Code (a held or refused call cancels the turn and the harness
+  answers why, its answer the job's report); a call it ran unasked that
+  the policy would not let run alone stops the job. Codex is not
+  offered. Family: voice.
+
 ## 1.140
 
 inventory: ba2b3835ce0f245d4f48c88eeac276d0002251e5848e61d296dab5ba96b3cf39

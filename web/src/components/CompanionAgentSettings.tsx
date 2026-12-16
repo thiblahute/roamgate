@@ -6,11 +6,35 @@ import "./CompanionAgentSettings.css";
 
 const AGENT_DESCRIPTION =
   "With its tools set up (companion_mcp), each task the voice companion " +
-  "hands off runs as a full agent: Claude Code with a shell, files, the " +
-  "web and its own subagents, in its home folder. Roamgate, not the " +
-  "model, decides each command and edit by the rules below: what asks " +
-  "is read back to you and runs only after your yes. Your settings can " +
-  "add commands to ask about or refuse, never loosen a rule.";
+  "hands off runs as a full agent: its harness (Claude Code, maki or AGY) " +
+  "with a shell, files, the web and its own subagents, in its home folder. " +
+  "Roamgate, not the model, decides each command and edit by the rules " +
+  "below, whatever the harness: what asks is read back to you and runs " +
+  "only after your yes. Your settings can add commands to ask about or " +
+  "refuse, never loosen a rule.";
+
+/** A harness the agent may run on, as the server lists it. */
+export type AgentHarness = {
+  id: string;
+  label: string;
+  acp: boolean;
+  /** Whether it has efforts to choose (Claude Code's). */
+  efforts: boolean;
+  /** Why it is not offered. */
+  refused?: string;
+};
+
+/** What a harness offers the agent (GET .../companion-agent/harness). */
+export type HarnessOffer = {
+  models: { id: string; label: string }[];
+  profiles: string[];
+  /** Why its models could not be listed. */
+  error?: string;
+  /** Why its own standing rules keep it from the agent. */
+  standing?: string;
+};
+
+export const CLAUDE_CODE_HARNESS = "claude-code";
 
 export const SOURCES = [
   { key: "mail", label: "Mail" },
@@ -38,8 +62,12 @@ export type CompanionAgent = {
   enabled: boolean;
   home: string;
   scratch: string[];
+  /** Absent on older servers: Claude Code. */
+  harness?: string;
   model: string;
   effort: string;
+  /** The settings.json profile the harness runs with. */
+  profile?: string | null;
   minutes: number;
   ask: string[];
   never: string[];
@@ -57,6 +85,8 @@ export type AgentSettingsAnswer = {
   settings: CompanionAgent;
   defaults: CompanionAgent;
   rules: PolicyRule[];
+  /** Absent on older servers. */
+  harnesses?: AgentHarness[];
 };
 
 /** The form's text, one entry per line for the lists. */
@@ -64,8 +94,11 @@ export type AgentDraft = {
   enabled: boolean;
   home: string;
   scratch: string;
+  harness: string;
   model: string;
   effort: string;
+  /** "" for the harness as installed. */
+  profile: string;
   minutes: string;
   ask: string;
   never: string;
@@ -106,8 +139,10 @@ export function draftOf(settings: CompanionAgent): AgentDraft {
     enabled: settings.enabled,
     home: settings.home,
     scratch: settings.scratch.join("\n"),
+    harness: settings.harness ?? CLAUDE_CODE_HARNESS,
     model: settings.model,
     effort: settings.effort,
+    profile: settings.profile ?? "",
     minutes: String(settings.minutes),
     ask: settings.ask.join("\n"),
     never: settings.never.join("\n"),
@@ -171,9 +206,16 @@ export function agentSettingsBody(
     body.home = draft.home.trim();
   if (scratch.join("\n") !== defaults.scratch.join("\n"))
     body.scratch = scratch;
-  if (draft.model.trim() && draft.model.trim() !== defaults.model)
+  const claude = draft.harness === CLAUDE_CODE_HARNESS;
+  if (draft.harness !== (defaults.harness ?? CLAUDE_CODE_HARNESS))
+    body.harness = draft.harness;
+  // Another harness has its own models: the default is its own.
+  const defaultModel = claude ? defaults.model : "";
+  if (draft.model.trim() && draft.model.trim() !== defaultModel)
     body.model = draft.model.trim();
-  if (draft.effort !== defaults.effort) body.effort = draft.effort;
+  if (claude && draft.effort && draft.effort !== defaults.effort)
+    body.effort = draft.effort;
+  if (draft.profile.trim()) body.profile = draft.profile.trim();
   if (Number.isInteger(minutes) && minutes !== defaults.minutes)
     body.minutes = minutes;
   if (ask.length) body.ask = ask;
@@ -192,8 +234,12 @@ function isAgent(value: unknown): value is CompanionAgent {
     typeof agent.enabled === "boolean" &&
     typeof agent.home === "string" &&
     Array.isArray(agent.scratch) &&
+    (agent.harness === undefined || typeof agent.harness === "string") &&
     typeof agent.model === "string" &&
     typeof agent.effort === "string" &&
+    (agent.profile === undefined ||
+      agent.profile === null ||
+      typeof agent.profile === "string") &&
     typeof agent.minutes === "number" &&
     Array.isArray(agent.ask) &&
     Array.isArray(agent.never) &&
@@ -213,8 +259,45 @@ export function isAgentSettingsAnswer(
     !!answer &&
     isAgent(answer.settings) &&
     isAgent(answer.defaults) &&
-    Array.isArray(answer.rules)
+    Array.isArray(answer.rules) &&
+    (answer.harnesses === undefined || Array.isArray(answer.harnesses))
   );
+}
+
+/** What a harness offers the agent; its error in words when unreachable. */
+export async function harnessOffer(
+  harness: string,
+  profile: string,
+): Promise<HarnessOffer> {
+  const query = new URLSearchParams({ harness });
+  if (profile) query.set("profile", profile);
+  const response = await fetch(
+    `/api/voice/companion-agent/harness?${query.toString()}`,
+  ).catch(() => null);
+  const answer = response ? await response.json().catch(() => null) : null;
+  if (!response?.ok || !answer || !Array.isArray(answer.models))
+    return {
+      models: [],
+      profiles: [],
+      error:
+        typeof answer?.error === "string"
+          ? answer.error
+          : "Roamgate could not list this harness's models.",
+    };
+  return {
+    models: answer.models,
+    profiles: Array.isArray(answer.profiles) ? answer.profiles : [],
+    ...(typeof answer.error === "string" ? { error: answer.error } : {}),
+    ...(typeof answer.standing === "string"
+      ? { standing: answer.standing }
+      : {}),
+  };
+}
+
+/** What the effort field says on a harness without efforts of its own. */
+export function effortNote(harness: AgentHarness | undefined): string | null {
+  if (!harness || harness.efforts) return null;
+  return harness.id === "agy" ? "In AGY's model" : `Set by ${harness.label}`;
 }
 
 async function request(body?: unknown): Promise<AgentSettingsAnswer> {
@@ -267,6 +350,7 @@ export function CompanionAgentSettings() {
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [ran, setRan] = useState<string | null>(null);
+  const [offer, setOffer] = useState<HarnessOffer | null>(null);
   const mounted = useRef(true);
 
   const take = useCallback((next: AgentSettingsAnswer) => {
@@ -300,12 +384,35 @@ export function CompanionAgentSettings() {
     }
   };
 
+  const harnessId = draft?.harness;
+  const profileName = draft?.profile ?? "";
+  useEffect(() => {
+    if (!harnessId) return;
+    let current = true;
+    setOffer(null);
+    void harnessOffer(harnessId, profileName).then(
+      (next) => current && mounted.current && setOffer(next),
+    );
+    return () => {
+      current = false;
+    };
+  }, [harnessId, profileName]);
+
   const edit = (patch: Partial<AgentDraft>) => {
     setSaved(false);
     setDraft((current) => (current ? { ...current, ...patch } : current));
   };
 
   const disabled = !draft || saving;
+  const harnesses: AgentHarness[] = answer?.harnesses ?? [
+    {
+      id: CLAUDE_CODE_HARNESS,
+      label: "Claude Code",
+      acp: false,
+      efforts: true,
+    },
+  ];
+  const harness = harnesses.find((each) => each.id === draft?.harness);
   return (
     <>
       <div className="config-preference-row">
@@ -384,31 +491,102 @@ export function CompanionAgentSettings() {
             </label>
             <div className="companion-agent-inline">
               <label className="form-field">
+                <span>Harness</span>
+                <ThemedSelect
+                  aria-label="Harness"
+                  value={draft.harness}
+                  options={harnesses.map((harness) => ({
+                    value: harness.id,
+                    label: harness.label,
+                    ...(harness.refused
+                      ? { detail: `Not offered: ${harness.refused}` }
+                      : harness.id === CLAUDE_CODE_HARNESS
+                        ? { detail: "Default" }
+                        : {
+                            detail: "Over ACP, its calls decided by Roamgate",
+                          }),
+                  }))}
+                  disabled={disabled}
+                  onChange={(value) => {
+                    if (value === draft.harness) return;
+                    const claude = value === CLAUDE_CODE_HARNESS;
+                    edit({
+                      harness: value,
+                      model: claude ? answer.defaults.model : "",
+                      effort: claude ? answer.defaults.effort : "",
+                      profile: "",
+                    });
+                  }}
+                />
+              </label>
+              <label className="form-field">
                 <span>Model</span>
                 <input
                   type="text"
+                  list="companion-agent-models"
                   value={draft.model}
-                  placeholder={answer.defaults.model}
+                  placeholder={
+                    draft.harness === CLAUDE_CODE_HARNESS
+                      ? answer.defaults.model
+                      : `${harness?.label ?? draft.harness}'s default`
+                  }
                   disabled={disabled}
                   onChange={(event) => edit({ model: event.target.value })}
                 />
+                <datalist id="companion-agent-models">
+                  {(offer?.models ?? []).map((model) => (
+                    <option key={model.id} value={model.id}>
+                      {model.label}
+                    </option>
+                  ))}
+                </datalist>
               </label>
               <label className="form-field">
                 <span>Effort</span>
                 <ThemedSelect
                   aria-label="Effort"
                   value={draft.effort}
-                  options={EFFORTS.map((effort) => ({
-                    value: effort,
-                    label: effort,
-                    ...(effort === answer.defaults.effort
-                      ? { detail: "Default" }
-                      : {}),
-                  }))}
-                  disabled={disabled}
+                  placeholder={effortNote(harness) ?? undefined}
+                  options={
+                    harness && !harness.efforts
+                      ? []
+                      : EFFORTS.map((effort) => ({
+                          value: effort,
+                          label: effort,
+                          ...(effort === answer.defaults.effort
+                            ? { detail: "Default" }
+                            : {}),
+                        }))
+                  }
+                  disabled={disabled || (!!harness && !harness.efforts)}
                   onChange={(value) => edit({ effort: value })}
                 />
               </label>
+              {draft.harness !== CLAUDE_CODE_HARNESS ? (
+                <label className="form-field">
+                  <span>Profile</span>
+                  <ThemedSelect
+                    aria-label="Harness profile"
+                    value={draft.profile}
+                    options={[
+                      {
+                        value: "",
+                        label: "As installed",
+                        detail: "Its own sign-in and settings",
+                      },
+                      ...[
+                        ...(offer?.profiles ?? []),
+                        ...(draft.profile &&
+                        !(offer?.profiles ?? []).includes(draft.profile)
+                          ? [draft.profile]
+                          : []),
+                      ].map((name) => ({ value: name, label: name })),
+                    ]}
+                    disabled={disabled}
+                    onChange={(value) => edit({ profile: value })}
+                  />
+                </label>
+              ) : null}
               <label className="form-field">
                 <span>Longest task (minutes)</span>
                 <input
@@ -421,6 +599,13 @@ export function CompanionAgentSettings() {
                 />
               </label>
             </div>
+            {draft.harness !== CLAUDE_CODE_HARNESS ? (
+              <p className="companion-agent-harness-note" role="status">
+                {offer?.standing ??
+                  offer?.error ??
+                  `On ${harness?.label ?? draft.harness}, Roamgate answers each call it asks about by the rules below and stops a task when it runs one alone that a rule would ask about. It has Roamgate's own tools (YouTube, the Work board) and its own MCP servers; Claude Code's servers and claude.ai connectors stay Claude Code's.`}
+              </p>
+            ) : null}
             <label className="form-field">
               <span>Also ask before</span>
               <textarea
