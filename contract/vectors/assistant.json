@@ -22474,6 +22474,98 @@
           "result": false
         }
       ]
+    },
+    {
+      "name": "harness providers list their models and say why one is not usable",
+      "calls": [
+        {
+          "fn": "assistant.isAssistantSnapshot",
+          "args": [
+            {
+              "instance_id": "bridge",
+              "revision": 0,
+              "config": {
+                "provider": "maki",
+                "model": "proxy/claude-opus-5-5",
+                "credential_source": "assistant",
+                "allowed_workspaces": []
+              },
+              "providers": [
+                {
+                  "id": "maki",
+                  "label": "maki",
+                  "methods": [],
+                  "configured": true
+                },
+                {
+                  "id": "agy",
+                  "label": "AGY",
+                  "methods": [],
+                  "configured": false,
+                  "detail": "Not offered for Ranger: AGY's built-in tools (files, commands, the web) cannot be turned off over ACP, and Ranger may only use its own tools."
+                }
+              ],
+              "messages": [],
+              "running": false,
+              "error": null,
+              "auth": null,
+              "models": [
+                {
+                  "provider": "maki",
+                  "id": "proxy/claude-opus-5-5",
+                  "label": "proxy/claude-opus-5-5"
+                }
+              ]
+            }
+          ],
+          "result": true
+        },
+        {
+          "fn": "assistant.isAssistantSnapshot",
+          "args": [
+            {
+              "instance_id": "bridge",
+              "revision": 0,
+              "config": {
+                "provider": "maki",
+                "model": "proxy/claude-opus-5-5",
+                "credential_source": "assistant",
+                "allowed_workspaces": []
+              },
+              "providers": [
+                {
+                  "id": "agy",
+                  "label": "AGY",
+                  "methods": [],
+                  "configured": false,
+                  "detail": 7
+                }
+              ],
+              "messages": [],
+              "running": false,
+              "error": null,
+              "auth": null,
+              "models": []
+            }
+          ],
+          "result": false
+        },
+        {
+          "fn": "assistant.isHarnessProvider",
+          "args": ["maki"],
+          "result": true
+        },
+        {
+          "fn": "assistant.isHarnessProvider",
+          "args": ["agy"],
+          "result": true
+        },
+        {
+          "fn": "assistant.isHarnessProvider",
+          "args": ["claude-code"],
+          "result": false
+        }
+      ]
     }
   ]
 }

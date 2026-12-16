@@ -3080,6 +3080,7 @@ dependencies = [
  "roamgate-base",
  "roamgate-claude",
  "roamgate-connections",
+ "roamgate-harness",
  "roamgate-protocol",
  "roamgate-review",
  "roamgate-workspace",
@@ -3343,6 +3344,25 @@ dependencies = [
  "tokio",
  "tracing",
  "uuid",
+]
+
+[[package]]
+name = "roamgate-harness"
+version = "0.0.0"
+dependencies = [
+ "futures-util",
+ "roamgate-agent-client",
+ "roamgate-agents",
+ "roamgate-agy",
+ "roamgate-claude",
+ "roamgate-conversation",
+ "roamgate-maki",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+ "toml",
+ "tracing",
 ]
 
 [[package]]

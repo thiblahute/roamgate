@@ -26,7 +26,7 @@ use crate::tools::{
 };
 
 /// `sharedMcp`: one loopback server for every Ranger directory.
-fn shared_mcp() -> ClaudeMcp {
+pub(crate) fn shared_mcp() -> ClaudeMcp {
     static MCP: OnceLock<ClaudeMcp> = OnceLock::new();
     MCP.get_or_init(|| ClaudeMcp::new(RANGER_MCP_SERVER))
         .clone()
