@@ -201,7 +201,7 @@ mod tests {
     }
 
     const INIT: &str = r#"{"protocolVersion":1,"agentCapabilities":{"loadSession":true,"promptCapabilities":{"image":true,"audio":false,"embeddedContext":true},"mcpCapabilities":{"http":false,"sse":false},"sessionCapabilities":{},"auth":{}},"authMethods":[],"agentInfo":{"name":"maki","version":"0.4.5"}}"#;
-    const READY: &str = r#"{"sessionId":"s-1","modes":{"currentModeId":"build","availableModes":[{"id":"build","name":"Build"},{"id":"plan","name":"Plan"}]},"configOptions":[{"id":"model","name":"Model","category":"model","type":"select","currentValue":"initech/kimi-k3","options":[{"value":"initech/kimi-k3","name":"initech/kimi-k3"},{"value":"initech/glm-5p2","name":"initech/glm-5p2"}]}]}"#;
+    const READY: &str = r#"{"sessionId":"s-1","modes":{"currentModeId":"build","availableModes":[{"id":"build","name":"Build"},{"id":"plan","name":"Plan"}]},"configOptions":[{"id":"model","name":"Model","category":"model","type":"select","currentValue":"team/kimi-k3","options":[{"value":"team/kimi-k3","name":"team/kimi-k3"},{"value":"team/glm-5p2","name":"team/glm-5p2"}]}]}"#;
 
     /// A new session, ready, a prompt sent.
     fn running() -> MakiAcpCodec {
@@ -212,7 +212,7 @@ mod tests {
         let events = codec.line(&rpc("roamgate-acp-new", READY));
         assert_eq!(events[0]["kind"], "init");
         assert_eq!(events[0]["session_id"], "s-1");
-        assert_eq!(events[0]["model"], "initech/kimi-k3");
+        assert_eq!(events[0]["model"], "team/kimi-k3");
         let sent = codec.message(&DriverMessage {
             text: "make a todo".into(),
             uuid: "u-1".into(),
@@ -340,29 +340,26 @@ mod tests {
         assert_eq!(
             list,
             json!({"jsonrpc": "2.0", "id": "r-1", "method": "session/set_config_option",
-                   "params": {"sessionId": "s-1", "configId": "model", "value": "initech/kimi-k3"}})
+                   "params": {"sessionId": "s-1", "configId": "model", "value": "team/kimi-k3"}})
         );
-        let options: &str = r#"{"configOptions":[{"id":"model","name":"Model","category":"model","type":"select","currentValue":"initech/kimi-k3","options":[{"value":"initech/kimi-k3","name":"initech/kimi-k3"},{"value":"initech/glm-5p2","name":"initech/glm-5p2"},{"value":"initech/new","name":"initech/new"}]}]}"#;
+        let options: &str = r#"{"configOptions":[{"id":"model","name":"Model","category":"model","type":"select","currentValue":"team/kimi-k3","options":[{"value":"team/kimi-k3","name":"team/kimi-k3"},{"value":"team/glm-5p2","name":"team/glm-5p2"},{"value":"team/new","name":"team/new"}]}]}"#;
         let answer = codec.line(&rpc("r-1", options));
         assert_eq!(answer[0]["kind"], "control_response");
         let models = answer[0]["response"]["models"].as_array().unwrap();
         assert_eq!(models.len(), 3);
-        assert_eq!(
-            models[2],
-            json!({"value": "initech/new", "label": "initech/new"})
-        );
+        assert_eq!(models[2], json!({"value": "team/new", "label": "team/new"}));
         let mut params = roamgate_conversation::driver::Object::new();
-        params.insert("model".into(), json!("initech/glm-5p2"));
+        params.insert("model".into(), json!("team/glm-5p2"));
         let set = codec.request("set_model", &params, "r-2").unwrap();
-        assert!(set[0].contains(r#""value":"initech/glm-5p2""#));
+        assert!(set[0].contains(r#""value":"team/glm-5p2""#));
         codec.line(&rpc(
             "r-2",
             &options.replace(
-                r#""currentValue":"initech/kimi-k3""#,
-                r#""currentValue":"initech/glm-5p2""#,
+                r#""currentValue":"team/kimi-k3""#,
+                r#""currentValue":"team/glm-5p2""#,
             ),
         ));
-        assert_eq!(codec.current_model(), Some("initech/glm-5p2"));
+        assert_eq!(codec.current_model(), Some("team/glm-5p2"));
         assert_eq!(
             MakiProtocolDriver.input_kind(&set[0]).kind,
             "control_request"
@@ -446,7 +443,7 @@ mod tests {
             pane_id: Some("p1".into()),
             cwd: "/w".into(),
             flags: Some(
-                ["-m", "initech/glm-5p2", "--no-jit"]
+                ["-m", "team/glm-5p2", "--no-jit"]
                     .map(str::to_owned)
                     .to_vec(),
             ),
@@ -460,7 +457,7 @@ mod tests {
         assert_eq!(
             Value::Object(command),
             json!({
-                "argv": ["/opt/maki", "--no-jit", "acp", "-m", "initech/glm-5p2"],
+                "argv": ["/opt/maki", "--no-jit", "acp", "-m", "team/glm-5p2"],
                 "cwd": "/w",
                 "set": {"HERDR_PANE_ID": "p1", roamgate_agent_client::mcp::SESSION_ENV: "s-9", "A": "1"},
                 "unset": ["B"],
