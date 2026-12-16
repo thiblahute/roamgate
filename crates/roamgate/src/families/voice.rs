@@ -97,6 +97,36 @@ fn resolve_command() -> ResolveCommand {
     )
 }
 
+/// The command a harness of the companion's full agent runs: its
+/// settings.json profile (its program, environment and account), else the
+/// harness as installed; Ranger's resolver too.
+fn harness_command() -> roamgate_voice_server::companion::tools::HarnessCommandFor {
+    Arc::new(|harness, profile| {
+        let settings = roamgate_base::settings::read_current(&ProcessEnv)
+            .map(roamgate_base::settings::Settings::into_value);
+        let home = std::env::var_os("HOME")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_default();
+        roamgate_connections::agent_profiles::store::harness_command(
+            settings.as_ref(),
+            &home,
+            harness.agent(),
+            profile,
+        )
+        .map(roamgate_assistant::claude_driver::claude_command)
+    })
+}
+
+/// The profiles that run a harness's agent, by name.
+fn harness_profiles(harness: roamgate_harness::Harness) -> Vec<String> {
+    let settings = roamgate_base::settings::read_current(&ProcessEnv)
+        .map(roamgate_base::settings::Settings::into_value);
+    roamgate_connections::agent_profiles::store::harness_profiles(
+        settings.as_ref(),
+        harness.agent(),
+    )
+}
+
 /// The setup assistant's deps: the host's, on the family's clock, with
 /// what a test server gives instead of the real world
 /// (ROAMGATE_TEST_VOICE_HARDWARE, ROAMGATE_TEST_VOICE_MODELS_URL).
@@ -434,6 +464,7 @@ impl VoiceServer {
                 youtube_saving: Some(youtube_saving(cx, &data)),
                 youtube_jar_dir: Some(data.join("youtube-cookies")),
                 agent_data: Some(data.clone()),
+                harness_command: Some(harness_command()),
                 ..ToolsSetup::default()
             },
         );
@@ -717,6 +748,49 @@ impl VoiceServer {
                     }),
                     save: Arc::new(move |agent| {
                         roamgate_voice_server::config::write_companion_agent(agent, &save_path)
+                    }),
+                    harness: Some({
+                        let (read, tools, data) = (read.clone(), tools.clone(), data.clone());
+                        Arc::new(move |harness, profile: Option<String>| {
+                            let (read, tools, data) = (read.clone(), tools.clone(), data.clone());
+                            async move {
+                                let mut out = json!({
+                                    "harness": harness.id(),
+                                    "profiles": harness_profiles(harness),
+                                    "models": [],
+                                });
+                                let command = match harness_command()(harness, profile.as_deref()) {
+                                    Ok(command) => command,
+                                    Err(error) => {
+                                        out["error"] = json!(error);
+                                        return out;
+                                    }
+                                };
+                                match roamgate_harness::models::ModelCache::shared()
+                                    .models(harness, &command)
+                                    .await
+                                {
+                                    Ok(models) => {
+                                        out["models"] =
+                                            roamgate_harness::models::models_json(&models)
+                                    }
+                                    Err(error) => out["error"] = json!(error),
+                                }
+                                if harness.acp() {
+                                    let stored =
+                                        read().ok().and_then(|c| c.get("companion_agent").cloned());
+                                    let mut agent =
+                                        CompanionAgentConfig::from_value(stored.as_ref(), &data);
+                                    agent.harness = harness;
+                                    if let Err(standing) = tools.tools().standing(&agent, &command)
+                                    {
+                                        out["standing"] = json!(standing);
+                                    }
+                                }
+                                out
+                            }
+                            .boxed()
+                        })
                     }),
                 }
             };

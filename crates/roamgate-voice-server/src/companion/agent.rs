@@ -24,6 +24,9 @@ use std::sync::LazyLock;
 use regex::Regex;
 use serde_json::{Map, Value, json};
 
+use roamgate_harness::choice::check_fields;
+use roamgate_harness::{Harness, HarnessChoice, HarnessUse};
+
 use super::proactive::{ProactiveConfig, check_proactive};
 
 /// Whether `name` may be the agent's board: a Work project's name.
@@ -92,8 +95,16 @@ pub struct CompanionAgentConfig {
     pub home: PathBuf,
     /// Other folders it may change without asking.
     pub scratch: Vec<PathBuf>,
+    /// The harness its jobs run on (roamgate-harness's one choice; Claude
+    /// Code unless set).
+    pub harness: Harness,
+    /// The model of its jobs: Claude Code's alias, or one of the
+    /// harness's own models ("" for the harness's default).
     pub model: String,
+    /// Claude Code's effort ("" on a harness that sets its own).
     pub effort: String,
+    /// The settings.json profile the harness runs with (its account).
+    pub profile: Option<String>,
     /// A job still running after this is stopped.
     pub minutes: u64,
     /// Commands (`*` for any text) always asked, beyond the built-in kinds.
@@ -128,8 +139,10 @@ impl CompanionAgentConfig {
             enabled: true,
             home: data.join(DEFAULT_HOME_DIR),
             scratch: vec![std::env::temp_dir()],
+            harness: Harness::ClaudeCode,
             model: DEFAULT_AGENT_MODEL.into(),
             effort: DEFAULT_AGENT_EFFORT.into(),
+            profile: None,
             minutes: DEFAULT_AGENT_MINUTES,
             ask: Vec::new(),
             never: Vec::new(),
@@ -171,6 +184,17 @@ impl CompanionAgentConfig {
         if let Some(scratch) = strings("scratch") {
             config.scratch = scratch.iter().map(|p| expand_home(p, &home_dir)).collect();
         }
+        let choice = value
+            .as_object()
+            .map(HarnessChoice::from_fields)
+            .unwrap_or_else(HarnessChoice::claude_code);
+        config.harness = choice.harness;
+        config.profile = choice.profile;
+        if config.harness.acp() {
+            // The harness's own models, its own effort.
+            config.model = String::new();
+            config.effort = String::new();
+        }
         if let Some(model) = value.get("model").and_then(Value::as_str).map(str::trim)
             && !model.is_empty()
         {
@@ -178,6 +202,7 @@ impl CompanionAgentConfig {
         }
         if let Some(effort) = value.get("effort").and_then(Value::as_str)
             && EFFORTS.contains(&effort)
+            && config.harness.has_efforts()
         {
             config.effort = effort.to_owned();
         }
@@ -207,8 +232,10 @@ impl CompanionAgentConfig {
             "enabled": self.enabled,
             "home": self.home.to_string_lossy(),
             "scratch": self.scratch.iter().map(|p| p.to_string_lossy()).collect::<Vec<_>>(),
+            "harness": self.harness.id(),
             "model": self.model,
             "effort": self.effort,
+            "profile": self.profile,
             "minutes": self.minutes,
             "ask": self.ask,
             "never": self.never,
@@ -235,8 +262,10 @@ pub fn check_agent_settings(value: &Value) -> Option<String> {
         "enabled",
         "home",
         "scratch",
+        "harness",
         "model",
         "effort",
+        "profile",
         "minutes",
         "ask",
         "never",
@@ -263,14 +292,8 @@ pub fn check_agent_settings(value: &Value) -> Option<String> {
             return Some("companion_agent.home must be an absolute path".into());
         }
     }
-    if object
-        .get("effort")
-        .is_some_and(|v| !v.as_str().is_some_and(|e| EFFORTS.contains(&e)))
-    {
-        return Some(format!(
-            "companion_agent.effort must be one of {}",
-            EFFORTS.join(", ")
-        ));
+    if let Some(error) = check_fields(object, "companion_agent", HarnessUse::Companion) {
+        return Some(error);
     }
     if object
         .get("minutes")
@@ -2217,6 +2240,10 @@ pub fn agent_settings_json(stored: Option<&Value>, data: &Path) -> Value {
         CompanionAgentConfig::defaults(data).to_json(),
     );
     out.insert("rules".into(), policy_rules());
+    out.insert(
+        "harnesses".into(),
+        roamgate_harness::kind::harnesses_json(HarnessUse::Companion),
+    );
     Value::Object(out)
 }
 

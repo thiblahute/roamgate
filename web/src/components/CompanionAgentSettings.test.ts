@@ -3,6 +3,7 @@ import {
   agentSettingsBody,
   type CompanionAgent,
   decisionLabel,
+  effortNote,
   draftOf,
   isAgentSettingsAnswer,
   lines,
@@ -96,5 +97,48 @@ describe("companion agent settings", () => {
     expect(isAgentSettingsAnswer({ settings: {}, defaults, rules: [] })).toBe(
       false,
     );
+  });
+});
+
+describe("the agent's harness", () => {
+  test("Claude Code is kept as the default, another harness takes its own models", () => {
+    const draft = {
+      ...draftOf(defaults),
+      harness: "maki",
+      model: "",
+      effort: "",
+    };
+    expect(agentSettingsBody(draft, defaults)).toEqual({ harness: "maki" });
+    expect(
+      agentSettingsBody(
+        { ...draft, model: "proxy/claude-opus-5-5", profile: " work " },
+        defaults,
+      ),
+    ).toEqual({
+      harness: "maki",
+      model: "proxy/claude-opus-5-5",
+      profile: "work",
+    });
+    expect(draftOf(defaults).harness).toBe("claude-code");
+    expect(
+      draftOf({ ...defaults, harness: "agy", profile: null }).profile,
+    ).toBe("");
+  });
+
+  test("a harness without efforts says why", () => {
+    expect(
+      effortNote({ id: "agy", label: "AGY", acp: true, efforts: false }),
+    ).toBe("In AGY's model");
+    expect(
+      effortNote({ id: "maki", label: "maki", acp: true, efforts: false }),
+    ).toBe("Set by maki");
+    expect(
+      effortNote({
+        id: "claude-code",
+        label: "Claude Code",
+        acp: false,
+        efforts: true,
+      }),
+    ).toBeNull();
   });
 });

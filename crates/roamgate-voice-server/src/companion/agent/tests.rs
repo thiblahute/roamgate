@@ -405,3 +405,35 @@ fn reads_and_checks_its_settings() {
         );
     }
 }
+
+#[test]
+fn the_harness_is_claude_code_unless_set_and_an_acp_one_takes_its_own_models() {
+    let data = Path::new("/data");
+    let old = CompanionAgentConfig::from_value(Some(&json!({"model": "sonnet"})), data);
+    assert_eq!(old.harness, Harness::ClaudeCode);
+    assert_eq!(
+        (old.model.as_str(), old.effort.as_str()),
+        ("sonnet", DEFAULT_AGENT_EFFORT)
+    );
+    let maki = CompanionAgentConfig::from_value(
+        Some(&json!({"harness": "maki", "profile": "work"})),
+        data,
+    );
+    assert_eq!(maki.harness, Harness::Maki);
+    assert_eq!((maki.model.as_str(), maki.effort.as_str()), ("", ""));
+    assert_eq!(maki.profile.as_deref(), Some("work"));
+    assert_eq!(maki.to_json()["harness"], json!("maki"));
+    assert_eq!(
+        check_agent_settings(&json!({"harness": "agy", "model": "gemini-4-neon-high"})),
+        None
+    );
+    assert_eq!(
+        check_agent_settings(&json!({"harness": "maki", "effort": "high"})).unwrap(),
+        "companion_agent.effort is Claude Code's only: maki sets its own"
+    );
+    assert!(check_agent_settings(&json!({"harness": "codex"})).is_some());
+    assert_eq!(
+        agent_settings_json(None, data)["harnesses"][1]["id"],
+        json!("maki")
+    );
+}
