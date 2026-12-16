@@ -1,0 +1,192 @@
+name: the assistant's conversation is one, whole, across pages, resets and restarts
+family: voice
+description: >
+  With a front, every turn the companion takes is appended to the
+  conversation (assistant-conversation.jsonl), which starts from the
+  memory's log not summed up yet. A typed turn and a spoken one from two
+  pages, an event told to it, then a reset that leaves the conversation
+  as it was, a restart it survives, and its pages back and forth.
+server:
+  env: { HTTPS_PROXY: "http://127.0.0.1:9", https_proxy: "http://127.0.0.1:9" }
+  files:
+    .config/roamgate/voice.json:
+      json:
+        helper: "${BIN}/roamgate-voice"
+        whisper_model: "${BIN}/roamgate-voice"
+        kokoro_model: "${BIN}/roamgate-voice"
+        kokoro_voices: "${BIN}/roamgate-voice"
+        front_model: parity-model
+    .config/roamgate/companion-memory.json:
+      json:
+        version: 1
+        epoch: 0
+        summary: "They talked about a trip."
+        log:
+          - { seq: 1, at: 1000, kind: heard, text: "find a hotel" }
+          - { seq: 2, at: 1001, kind: said, text: "Looking at hotels." }
+  fakes:
+    claude:
+      answers:
+        - match: "build finished"
+          turn:
+            - {
+                type: result,
+                subtype: success,
+                is_error: false,
+                result: '{"to":"self","reply":"The build is done."}',
+                session_id: "{{session_id}}",
+              }
+        - match: "say hello"
+          turn:
+            - {
+                type: result,
+                subtype: success,
+                is_error: false,
+                result: '{"to":"self","reply":"Hello from the companion"}',
+                session_id: "{{session_id}}",
+              }
+steps:
+  - login: {}
+  # Before any turn: what the memory had not summed up yet.
+  - http: GET /api/voice/conversation
+    expect:
+      {
+        status: 200,
+        json:
+          {
+            entries:
+              [
+                {
+                  seq: 1,
+                  at: 1000,
+                  kind: heard,
+                  speaker: user,
+                  text: find a hotel,
+                  $exact: true,
+                },
+                {
+                  seq: 2,
+                  at: 1001,
+                  kind: said,
+                  speaker: assistant,
+                  text: Looking at hotels.,
+                  $exact: true,
+                },
+              ],
+            more: false,
+            last: 2,
+            $exact: true,
+          },
+      }
+  # Typed on one page, said on another.
+  - http: POST /api/voice/route
+    headers: { x-roamgate-voice: "1" }
+    body:
+      {
+        said: say hello,
+        current: "",
+        sessions: [],
+        typed: true,
+        page: phone,
+        routes: [current, self, nobody],
+      }
+    within_ms: 20000
+    expect: { status: 200, json: { to: self, reply: Hello from the companion } }
+  - http: POST /api/voice/route
+    headers: { x-roamgate-voice: "1" }
+    body:
+      {
+        said: say hello again,
+        current: "",
+        sessions: [],
+        page: desktop,
+        routes: [current, self, nobody],
+      }
+    within_ms: 20000
+    expect: { status: 200, json: { to: "{{string}}" } }
+  - http: POST /api/voice/event
+    headers: { x-roamgate-voice: "1" }
+    body: { event: the build finished, kind: event, page: desktop }
+    within_ms: 20000
+    expect: { status: 200, json: { reply: The build is done. } }
+  - http: GET /api/voice/conversation?after=2
+    expect:
+      {
+        status: 200,
+        json:
+          {
+            entries:
+              {
+                $contains:
+                  [
+                    {
+                      seq: 3,
+                      kind: heard,
+                      speaker: user,
+                      text: say hello,
+                      channel: typed,
+                      page: phone,
+                    },
+                    {
+                      seq: 4,
+                      kind: said,
+                      speaker: assistant,
+                      text: Hello from the companion,
+                      channel: typed,
+                      page: phone,
+                    },
+                    {
+                      kind: heard,
+                      text: say hello again,
+                      channel: voice,
+                      page: desktop,
+                    },
+                    {
+                      kind: said,
+                      text: The build is done.,
+                      channel: typed,
+                      page: desktop,
+                    },
+                  ],
+              },
+            more: true,
+          },
+      }
+  # Starting over forgets the memory, never the conversation.
+  - http: POST /api/voice/companion/reset
+    headers: { x-roamgate-voice: "1" }
+    expect: { status: 200, json: { epoch: 1 } }
+  - restart: {}
+  - login: {}
+  - http: GET /api/voice/conversation
+    expect:
+      {
+        status: 200,
+        json:
+          {
+            entries:
+              {
+                $contains:
+                  [
+                    { seq: 1, text: find a hotel },
+                    { text: The build is done. },
+                  ],
+              },
+            more: false,
+            last: "{{integer}}",
+          },
+      }
+  # Pages: the newest two, then the two before.
+  - http: GET /api/voice/conversation?limit=2&before=3
+    expect:
+      {
+        status: 200,
+        json:
+          {
+            entries: [{ seq: 1 }, { seq: 2 }],
+            more: false,
+            last: "{{integer}}",
+          },
+      }
+  - http: GET /api/voice/conversation?limit=1&before=4
+    expect: { status: 200, json: { entries: [{ seq: 3 }], more: true } }

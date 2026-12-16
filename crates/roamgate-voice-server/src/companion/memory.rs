@@ -24,6 +24,7 @@ use crate::companion::claude::{
     ClaudeCommand, ClaudeProcess, ResolveCommand, SpawnOptions, Worker, claude_memory_writer,
     spawn_claude,
 };
+use crate::companion::conversation::{Conversation, Said};
 use crate::companion::memory_files::{CompanionMemoryFiles, memory_conventions};
 use crate::companion::research::ReadConfig;
 use crate::companion::waiting::collapse;
@@ -232,6 +233,8 @@ pub struct MemoryOptions {
     pub files: Option<CompanionMemoryFiles>,
     /// The web searches and tools as the companion saw them.
     pub jobs: Option<Arc<dyn Fn() -> String + Send + Sync>>,
+    /// The conversation the user reads back: every note, whole.
+    pub conversation: Option<Conversation>,
     /// The memory was summed up: the running sessions may start from it.
     pub on_compacted: Option<Arc<dyn Fn(CompactReason) + Send + Sync>>,
     pub idle_ms: u64,
@@ -245,6 +248,7 @@ impl MemoryOptions {
             compact,
             files: None,
             jobs: None,
+            conversation: None,
             on_compacted: None,
             idle_ms: IDLE_COMPACT_MS,
             clock: Arc::new(SystemClock),
@@ -283,6 +287,10 @@ pub struct Note {
     pub kind: MemoryKind,
     pub text: String,
     pub who: Option<String>,
+    /// The page that took the turn, for the conversation.
+    pub page: Option<String>,
+    /// Where it was taken, for the conversation (its `CHANNELS`).
+    pub channel: Option<&'static str>,
 }
 
 impl Note {
@@ -291,11 +299,21 @@ impl Note {
             kind,
             text: text.into(),
             who: None,
+            page: None,
+            channel: None,
         }
     }
 
     pub fn by(mut self, who: impl Into<String>) -> Self {
         self.who = Some(who.into());
+        self
+    }
+
+    /// Taken on `page` (a page load's id, when it names one), through
+    /// `channel` (voice, typed, job...).
+    pub fn taken(mut self, page: Option<&str>, channel: &'static str) -> Self {
+        self.page = page.map(str::to_owned);
+        self.channel = Some(channel);
         self
     }
 }
@@ -432,8 +450,19 @@ impl CompanionMemory {
         state.entries = entries;
     }
 
-    /// Notes something of the call: its text is clipped, the log bounded.
+    /// Notes something of the call: its text is clipped, the log bounded;
+    /// the conversation keeps it whole.
     pub fn record(&self, note: Note) {
+        if let Some(conversation) = &self.0.options.conversation {
+            conversation.record(Said {
+                kind: note.kind.as_str(),
+                text: note.text.clone(),
+                channel: note.channel,
+                who: note.who.clone(),
+                page: note.page.clone(),
+                refers: None,
+            });
+        }
         let chars = if note.kind == MemoryKind::Answer {
             MAX_ANSWER_CHARS
         } else {

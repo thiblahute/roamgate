@@ -654,4 +654,93 @@ if (
       else Reflect.deleteProperty(globalThis, "matchMedia");
     }
   });
+
+  test("the whole conversation shows, from other pages and before this one, older parts as asked", async () => {
+    await installBrowser();
+    const React = await import("react");
+    const { act } = React;
+    const { createRoot } = await import("react-dom/client");
+    const companion = await import("../companionCall");
+    const conversation = await import("../companionConversation");
+    const { CompanionPanel } = await import("./CompanionPanel");
+    companion.__resetCompanionCallForTests();
+    conversation.__resetConversationForTests();
+    const entry = (seq: number, kind: string, text: string, more = {}) => ({
+      seq,
+      at: Date.UTC(2026, 11, 16, 12, seq),
+      kind,
+      speaker: kind === "heard" ? "user" : "assistant",
+      text,
+      ...more,
+    });
+    const asked: string[] = [];
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (async (url: string) => {
+      if (!String(url).startsWith("/api/voice/conversation"))
+        return new Response("{}", { status: 404 });
+      asked.push(String(url));
+      const query = new URL(String(url), "http://localhost").searchParams;
+      const page = query.has("before")
+        ? { entries: [entry(1, "heard", "Earlier words")], more: false }
+        : query.has("after")
+          ? { entries: [], more: false }
+          : {
+              entries: [
+                entry(2, "said", "Jahuel is lovely", { channel: "voice" }),
+                entry(3, "work", "fix the build", {
+                  who: "the current session",
+                }),
+                entry(4, "proactive", "A dentist at nine.", {
+                  who: "Morning brief",
+                  ref: "p1",
+                  channel: "job",
+                }),
+              ],
+              more: true,
+            };
+      return new Response(JSON.stringify({ ...page, last: 4 }), {
+        status: 200,
+      });
+    }) as typeof fetch;
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    try {
+      await act(async () => {
+        root.render(<CompanionPanel onClose={() => {}} />);
+      });
+      await act(async () => {
+        for (let tick = 0; tick < 5; tick++)
+          await new Promise((done) => setTimeout(done, 5));
+      });
+      const panel = document.querySelector<HTMLElement>(".companion-panel")!;
+      const text = () =>
+        panel.querySelector(".companion-panel-log")!.textContent ?? "";
+      expect(asked[0]).toBe("/api/voice/conversation?limit=100");
+      expect(text()).toContain("Jahuel is lovely");
+      expect(text()).toContain("the current session");
+      expect(text()).toContain("A dentist at nine.");
+      expect(text()).not.toContain("Nothing said yet");
+      expect(text()).not.toContain("Earlier words");
+      const earlier = panel.querySelector<HTMLButtonElement>(
+        ".companion-panel-older button",
+      )!;
+      expect(earlier.textContent).toBe("Earlier");
+      await act(async () => {
+        earlier.click();
+        for (let tick = 0; tick < 5; tick++)
+          await new Promise((done) => setTimeout(done, 5));
+      });
+      expect(asked).toContain("/api/voice/conversation?limit=100&before=2");
+      expect(text()).toContain("Earlier words");
+      expect(text().indexOf("Earlier words")).toBeLessThan(
+        text().indexOf("Jahuel is lovely"),
+      );
+      expect(panel.querySelector(".companion-panel-older")).toBeNull();
+      await act(async () => root.unmount());
+    } finally {
+      globalThis.fetch = originalFetch;
+      conversation.__resetConversationForTests();
+    }
+  });
 }

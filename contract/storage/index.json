@@ -36,6 +36,13 @@
       "description": "the Claude mod hub's inbox",
       "status": "inventoried"
     },
+    "data:assistant-conversation.jsonl": {
+      "kind": "data",
+      "used_in": ["crates/roamgate-voice-server/src/companion/conversation.rs"],
+      "format": "jsonl",
+      "description": "the assistant's whole conversation with the user, never compacted nor cleared by a reset: one line per entry {seq, at, kind: heard|said|work|lookup|answer|proactive, speaker: user|assistant|<agent>, text, channel?: voice|typed|chat|app|job, who?, page?, ref?}, appended; started from companion-memory.json's log when missing; a line cut short is skipped; 0600",
+      "status": "inventoried"
+    },
     "data:companion-proactive.json": {
       "kind": "data",
       "used_in": ["crates/roamgate-voice-server/src/companion/proactive.rs"],

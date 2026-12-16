@@ -15,7 +15,9 @@ import {
 import {
   type ReactNode,
   type RefObject,
+  useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -58,7 +60,15 @@ import { type CompanionReading, isBeingSaid } from "../companionReading";
 import { CompanionAnswer } from "./CompanionAnswer";
 import { CompanionMemories } from "./CompanionMemories";
 import { CompanionToday } from "./CompanionToday";
-import { watchProactive } from "../companionProactive";
+import { shownHere, watchProactive } from "../companionProactive";
+import {
+  type ConversationEntry,
+  conversationState,
+  loadOlderConversation,
+  pastEntries,
+  subscribeConversation,
+  watchConversation,
+} from "../companionConversation";
 import {
   CallAppButton,
   CallOutputButton,
@@ -256,6 +266,99 @@ function SayingText({ reading }: { reading: CompanionReading }) {
   );
 }
 
+/**
+ * A turn of the conversation as the server keeps it: taken on another
+ * page or device, or before this page loaded.
+ */
+function PastEntry({
+  entry,
+  name,
+}: {
+  entry: ConversationEntry;
+  name: string;
+}) {
+  const time = <span className="companion-panel-time">{clock(entry.at)}</span>;
+  switch (entry.kind) {
+    case "heard":
+    case "said":
+      return (
+        <li className={`companion-panel-line is-${entry.kind} is-past`}>
+          {time}
+          <span className="companion-panel-who">
+            {entry.kind === "heard" ? "You" : name}
+          </span>
+          <CompanionLineText text={entry.text} />
+        </li>
+      );
+    case "answer":
+      return (
+        <li className="companion-panel-line is-answer is-past">
+          {time}
+          <span className="companion-panel-who">{name}</span>
+          <p className="companion-panel-reading-head">
+            {entry.who ?? "An agent"}'s answer, whole:
+          </p>
+          <CompanionAnswer text={entry.text} />
+        </li>
+      );
+    case "work":
+      return (
+        <li className="companion-panel-job is-past">
+          <div className="companion-panel-job-head">
+            {time}
+            <span className="companion-panel-session">
+              {entry.who ?? "A session"}
+            </span>
+            <span className="companion-panel-status">Given</span>
+          </div>
+          <CompanionLineText
+            className="companion-panel-words"
+            text={entry.text}
+          />
+        </li>
+      );
+    case "lookup":
+    case "proactive": {
+      const tools = entry.kind === "proactive" || entry.who === "tools";
+      return (
+        <li className="companion-panel-job companion-panel-web is-past">
+          <div className="companion-panel-job-head">
+            {time}
+            <span className="companion-panel-web-title">
+              {tools ? (
+                <>
+                  <Wrench size={13} aria-hidden="true" />{" "}
+                  {entry.kind === "proactive"
+                    ? (entry.who ?? "On its own")
+                    : "Tools"}
+                </>
+              ) : (
+                <>
+                  <Globe size={13} aria-hidden="true" /> Web
+                </>
+              )}
+            </span>
+            <span className="companion-panel-status">
+              {entry.kind === "proactive" ? "On its own" : "Looked up"}
+            </span>
+          </div>
+          {entry.kind === "proactive" ? (
+            <CompanionAnswer
+              className="companion-panel-answer"
+              text={entry.text}
+            />
+          ) : (
+            <p className="companion-panel-words">{entry.text}</p>
+          )}
+        </li>
+      );
+    }
+  }
+}
+
+/** How near the top of the conversation its older part is loaded, in px. */
+const OLDER_AT_PX = 200;
+
 /** The companion's message box keeps its draft under this key. */
 const COMPANION_DRAFT_KEY = "companion";
 
@@ -372,7 +475,13 @@ export function CompanionPanel({
   // What it did on its own while the user was away comes in the
   // conversation, and while it is open.
   useEffect(() => watchProactive(), []);
+  // The whole conversation, from every page and before this one loaded.
+  useEffect(() => watchConversation(), []);
   const call = useSyncExternalStore(subscribeCompanionCall, companionCallState);
+  const conversation = useSyncExternalStore(
+    subscribeConversation,
+    conversationState,
+  );
   // Every connection's sessions, for typed turns to name (voiceSessions).
   useAllServerAgentSessions(true);
   const fronting = useSyncExternalStore(subscribeVoiceFronting, voiceFronting);
@@ -414,6 +523,38 @@ export function CompanionPanel({
   // The newest at the bottom, in view as it comes (lines, streamed words,
   // a search's steps), unless the reader scrolled up to read.
   const follow = useFollowScroll<HTMLOListElement>();
+  const logRef = useRef<HTMLOListElement | null>(null);
+  const followRef = follow.ref;
+  const setLogRef = useCallback(
+    (element: HTMLOListElement | null) => {
+      logRef.current = element;
+      followRef(element);
+    },
+    [followRef],
+  );
+  // Scrolled back to the top: the part before is loaded, the reader kept
+  // where they were as it comes in above.
+  const heightBefore = useRef<number | null>(null);
+  const loadOlder = () => {
+    if (!conversation.more || conversation.loadingOlder) return;
+    heightBefore.current = logRef.current?.scrollHeight ?? null;
+    void loadOlderConversation();
+  };
+  const firstSeq = conversation.entries[0]?.seq;
+  useLayoutEffect(() => {
+    const list = logRef.current;
+    const before = heightBefore.current;
+    heightBefore.current = null;
+    if (list && before !== null) list.scrollTop += list.scrollHeight - before;
+  }, [firstSeq]);
+  const past = pastEntries(conversation.entries, call.log, shownHere);
+  const shown: (
+    | { at: number; past: ConversationEntry }
+    | { at: number; own: CompanionLogEntry }
+  )[] = [
+    ...past.map((entry) => ({ at: entry.at, past: entry })),
+    ...call.log.map((entry) => ({ at: entry.at, own: entry })),
+  ].sort((a, b) => a.at - b.at);
   const hearingRef = useRef(false);
   useEffect(() => {
     // Ahead of the message box, whose Vim editor keeps its keys.
@@ -568,19 +709,43 @@ export function CompanionPanel({
         <div className="companion-panel-body" hidden={view === "today"}>
           <CompanionMemories />
           <ol
-            ref={follow.ref}
+            ref={setLogRef}
             className="companion-panel-log"
             aria-label="Conversation"
+            onScroll={(event) => {
+              if (event.currentTarget.scrollTop < OLDER_AT_PX) loadOlder();
+            }}
           >
-            {call.log.length ? null : (
+            {conversation.more ? (
+              <li className="companion-panel-older">
+                <button
+                  type="button"
+                  className="secondary-btn"
+                  disabled={conversation.loadingOlder}
+                  onClick={loadOlder}
+                >
+                  {conversation.loadingOlder ? "Loading..." : "Earlier"}
+                </button>
+              </li>
+            ) : null}
+            {shown.length ? null : (
               <li className="companion-panel-empty">
                 Nothing said yet. Call {name} and talk, or write below: it
                 answers, looks things up on the web, and starts work on your
                 sessions.
               </li>
             )}
-            {call.log.map((entry) =>
-              entry.kind === "web" ? (
+            {shown.map((item) => {
+              if ("past" in item)
+                return (
+                  <PastEntry
+                    key={`past-${item.past.seq}`}
+                    entry={item.past}
+                    name={name}
+                  />
+                );
+              const entry = item.own;
+              return entry.kind === "web" ? (
                 <WebEntry key={entry.id} entry={entry} />
               ) : entry.kind === "job" ? (
                 <li
@@ -661,8 +826,8 @@ export function CompanionPanel({
                     <CompanionLineText text={entry.text} />
                   )}
                 </li>
-              ),
-            )}
+              );
+            })}
             {!call.open && call.presence === "thinking" ? (
               // Something typed, the front deciding what to do with it.
               <li className="companion-panel-thinking" aria-live="polite">
