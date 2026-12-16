@@ -6,6 +6,27 @@ version with the inventory digest the check computes (`inventory: <sha256>`,
 also in `contract.json`), what changed, and the family it concerns, so the
 Rust owner of that family can take it over.
 
+## 1.138
+
+inventory: 01c9c7dfb6e95da7c846c6af01e77dcad1c980d3a87f81cd05cbdd17df2679bf
+
+The agent switcher asks the host again before it refuses.
+
+- rpc `agent_chat.switch_agent` never refuses from a kept answer: a host
+  that did not have the agent is asked again at the switch, so an agent
+  installed since moves the conversation at once. A start that finds no
+  program asks the host too; when the probe finds it there, the switch says
+  the start's own words instead. Family: agent_chat.
+- rpc `agent_chat.switch_agent`'s refusal says where it looked: "Maki
+  wasn't found on Mac (looked for maki on PATH and
+  /Users/me/.local/bin/maki); staying on Claude", or "(looked for maki on
+  the pane's PATH)" when only the start could tell. Family: agent_chat.
+- rpc `agent_chat.agents`: an agent the host has is kept five minutes, one
+  it does not have thirty seconds, per connection and program. The probe
+  runs as one `sh -c` line, so a login shell that is not POSIX (fish) tells
+  too; a probe whose shell failed (the session's folder gone, a shell
+  error) says null, never not installed. Family: agent_chat.
+
 ## 1.137
 
 inventory: 01c9c7dfb6e95da7c846c6af01e77dcad1c980d3a87f81cd05cbdd17df2679bf
