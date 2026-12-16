@@ -1020,8 +1020,16 @@ Inspector state is scoped to each checkout; see
   repository, system changes and stopping other processes are read back
   in one line and wait for your yes; pruning worktrees, force pushes and
   Claude attribution are never done. **Preferences > Companion** sets its
-  folder, model and time limit, adds commands to ask about or refuse, and
-  shows the full table ([deployment](docs/DEPLOYMENT.md)).
+  folder, harness (Claude Code by default, or maki or AGY), model (from the
+  harness's own list), effort (Claude Code's only), profile and time limit,
+  adds commands to ask about or refuse, and shows the full table
+  ([deployment](docs/DEPLOYMENT.md)). On maki or AGY the same rules hold:
+  Roamgate answers each call the harness asks about, a held call stops the
+  task and is read back as on Claude Code, and the task does not start while
+  a rule of the harness's own would let a call run unasked that Roamgate
+  would ask about (the settings say which); there it has Roamgate's own
+  tools (YouTube, the Work board) and the harness's MCP servers, not Claude
+  Code's.
   With its tools, it also has your [Work board](#work-board): ask "qu'est-ce
   qui m'attend ?" (the For you items with what each asks) or "où en est
   la musique dans la voiture ?" (an item and its comments), and it reads
@@ -1530,7 +1538,14 @@ workspaces and can manage them. Open it with the compass icon in the topbar,
 **Ranger** in the mobile **⋮** menu, or its shortcut.
 
 - **Setup:** in **Preferences > Ranger**, open **Models & credentials** to
-  connect a provider or use Claude Code with the bridge's `claude` sign-in.
+  pick a harness or a provider: Claude Code with the bridge's `claude`
+  sign-in, maki (its own models and sign-in, or a maki profile), or a model
+  provider Ranger reaches directly (its own logins, or the pi coding agent's
+  in `~/.pi/agent`). On maki, Ranger has only its own tools: maki's are
+  turned off, every other call is refused, and Ranger does not start while a
+  rule of maki's own would let a call run unasked. AGY is listed but not
+  offered (its built-in tools cannot be turned off); **Reachable from the
+  Claude app** is Claude Code's only.
   Save your default model, then open **Workspace access** to
   allow workspaces (none by default) and manage high-permission mode.
   The gear in Ranger opens model preferences. The permission indicator next to

@@ -57,6 +57,12 @@ use crate::companion::youtube::{
 };
 use crate::helper::ErrorSink;
 use crate::js;
+use roamgate_harness::acp::{DEFAULT_STARTUP, prompt_with_instructions};
+use roamgate_harness::standing::HarnessHome;
+use roamgate_harness::{
+    AcpTurn, Decision, Harness, HarnessCall, HarnessEvent, HarnessPolicy, HarnessUse, acp_args,
+    acp_servers, run_acp_turn, spawn_acp,
+};
 
 pub const TOOLS_SYSTEM_PROMPT: &str = r#"You carry out one request for a voice assistant, with the MCP tools you are given, and report what happened.
 
@@ -1493,8 +1499,31 @@ pub struct ToolsOptions {
     /// The full agent's settings when the jobs are it (voice.json
     /// `companion_agent`), read when each starts.
     pub agent: Arc<dyn Fn() -> Option<CompanionAgentConfig> + Send + Sync>,
+    /// The command an ACP harness of the full agent runs, with its profile.
+    pub harness_command: HarnessCommandFor,
+    /// Starts an ACP harness's process (tests: a fake agent).
+    pub spawn_acp: SpawnAcp,
     /// Where the `[voice]` lines go.
     pub errors: ErrorSink,
+}
+
+/// The command a harness runs with a settings.json profile (None: the
+/// harness as installed): roamgate-connections' `harness_command`, Ranger's
+/// too.
+pub type HarnessCommandFor =
+    Arc<dyn Fn(Harness, Option<&str>) -> Result<ClaudeCommand, String> + Send + Sync>;
+
+/// Starts an ACP harness's process: its command, arguments and folder.
+pub type SpawnAcp =
+    Arc<dyn Fn(&ClaudeCommand, Vec<String>, std::path::PathBuf) -> ClaudeProcess + Send + Sync>;
+
+/// A harness as installed, without profiles (tests, and setups that give
+/// none).
+pub fn plain_harness_command() -> HarnessCommandFor {
+    Arc::new(|harness, profile| match profile {
+        Some(profile) => Err(format!("The profile {profile} cannot be read here")),
+        None => Ok(ClaudeCommand::program(harness.agent())),
+    })
 }
 
 impl Default for ToolsOptions {
@@ -1507,6 +1536,8 @@ impl Default for ToolsOptions {
             taste: Arc::new(|| None),
             work: Arc::new(|| None),
             agent: Arc::new(|| None),
+            harness_command: plain_harness_command(),
+            spawn_acp: Arc::new(spawn_acp),
             errors: Arc::new(|line| eprintln!("{line}")),
         }
     }
@@ -1564,7 +1595,52 @@ enum Answer {
     Deny(String),
 }
 
-/// What a job's Claude Code gave: its result, or why it failed.
+/// What a job keeps of the calls it made: the confirmed call it may make
+/// once, and the music it played (its pick).
+struct JobCalls {
+    approved: Option<Approved>,
+    played: Option<String>,
+}
+
+/// A full-agent job's policy as an ACP harness hears it: each call it
+/// asks about decided as Claude Code's are ([`VoiceTools::decide_call`]);
+/// a refused or held one stops its turn, the harness told why (ACP's
+/// refusal carries no words), so it reports what it would have done.
+struct JobPolicy {
+    tools: VoiceTools,
+    id: String,
+    calls: Mutex<JobCalls>,
+    youtube: Option<Arc<dyn JobYoutube>>,
+    picks: bool,
+    agent: CompanionAgentConfig,
+}
+
+impl HarnessPolicy for JobPolicy {
+    fn decide(&self, call: &HarnessCall) -> BoxFuture<'static, Decision> {
+        let answer = self.tools.decide_call(
+            &self.id,
+            &call.tool,
+            &call.input,
+            &mut self.calls.lock().unwrap(),
+            self.youtube.as_ref(),
+            Some(&self.agent),
+            self.picks,
+        );
+        let decision = match answer {
+            Answer::Allow => Decision::Allow,
+            Answer::Deny(message) => Decision::Stop(message),
+        };
+        Box::pin(async move { decision })
+    }
+
+    fn allows_unasked(&self, call: &HarnessCall) -> bool {
+        let policy = (self.tools.0.policy)();
+        job_decision(&call.tool, &call.input, &policy, Some(&self.agent), None).0
+            == ToolDecision::Allow
+    }
+}
+
+/// What a job's harness gave: its result, or why it failed.
 struct Conversed {
     result: Option<String>,
     failed: Option<String>,
@@ -1821,7 +1897,7 @@ impl VoiceTools {
         let work = (self.0.options.work)();
         let agent = (self.0.options.agent)().filter(|agent| agent.enabled);
         let mut leases: Vec<ServerLease> = Vec::new();
-        let opened = (|| -> Result<ClaudeProcess, String> {
+        let leased = (|| -> Result<Option<String>, String> {
             if let Some(youtube) = &youtube {
                 leases.push(youtube.open().map_err(|e| e.to_string())?);
             }
@@ -1829,8 +1905,13 @@ impl VoiceTools {
                 leases.push(work.open().map_err(|e| e.to_string())?);
             }
             let configs: Vec<String> = leases.iter().map(|l| l.config.clone()).collect();
-            (self.0.spawn)(merge_mcp_configs(&configs).as_deref(), None, agent.as_ref())
+            Ok(merge_mcp_configs(&configs))
         })();
+        if let Some(agent) = agent.clone().filter(|agent| agent.harness.acp()) {
+            return self.run_acp(id, prompt, leased, leases, approved, youtube, agent);
+        }
+        let opened = leased
+            .and_then(|mcp_config| (self.0.spawn)(mcp_config.as_deref(), None, agent.as_ref()));
         let process = match opened {
             Ok(process) => process,
             Err(error) => {
@@ -1884,6 +1965,185 @@ impl VoiceTools {
             killer.kill();
         });
         job
+    }
+
+    /// A job of the full agent on an ACP harness (maki, AGY): its standing
+    /// rules held to the job's policy first, then one turn in its home,
+    /// Roamgate's servers given over MCP, each call it asks about decided
+    /// by the same policy as Claude Code's ([`Self::decide_call`]): a held
+    /// call stops the turn, the harness told why, its report the job's.
+    #[allow(clippy::too_many_arguments)]
+    fn run_acp(
+        &self,
+        id: String,
+        prompt: String,
+        leased: Result<Option<String>, String>,
+        leases: Vec<ServerLease>,
+        approved: Option<Approved>,
+        youtube: Option<Arc<dyn JobYoutube>>,
+        agent: CompanionAgentConfig,
+    ) -> Option<ToolJob> {
+        let harness = agent.harness;
+        let fail = |error: String| {
+            let mut state = self.0.state.lock().unwrap();
+            self.end(&mut state, &id, Ending::Failed(error));
+            state.jobs.get(&id).cloned()
+        };
+        let mcp_config = match leased {
+            Ok(config) => config,
+            Err(error) => return fail(error),
+        };
+        let command = match (self.0.options.harness_command)(harness, agent.profile.as_deref()) {
+            Ok(command) => command,
+            Err(error) => return fail(error),
+        };
+        if let Err(error) = crate::profiles::create_private_dirs(&agent.home) {
+            return fail(format!("The companion's home: {error}"));
+        }
+        let policy = Arc::new(JobPolicy {
+            tools: self.clone(),
+            id: id.clone(),
+            calls: Mutex::new(JobCalls {
+                approved,
+                played: None,
+            }),
+            youtube,
+            picks: self.picks(&id),
+            agent: agent.clone(),
+        });
+        if let Err(error) = roamgate_harness::standing::audit(
+            harness,
+            HarnessUse::Companion,
+            &*policy,
+            &HarnessHome::of(&command, &agent.home),
+        ) {
+            return fail(error);
+        }
+        let cancel = CancellationToken::new();
+        let killer = Killer::new(Box::new({
+            let cancel = cancel.clone();
+            move || cancel.cancel()
+        }));
+        let job = {
+            let mut state = self.0.state.lock().unwrap();
+            state.running.insert(id.clone(), killer.clone());
+            state.jobs.get(&id).cloned()
+        };
+        let limit = {
+            let tools = self.clone();
+            let id = id.clone();
+            let killer = killer.clone();
+            let wait = agent.limit_ms();
+            tokio::spawn(async move {
+                tools
+                    .0
+                    .options
+                    .clock
+                    .sleep(Duration::from_millis(wait))
+                    .await;
+                let mut state = tools.0.state.lock().unwrap();
+                if state.jobs.get(&id).map(|j| j.status) != Some(ResearchStatus::Searching) {
+                    return;
+                }
+                tools.end(&mut state, &id, Ending::Failed("It took too long.".into()));
+                drop(state);
+                killer.kill();
+            })
+        };
+        let process = (self.0.options.spawn_acp)(
+            &command,
+            acp_args(
+                harness,
+                HarnessUse::Companion,
+                Some(AGENT_SYSTEM_PROMPT),
+                (!agent.model.is_empty()).then_some(agent.model.as_str()),
+            ),
+            agent.home.clone(),
+        );
+        let turn = AcpTurn {
+            harness,
+            cwd: agent.home.clone(),
+            session: None,
+            mcp_servers: mcp_config.as_deref().map(acp_servers).unwrap_or_default(),
+            model: (!agent.model.is_empty()).then(|| agent.model.clone()),
+            text: prompt_with_instructions(harness, AGENT_SYSTEM_PROMPT, &prompt, true),
+            startup: DEFAULT_STARTUP,
+        };
+        let tools = self.clone();
+        tokio::spawn(async move {
+            let logged = tools.clone();
+            let job_id = id.clone();
+            let events = move |event: HarnessEvent| {
+                if let HarnessEvent::Tool {
+                    name,
+                    status: "running",
+                    ..
+                } = event
+                {
+                    logged.step_once(&job_id, format!("Using {name}"));
+                }
+            };
+            let outcome = run_acp_turn(process, turn, &*policy, &events, cancel).await;
+            drop(leases);
+            limit.abort();
+            tools.0.state.lock().unwrap().running.shift_remove(&id);
+            killer.kill();
+            let played = policy.calls.lock().unwrap().played.take();
+            let conversed = match outcome.error {
+                Some(error) => Conversed {
+                    result: None,
+                    failed: Some(error),
+                },
+                None => Conversed {
+                    result: Some(outcome.text),
+                    failed: None,
+                },
+            };
+            tools.finish(&id, conversed, played);
+        });
+        job
+    }
+
+    /// Whether an ACP harness run by `command` can be held to the full
+    /// agent's policy (`agent`'s, with voice.json's `companion_mcp`): its
+    /// standing rules audited as each job's are before it starts.
+    pub fn standing(
+        &self,
+        agent: &CompanionAgentConfig,
+        command: &ClaudeCommand,
+    ) -> Result<(), String> {
+        let check = JobPolicy {
+            tools: self.clone(),
+            id: String::new(),
+            calls: Mutex::new(JobCalls {
+                approved: None,
+                played: None,
+            }),
+            youtube: None,
+            picks: false,
+            agent: agent.clone(),
+        };
+        roamgate_harness::standing::audit(
+            agent.harness,
+            HarnessUse::Companion,
+            &check,
+            &HarnessHome::of(command, &agent.home),
+        )
+    }
+
+    /// A step, unless it is the last one already.
+    fn step_once(&self, id: &str, text: String) {
+        let last = self
+            .0
+            .state
+            .lock()
+            .unwrap()
+            .jobs
+            .get(id)
+            .and_then(|job| job.steps.last().cloned());
+        if last.as_deref() != Some(text.as_str()) {
+            self.step(id, text);
+        }
     }
 
     /// Drives a job's Claude Code, once [`greet`] gave it its request:
@@ -1988,25 +2248,91 @@ impl VoiceTools {
         }
     }
 
-    async fn follow(
+    /// What one call a job asks about is answered, as [`job_decision`]
+    /// says, with the job's steps, its held call and its pick kept.
+    #[allow(clippy::too_many_arguments)]
+    fn decide_call(
         &self,
         id: &str,
-        input: mpsc::UnboundedSender<String>,
-        mut lines: mpsc::UnboundedReceiver<String>,
-        mut approved: Option<Approved>,
-        youtube: Option<Arc<dyn JobYoutube>>,
-        agent: Option<CompanionAgentConfig>,
-    ) {
-        // What a job given the user's taste played: its pick.
-        let mut played: Option<String> = None;
-        let picks = self
+        tool: &str,
+        call: &Value,
+        calls: &mut JobCalls,
+        youtube: Option<&Arc<dyn JobYoutube>>,
+        agent: Option<&CompanionAgentConfig>,
+        picks: bool,
+    ) -> Answer {
+        let policy = (self.0.policy)();
+        let (mut decision, summary) =
+            job_decision(tool, call, &policy, agent, calls.approved.as_ref());
+        let holding = self
             .0
             .state
             .lock()
             .unwrap()
             .jobs
             .get(id)
-            .is_some_and(|job| job.picks);
+            .is_some_and(|job| job.held.is_some());
+        // One call held per job: the user is asked about one thing.
+        if decision == ToolDecision::Hold && holding {
+            decision =
+                ToolDecision::Deny("Another call already waits for confirmation. Stop.".into());
+        }
+        match decision {
+            ToolDecision::Allow => {
+                if let Some(approved) = calls.approved.as_mut()
+                    && approved.held.tool == tool
+                {
+                    approved.used = true;
+                }
+                // Spotify and YouTube never play together.
+                if let Some(youtube) = youtube {
+                    let device = (self.0.options.music_device)();
+                    if starts_spotify(tool, call, device.as_ref().map(|d| d.name.as_str())) {
+                        youtube.spotify_started();
+                    }
+                }
+                if picks && let Some(pick) = pick_of(tool, call) {
+                    calls.played = Some(pick);
+                }
+                self.step(id, format!("Using {}", tool_label(tool)));
+                Answer::Allow
+            }
+            ToolDecision::Hold => {
+                {
+                    let mut state = self.0.state.lock().unwrap();
+                    if let Some(job) = state.jobs.get_mut(id) {
+                        job.held = Some(HeldCall {
+                            tool: tool.to_owned(),
+                            input: call.clone(),
+                            summary: summary.clone(),
+                        });
+                    }
+                }
+                let label = summary.clone().unwrap_or_else(|| tool_label(tool));
+                self.step(id, format!("Waiting for your OK: {label}"));
+                Answer::Deny(held_message(summary.as_deref()))
+            }
+            ToolDecision::Deny(message) => {
+                self.step(id, format!("Refused: {}", tool_label(tool)));
+                Answer::Deny(message)
+            }
+        }
+    }
+
+    async fn follow(
+        &self,
+        id: &str,
+        input: mpsc::UnboundedSender<String>,
+        mut lines: mpsc::UnboundedReceiver<String>,
+        approved: Option<Approved>,
+        youtube: Option<Arc<dyn JobYoutube>>,
+        agent: Option<CompanionAgentConfig>,
+    ) {
+        let picks = self.picks(id);
+        let mut calls = JobCalls {
+            approved,
+            played: None,
+        };
         let conversed = self
             .converse(
                 id,
@@ -2014,71 +2340,35 @@ impl VoiceTools {
                 &mut lines,
                 || self.searching(id),
                 |tool, call| {
-                    let policy = (self.0.policy)();
-                    let (mut decision, summary) =
-                        job_decision(tool, call, &policy, agent.as_ref(), approved.as_ref());
-                    let holding = self
-                        .0
-                        .state
-                        .lock()
-                        .unwrap()
-                        .jobs
-                        .get(id)
-                        .is_some_and(|job| job.held.is_some());
-                    // One call held per job: the user is asked about one thing.
-                    if decision == ToolDecision::Hold && holding {
-                        decision = ToolDecision::Deny(
-                            "Another call already waits for confirmation. Stop.".into(),
-                        );
-                    }
-                    match decision {
-                        ToolDecision::Allow => {
-                            if let Some(approved) = approved.as_mut()
-                                && approved.held.tool == tool
-                            {
-                                approved.used = true;
-                            }
-                            // Spotify and YouTube never play together.
-                            if let Some(youtube) = &youtube {
-                                let device = (self.0.options.music_device)();
-                                if starts_spotify(
-                                    tool,
-                                    call,
-                                    device.as_ref().map(|d| d.name.as_str()),
-                                ) {
-                                    youtube.spotify_started();
-                                }
-                            }
-                            if picks && let Some(pick) = pick_of(tool, call) {
-                                played = Some(pick);
-                            }
-                            self.step(id, format!("Using {}", tool_label(tool)));
-                            Answer::Allow
-                        }
-                        ToolDecision::Hold => {
-                            {
-                                let mut state = self.0.state.lock().unwrap();
-                                if let Some(job) = state.jobs.get_mut(id) {
-                                    job.held = Some(HeldCall {
-                                        tool: tool.to_owned(),
-                                        input: call.clone(),
-                                        summary: summary.clone(),
-                                    });
-                                }
-                            }
-                            let label = summary.clone().unwrap_or_else(|| tool_label(tool));
-                            self.step(id, format!("Waiting for your OK: {label}"));
-                            Answer::Deny(held_message(summary.as_deref()))
-                        }
-                        ToolDecision::Deny(message) => {
-                            self.step(id, format!("Refused: {}", tool_label(tool)));
-                            Answer::Deny(message)
-                        }
-                    }
+                    self.decide_call(
+                        id,
+                        tool,
+                        call,
+                        &mut calls,
+                        youtube.as_ref(),
+                        agent.as_ref(),
+                        picks,
+                    )
                 },
                 |_| {},
             )
             .await;
+        self.finish(id, conversed, calls.played);
+    }
+
+    /// Whether the job was given the user's taste: what it plays is a pick.
+    fn picks(&self, id: &str) -> bool {
+        self.0
+            .state
+            .lock()
+            .unwrap()
+            .jobs
+            .get(id)
+            .is_some_and(|job| job.picks)
+    }
+
+    /// Ends a job with what its harness gave.
+    fn finish(&self, id: &str, conversed: Conversed, played: Option<String>) {
         let mut state = self.0.state.lock().unwrap();
         let Some(job) = state.jobs.get(id) else {
             return;
@@ -2567,6 +2857,8 @@ pub struct ToolsSetup {
     /// Roamgate's data folder, where the full agent's home is by default:
     /// without it the jobs are never the agent.
     pub agent_data: Option<std::path::PathBuf>,
+    /// The command the full agent's ACP harness runs (its profile).
+    pub harness_command: Option<HarnessCommandFor>,
 }
 
 /// The companion's tools voice.json sets up (`configuredTools`): with a
@@ -2752,6 +3044,9 @@ impl ConfiguredTools {
         }
         if let Some(errors) = setup.errors {
             options.errors = errors;
+        }
+        if let Some(command) = setup.harness_command {
+            options.harness_command = command;
         }
         Self {
             tools: VoiceTools::new(spawn_job, policy, options),

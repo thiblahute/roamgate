@@ -1,0 +1,216 @@
+name: the companion's full agent on maki has its calls decided by the same policy
+family: voice
+description: >
+  companion_agent.harness is maki: a tool job runs maki acp in the agent's
+  home, its model set from companion_agent.model. A command it asks about
+  is answered by the agent's by-kind policy: a git push is refused over
+  ACP, held for the user's yes with its one-line summary, the turn
+  cancelled and maki told why in a message of its own, whose answer is the
+  job's report. GET /api/voice/companion-agent lists the harnesses;
+  POST refuses an effort on a harness that sets its own and an unknown
+  harness.
+platforms: [linux, macos]
+server:
+  env: { HTTPS_PROXY: "http://127.0.0.1:9", https_proxy: "http://127.0.0.1:9" }
+  files:
+    .config/roamgate/voice.json:
+      json:
+        helper: "${BIN}/roamgate-voice"
+        whisper_model: "${BIN}/roamgate-voice"
+        kokoro_model: "${BIN}/roamgate-voice"
+        kokoro_voices: "${BIN}/roamgate-voice"
+        front_model: parity-model
+        companion_mcp: { allow: [mcp__files] }
+        companion_agent: { harness: maki, model: team/kimi-k3 }
+  fakes:
+    claude:
+      answers:
+        - match: "work for me"
+          turn:
+            - {
+                type: result,
+                subtype: success,
+                is_error: false,
+                result: '{"to":"tool","task":"publish the idea","reply":"On it."}',
+                session_id: "{{session_id}}",
+              }
+    maki:
+      # `maki models`.
+      default: { stdout: "team/kimi-k3\nteam/glm-5p2\n" }
+      model: team/glm-5p2
+      models: [team/kimi-k3, team/glm-5p2]
+      modes: [build, plan]
+      turns:
+        - - {
+              jsonrpc: "2.0",
+              method: session/update,
+              params:
+                {
+                  sessionId: "{{session_id}}",
+                  update:
+                    {
+                      sessionUpdate: tool_call,
+                      toolCallId: call_1,
+                      title: bash,
+                      kind: execute,
+                    },
+                },
+            }
+          - {
+              jsonrpc: "2.0",
+              method: session/update,
+              params:
+                {
+                  sessionId: "{{session_id}}",
+                  update:
+                    {
+                      sessionUpdate: tool_call_update,
+                      toolCallId: call_1,
+                      status: in_progress,
+                      rawInput: { command: git push origin main },
+                    },
+                },
+            }
+          - {
+              jsonrpc: "2.0",
+              id: 1001,
+              method: session/request_permission,
+              params:
+                {
+                  sessionId: "{{session_id}}",
+                  toolCall:
+                    {
+                      toolCallId: call_1,
+                      kind: execute,
+                      title: "bash: git push origin main",
+                      rawInput: { command: git push origin main },
+                    },
+                  options:
+                    [
+                      {
+                        optionId: allow_once,
+                        name: Allow once,
+                        kind: allow_once,
+                      },
+                      {
+                        optionId: reject_once,
+                        name: Reject once,
+                        kind: reject_once,
+                      },
+                    ],
+                },
+            }
+          - { $await_response: true }
+          - { $await_cancel: true }
+        - - {
+              jsonrpc: "2.0",
+              method: session/update,
+              params:
+                {
+                  sessionId: "{{session_id}}",
+                  update:
+                    {
+                      sessionUpdate: agent_message_chunk,
+                      content:
+                        {
+                          type: text,
+                          text: '{"spoken":"Push held on {{model}}","answer":"Held.","sources":[]}',
+                        },
+                    },
+                },
+            }
+steps:
+  - login: {}
+  - http: GET /api/voice/companion-agent
+    expect:
+      {
+        status: 200,
+        json:
+          {
+            settings: { harness: maki, model: team/kimi-k3, effort: "" },
+            defaults: { harness: claude-code, model: opus, effort: medium },
+            harnesses:
+              [
+                { id: claude-code, acp: false, efforts: true },
+                { id: maki, acp: true, efforts: false },
+                { id: agy, acp: true, efforts: false },
+              ],
+          },
+      }
+  - http: GET /api/voice/companion-agent/harness?harness=maki
+    expect:
+      {
+        status: 200,
+        json:
+          {
+            harness: maki,
+            models:
+              [
+                { id: team/kimi-k3, label: team/kimi-k3 },
+                { id: team/glm-5p2, label: team/glm-5p2 },
+              ],
+            profiles: [],
+          },
+      }
+  - http: GET /api/voice/companion-agent/harness?harness=codex
+    expect: { status: 400 }
+  - http: POST /api/voice/route
+    headers: { x-roamgate-voice: "1" }
+    body:
+      {
+        said: work for me,
+        current: "",
+        sessions: [],
+        routes: [current, self, nobody, web, tool],
+      }
+    within_ms: 20000
+    expect:
+      {
+        status: 200,
+        json: { to: tool, task: publish the idea, job: "{{string}}" },
+      }
+    save: { agent_job: /json/job }
+  # The push was refused over ACP and held; maki's answer to why is the report.
+  - http: GET /api/voice/tools?job=${agent_job}
+    retry: 15000
+    expect:
+      {
+        status: 200,
+        json:
+          {
+            id: "${agent_job}",
+            status: done,
+            held:
+              {
+                tool: Bash,
+                input: { command: git push origin main },
+                summary: "Push to a remote: git push origin main",
+              },
+            spoken: Push held on team/kimi-k3,
+          },
+      }
+  - fake_calls:
+      { program: maki, argv_match: "^--append-system-prompt ", count: 1 }
+  - assert_file: { path: .config/roamgate/companion-home }
+  - http: POST /api/voice/companion-agent
+    headers: { x-roamgate-voice: "1" }
+    body: { companion_agent: { harness: maki, effort: high } }
+    expect:
+      {
+        status: 400,
+        json:
+          {
+            error: "companion_agent.effort is Claude Code's only: maki sets its own.",
+          },
+      }
+  - http: POST /api/voice/companion-agent
+    headers: { x-roamgate-voice: "1" }
+    body: { companion_agent: { harness: codex } }
+    expect:
+      {
+        status: 400,
+        json:
+          {
+            error: "companion_agent.harness must be one of claude-code, maki, agy.",
+          },
+      }

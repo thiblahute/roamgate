@@ -9,9 +9,12 @@
 //! - POST /api/voice/settings: `{speech_rate}`, `{max_pause_ms}` and
 //!   `{front_mode}`, kept in voice.json.
 //! - GET /api/voice/companion-agent: the companion's full agent settings
-//!   (voice.json `companion_agent` with its defaults), the defaults and
-//!   the policy's rules; POST `{companion_agent}` keeps them (null for the
-//!   defaults, false for off).
+//!   (voice.json `companion_agent` with its defaults), the defaults, the
+//!   policy's rules and the harnesses it may run on; POST
+//!   `{companion_agent}` keeps them (null for the defaults, false for
+//!   off). GET /api/voice/companion-agent/harness?harness=&profile=: that
+//!   harness's models, the profiles that run it, and whether its standing
+//!   rules let Roamgate decide its calls.
 //! - POST /api/voice/speak: `{text, language?, reading?, rate?, call?}`
 //!   in, Ogg Opus speech out (or queued into the call's mix).
 //! - POST /api/voice/timing and /api/voice/trace: logged.
@@ -224,7 +227,16 @@ pub struct AgentSettings {
     pub stored: Arc<dyn Fn() -> Option<Value> + Send + Sync>,
     /// Keeps a new `companion_agent` (None: the defaults).
     pub save: Arc<dyn Fn(Option<Value>) -> Result<(), String> + Send + Sync>,
+    /// What a harness offers the agent with a profile (None: as
+    /// installed): `{models, profiles, error?, standing?}`.
+    pub harness: Option<HarnessStatus>,
 }
+
+/// `{models: [{id, label}], profiles: [names], error?, standing?}` of a
+/// harness for the full agent: its own models, the profiles that run it,
+/// why it cannot list them, why its standing rules keep it from the agent.
+pub type HarnessStatus =
+    Arc<dyn Fn(roamgate_harness::Harness, Option<String>) -> BoxFuture<Value> + Send + Sync>;
 
 /// What the routes work with; unset parts are Bun's defaults.
 pub struct RoutesOptions {
@@ -325,6 +337,9 @@ impl VoiceRoutes {
             ("POST", "/api/voice/settings") => Some(self.settings(request)),
             ("GET", "/api/voice/companion-agent") => Some(self.agent_settings()),
             ("POST", "/api/voice/companion-agent") => Some(self.save_agent_settings(request)),
+            ("GET", "/api/voice/companion-agent/harness") => {
+                Some(self.agent_harness(request).await)
+            }
             ("POST", "/api/voice/timing") => Some(self.timing(request)),
             ("POST", "/api/voice/trace") => Some(self.trace(request)),
             (_, "/api/voice/speak") => Some(self.speak(request).await),
@@ -443,6 +458,24 @@ impl VoiceRoutes {
             200,
             crate::companion::agent::agent_settings_json((agent.stored)().as_ref(), &agent.data),
         )
+    }
+
+    /// What a harness offers the full agent (`?harness=maki&profile=...`).
+    async fn agent_harness(&self, request: &Request) -> Answer {
+        let Some(status) = self.options.agent.as_ref().and_then(|a| a.harness.clone()) else {
+            return Answer::error(404, "The companion has no agent settings here.");
+        };
+        let Some(harness) = request
+            .query_param("harness")
+            .as_deref()
+            .and_then(roamgate_harness::Harness::from_id)
+        else {
+            return Answer::error(400, "harness must be claude-code, maki or agy.");
+        };
+        let profile = request
+            .query_param("profile")
+            .and_then(|p| roamgate_harness::choice::profile_name(&p));
+        Answer::json(200, status(harness, profile).await)
     }
 
     fn save_agent_settings(&self, request: &Request) -> Answer {
