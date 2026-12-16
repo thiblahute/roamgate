@@ -69,6 +69,7 @@ steps:
                         messages: true,
                         school: true,
                         boards: true,
+                        sessions: true,
                         ci: true,
                       },
                   },

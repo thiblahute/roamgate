@@ -1,0 +1,182 @@
+name: the companion tells what agent sessions finished, nobody answering them
+family: voice
+description: >
+  With the companion's full agent on and the sessions a source of its own
+  look (companion_agent.proactive.sources.sessions), the loop notes each
+  session's state every minute. A session whose turn ended (working, then
+  idle) with nobody answering it starts a job of the agent, given its last
+  words; the report is kept with how it came, says the outcome, and is
+  not a notification (the session's own news has one).
+server:
+  env: { HTTPS_PROXY: "http://127.0.0.1:9", https_proxy: "http://127.0.0.1:9" }
+  herdr:
+    workspaces: [{ workspace_id: w1, label: gst }]
+    panes:
+      [
+        {
+          pane_id: p1,
+          workspace_id: w1,
+          cwd: /work,
+          agent: claude,
+          agent_status: working,
+        },
+      ]
+    agents:
+      - {
+          pane_id: p1,
+          agent: claude,
+          agent_status: working,
+          agent_session:
+            {
+              source: claude,
+              agent: claude,
+              kind: id,
+              value: 11111111-2222-4333-8444-555555555555,
+            },
+        }
+  files:
+    .config/roamgate/voice.json:
+      json:
+        helper: "${BIN}/roamgate-voice"
+        whisper_model: "${BIN}/roamgate-voice"
+        kokoro_model: "${BIN}/roamgate-voice"
+        kokoro_voices: "${BIN}/roamgate-voice"
+        front_model: parity-model
+        companion_mcp: { allow: [mcp__files] }
+        companion_agent:
+          {
+            proactive:
+              {
+                brief: false,
+                sweep_minutes: 0,
+                quiet: false,
+                sources: { boards: false },
+              },
+          }
+    .claude/projects/-work/11111111-2222-4333-8444-555555555555.jsonl:
+      jsonl:
+        - {
+            type: user,
+            uuid: u1,
+            timestamp: "2025-12-31T23:59:00.000Z",
+            sessionId: 11111111-2222-4333-8444-555555555555,
+            cwd: /work,
+            message: { role: user, content: run the tests },
+          }
+        - {
+            type: assistant,
+            uuid: a1,
+            timestamp: "2025-12-31T23:59:30.000Z",
+            sessionId: 11111111-2222-4333-8444-555555555555,
+            cwd: /work,
+            message:
+              {
+                role: assistant,
+                content: [{ type: text, text: "The tests pass. Deploy now?" }],
+              },
+          }
+  fakes:
+    claude:
+      answers:
+        # Given the session's last words: only then is it answered.
+        - match: "Deploy now?"
+          turn:
+            - {
+                type: result,
+                subtype: success,
+                is_error: false,
+                result: '{"spoken":"Les tests passent ; il attend ton OK pour déployer.","answer":"Tests pass; deploy waits for your OK.","sources":[]}',
+                session_id: "{{session_id}}",
+              }
+steps:
+  - login: {}
+  # The first look only notes the session working.
+  - advance: 60000
+  - sh: "sleep 1"
+  - advance: 60000
+  - sh: "sleep 1"
+  - herdr_seed:
+      workspaces: [{ workspace_id: w1, label: gst }]
+      panes:
+        [
+          {
+            pane_id: p1,
+            workspace_id: w1,
+            cwd: /work,
+            agent: claude,
+            agent_status: idle,
+          },
+        ]
+      agents:
+        - {
+            pane_id: p1,
+            agent: claude,
+            agent_status: idle,
+            agent_session:
+              {
+                source: claude,
+                agent: claude,
+                kind: id,
+                value: 11111111-2222-4333-8444-555555555555,
+              },
+          }
+  - herdr_emit:
+      {
+        event: pane_agent_status_changed,
+        data:
+          {
+            type: pane_agent_status_changed,
+            pane_id: p1,
+            workspace_id: w1,
+            agent_status: idle,
+            agent: claude,
+          },
+      }
+  - sh: "sleep 1.2"
+  - advance: 60000
+  - http: GET /api/voice/companion/proactive
+    retry: 15000
+    expect:
+      {
+        status: 200,
+        json:
+          {
+            entries:
+              [
+                {
+                  kind: sessions,
+                  label: Work that finished,
+                  how: "{{contains:Sessions that finished}}",
+                },
+              ],
+          },
+      }
+    save: { job: /json/entries/0/job }
+  - http: GET /api/voice/tools?job=${job}
+    retry: 15000
+    expect: { status: 200, json: { status: done, proactive: true } }
+  - advance: 2000
+  - http: GET /api/voice/companion/proactive
+    retry: 15000
+    expect:
+      {
+        status: 200,
+        json:
+          {
+            entries:
+              [
+                {
+                  kind: sessions,
+                  status: done,
+                  spoken: "Les tests passent ; il attend ton OK pour déployer.",
+                },
+              ],
+          },
+      }
+contract_exceptions:
+  - {
+      surface: push,
+      name: "event:pane_agent_status_changed",
+      kind: unlisted,
+      reason: "Herdr's own events pass through unlisted: the case waits for the one it emits",
+    }

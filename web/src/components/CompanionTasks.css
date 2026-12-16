@@ -1,0 +1,266 @@
+/* The companion's tasks and outputs in its own window, as Duet lists them. */
+.companion-tasks,
+.companion-make,
+.companion-task-page {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.companion-tasks-section {
+  margin: 8px 0 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.companion-task-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.companion-task-card,
+.companion-scheduled {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel-2);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+}
+
+button.companion-task-card {
+  cursor: pointer;
+}
+
+button.companion-task-card:hover,
+button.companion-task-card:focus-visible {
+  border-color: var(--accent);
+}
+
+/* Needs input stands out: the user is what it waits on. */
+.companion-task-card.is-input {
+  border-color: var(--warning-text);
+  background: var(--warning-soft);
+}
+
+.companion-task-card small,
+.companion-scheduled small {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.companion-task-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.companion-task-card-head strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.companion-task-summary {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.companion-task-status {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.companion-task-status.is-working {
+  color: var(--accent);
+}
+
+.companion-task-status.is-input {
+  background: var(--warning-soft);
+  color: var(--warning-text);
+  font-weight: 600;
+}
+
+.companion-task-status.is-review {
+  color: var(--success-text);
+}
+
+.companion-task-status.is-new {
+  background: var(--accent);
+  color: #fff;
+}
+
+.companion-scheduled.is-paused {
+  opacity: 0.75;
+}
+
+.companion-scheduled-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.companion-scheduled-history {
+  margin: 4px 0 0;
+  padding: 0 0 0 4px;
+  list-style: none;
+  font-size: 12px;
+}
+
+.companion-tasks-resolved > summary {
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.companion-task-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.companion-task-heading h3,
+.companion-task-page h3 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.companion-task-page h4 {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.companion-task-doing,
+.companion-task-how {
+  margin: 0;
+}
+
+.companion-task-how {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.companion-task-held {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--warning-text);
+  border-radius: 8px;
+}
+
+.companion-task-held p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.companion-task-steps {
+  margin: 0;
+  padding-left: 20px;
+  font-size: 12px;
+}
+
+.companion-task-steer {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.companion-task-steer input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+
+.companion-task-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.companion-make-text {
+  overflow: auto;
+  max-height: 60vh;
+  padding: 8px;
+  border-radius: 6px;
+  background: var(--bg);
+  font-size: 12px;
+  white-space: pre-wrap;
+}
+
+.companion-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.companion-section-heading h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.companion-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.companion-task-error {
+  margin: 0;
+  color: var(--danger-text);
+  font-size: 12px;
+}
+
+.companion-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 160px;
+  padding: 22px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.companion-empty strong {
+  color: var(--text-strong);
+}
