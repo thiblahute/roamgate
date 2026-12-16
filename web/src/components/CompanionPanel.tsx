@@ -1112,8 +1112,8 @@ export function CompanionPanel({
             {shown.length ? null : (
               <li className="companion-panel-empty">
                 Nothing said yet. Call {name} and talk, or write below: it
-                answers, looks things up on the web, and starts work on your
-                sessions.
+                answers, looks things up on the web, and takes care of what you
+                ask.
               </li>
             )}
             {shown.map((item) => {
