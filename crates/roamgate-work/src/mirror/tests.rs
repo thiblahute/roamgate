@@ -21,7 +21,7 @@ use crate::store::{NoHistory, StoreWrites, WorkStore};
 use roamgate_base::clock::TokioClock;
 use roamgate_base::paths::{DataContext, Platform};
 
-const REPO: &str = "team/video2";
+const REPO: &str = "owner/project";
 
 type Answer = dyn Fn(&[String], Option<&Value>) -> GhOutput + Send + Sync;
 
@@ -98,11 +98,11 @@ fn github(private: bool) -> Arc<FakeGh> {
         let (method, path) = (args[4].as_str(), args[5].as_str());
         let mut next = next.lock().unwrap();
         match (method, path) {
-            ("GET", "repos/team/video2") => repo_answer(private),
+            ("GET", "repos/owner/project") => repo_answer(private),
             ("GET", p) if p.contains("/labels?") => ok(json!([{"name": "doing"}])),
             ("GET", p) if p.contains("/issues/comments?") => ok(json!([])),
-            ("POST", "repos/team/video2/labels") => ok(json!(body)),
-            ("POST", "repos/team/video2/issues") => {
+            ("POST", "repos/owner/project/labels") => ok(json!(body)),
+            ("POST", "repos/owner/project/issues") => {
                 next.0 += 1;
                 ok(
                     json!({"number": next.0, "html_url": format!("https://github.com/{REPO}/issues/{}", next.0)}),
@@ -195,16 +195,16 @@ fn turn_on(kit: &Kit, project: &str) {
 
 #[test]
 fn a_repository_is_owner_and_name() {
-    assert_eq!(Repo::parse(" team/video2 ").unwrap().as_str(), REPO);
+    assert_eq!(Repo::parse(" owner/project ").unwrap().as_str(), REPO);
     for bad in [
-        "video2",
-        "team/",
-        "/video2",
-        "team/video2/issues",
-        "team/..",
+        "gstreamer2",
+        "owner/",
+        "/gstreamer2",
+        "owner/project/issues",
+        "owner/..",
         "-x/y",
         "a b/c",
-        "https://github.com/team/video2",
+        "https://github.com/owner/project",
     ] {
         assert!(Repo::parse(bad).is_err(), "{bad}");
     }
@@ -216,14 +216,14 @@ async fn a_path_off_the_repository_set_is_refused_before_gh_runs() {
     let repo = Repo::parse(REPO).unwrap();
     let client = Gh::new(gh.as_ref(), &repo, Duration::ZERO);
     for path in [
-        "repos/team/other/issues",
-        "repos/team/video2-public/issues",
-        "repos/team/video2/../other/issues",
-        "repos/team/video2//issues",
-        "repos/team/video2/issues?x=/repos/other",
+        "repos/owner/other/issues",
+        "repos/owner/project-public/issues",
+        "repos/owner/project/../other/issues",
+        "repos/owner/project//issues",
+        "repos/owner/project/issues?x=/repos/other",
         "user/repos",
         "graphql",
-        "repos/team/video2/issues --hostname evil",
+        "repos/owner/project/issues --hostname evil",
     ] {
         assert!(
             matches!(client.guard(path), Err(GhError::Refused(_))),
@@ -234,23 +234,27 @@ async fn a_path_off_the_repository_set_is_refused_before_gh_runs() {
         assert!(matches!(client.read(path).await, Err(GhError::Refused(_))));
     }
     assert!(gh.calls().is_empty(), "gh never ran: {:?}", gh.lines());
-    assert!(client.guard("repos/team/video2").is_ok());
-    assert!(client.guard("repos/team/video2/issues/3/comments").is_ok());
+    assert!(client.guard("repos/owner/project").is_ok());
     assert!(
         client
-            .guard("repos/team/video2/issues/comments?since=2026-12-10T10:00:00Z&page=2")
+            .guard("repos/owner/project/issues/3/comments")
+            .is_ok()
+    );
+    assert!(
+        client
+            .guard("repos/owner/project/issues/comments?since=2026-12-10T10:00:00Z&page=2")
             .is_ok()
     );
     // github.com named, the body on stdin.
     assert_eq!(
-        client.args("POST", "repos/team/video2/issues", true),
+        client.args("POST", "repos/owner/project/issues", true),
         [
             "api",
             "--hostname",
             "github.com",
             "--method",
             "POST",
-            "repos/team/video2/issues",
+            "repos/owner/project/issues",
             "--input",
             "-"
         ]
@@ -263,19 +267,19 @@ async fn every_write_is_preceded_by_the_private_check() {
     let repo = Repo::parse(REPO).unwrap();
     let client = Gh::new(gh.as_ref(), &repo, Duration::ZERO);
     client
-        .write("POST", "repos/team/video2/issues", &json!({"title": "x"}))
+        .write("POST", "repos/owner/project/issues", &json!({"title": "x"}))
         .await
         .unwrap();
     assert_eq!(
         gh.lines(),
-        ["GET repos/team/video2", "POST repos/team/video2/issues"]
+        ["GET repos/owner/project", "POST repos/owner/project/issues"]
     );
     // Another repository's name in GitHub's answer is not this one.
     let other = FakeGh::new(|_, _| ok(json!({"full_name": "someone/else", "private": true})));
     let client = Gh::new(other.as_ref(), &repo, Duration::ZERO);
     assert!(matches!(
         client
-            .write("POST", "repos/team/video2/issues", &json!({}))
+            .write("POST", "repos/owner/project/issues", &json!({}))
             .await,
         Err(GhError::NotPrivate(_))
     ));
@@ -342,7 +346,7 @@ async fn done_items_kept_for_reference_become_closed_issues() {
         .find(|(args, _)| args[4] == "PATCH")
         .cloned()
         .unwrap();
-    assert_eq!(close.0[5], "repos/team/video2/issues/1");
+    assert_eq!(close.0[5], "repos/owner/project/issues/1");
     assert_eq!(close.1.as_ref().unwrap()["state"], "closed");
     assert_eq!(close.1.as_ref().unwrap()["state_reason"], "completed");
     // Synced again: nothing more written.
@@ -387,7 +391,7 @@ async fn items_become_issues_labelled_closed_when_done_and_written_again_when_ch
     assert_eq!(mirror.issues[&rfc.id].number, 2);
     assert_eq!(
         mirror.issues[&rfc.id].url,
-        "https://github.com/team/video2/issues/2"
+        "https://github.com/owner/project/issues/2"
     );
     assert!(mirror.last_sync_at.is_some());
     // The missing labels made, the one there not.
@@ -437,8 +441,8 @@ async fn items_become_issues_labelled_closed_when_done_and_written_again_when_ch
     assert_eq!(
         kit.gh.lines()[before..],
         [
-            "GET repos/team/video2",
-            "GET repos/team/video2/issues/comments?sort=updated&direction=asc&per_page=100&page=1"
+            "GET repos/owner/project",
+            "GET repos/owner/project/issues/comments?sort=updated&direction=asc&per_page=100&page=1"
         ]
     );
 
@@ -453,7 +457,7 @@ async fn items_become_issues_labelled_closed_when_done_and_written_again_when_ch
         .find(|(args, _)| args[4] == "PATCH")
         .cloned()
         .unwrap();
-    assert_eq!(patch.0[5], "repos/team/video2/issues/1");
+    assert_eq!(patch.0[5], "repos/owner/project/issues/1");
     assert_eq!(patch.1.as_ref().unwrap()["state"], "closed");
     assert_eq!(patch.1.as_ref().unwrap()["labels"], json!(["video"]));
     kit.service
@@ -478,7 +482,7 @@ async fn a_public_repository_stops_the_mirror_writes_nothing_and_asks_the_user()
     turn_on(&kit, "gst2");
     let error = kit.mirror.sync(&gst2).await.unwrap_err();
     assert!(error.message.contains("not private"), "{}", error.message);
-    assert_eq!(kit.gh.lines(), ["GET repos/team/video2"]);
+    assert_eq!(kit.gh.lines(), ["GET repos/owner/project"]);
     let mirror = kit.mirror.get("gst2").unwrap();
     assert!(!mirror.enabled);
     assert!(mirror.stopped_at.is_some());
@@ -520,7 +524,7 @@ async fn a_check_that_fails_stops_it_too_and_a_repository_going_public_mid_run_s
     // Private for the run's first check, public at the write's.
     let checks = Mutex::new(0);
     let flips = FakeGh::new(move |args, _| match (args[4].as_str(), args[5].as_str()) {
-        ("GET", "repos/team/video2") => {
+        ("GET", "repos/owner/project") => {
             let mut checks = checks.lock().unwrap();
             *checks += 1;
             repo_answer(*checks == 1)
@@ -586,11 +590,11 @@ async fn changes_close_together_make_one_run_a_minute_after_the_first() {
     let lines = kit.gh.lines();
     let count = |prefix: &str| lines.iter().filter(|line| line.starts_with(prefix)).count();
     assert_eq!(
-        count("GET repos/team/video2/issues/comments?"),
+        count("GET repos/owner/project/issues/comments?"),
         1,
         "{lines:?}"
     );
-    assert_eq!(count("POST repos/team/video2/issues"), 1);
+    assert_eq!(count("POST repos/owner/project/issues"), 1);
     assert_eq!(kit.mirror.get("gst2").unwrap().issues.len(), 1);
     assert!(kit.mirror.get(&other.id).unwrap().issues.is_empty());
 }

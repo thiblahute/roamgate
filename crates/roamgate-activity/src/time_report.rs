@@ -641,7 +641,7 @@ mod tests {
         fn settings(&self) -> BoxFuture<Option<ProviderSettings>> {
             Box::pin(async {
                 Some(ProviderSettings {
-                    command: vec!["olmo".into()],
+                    command: vec!["time-reporter".into()],
                     timeout_seconds: 60,
                 })
             })
@@ -816,7 +816,7 @@ mod tests {
         assert_eq!(
             fake.calls.lock().unwrap()[0].0,
             args(&[
-                "olmo",
+                "time-reporter",
                 "block-split",
                 DATE,
                 "b1",
