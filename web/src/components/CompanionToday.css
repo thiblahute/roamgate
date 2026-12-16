@@ -1,0 +1,75 @@
+.companion-today {
+  display: grid;
+  gap: 14px;
+  padding: 4px 2px 12px;
+  overflow-y: auto;
+}
+
+.companion-today-section h3 {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.companion-today-section ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+
+.companion-today-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.companion-today-head button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.companion-today-empty,
+.companion-today-section [role="status"] {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.companion-today-item {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--border-soft);
+  border-radius: 6px;
+}
+
+.companion-today-item
+  > :not(.companion-today-item-title, .companion-today-item-project) {
+  grid-column: 1 / -1;
+}
+
+.companion-today-item-title {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.companion-today-item-title:hover {
+  text-decoration: underline;
+}
+
+.companion-today-item-project {
+  color: var(--muted);
+  font-size: 11px;
+}

@@ -27,6 +27,17 @@ export function openCompanionPanel() {
 }
 
 /**
+ * Opens the companion's conversation on its Today view (its brief, its
+ * board, what waits on the user): from its notification.
+ */
+export function openCompanionToday() {
+  void importWithReload(
+    "companion-call",
+    () => import("./components/CompanionCallRoot"),
+  ).then((module) => module.showCompanionPanel({ view: "today" }));
+}
+
+/**
  * Opens the companion's conversation with its message box focused, to ask
  * it something in writing without a call (no microphone, nothing read
  * aloud): from its shortcut, the command menu or the application menu.

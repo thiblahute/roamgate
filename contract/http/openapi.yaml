@@ -1074,6 +1074,41 @@ paths:
                                           "type": "array",
                                           "items": { "type": "string" },
                                         },
+                                      "board": { "type": "string" },
+                                      "proactive":
+                                        {
+                                          "oneOf":
+                                            [
+                                              { "const": false },
+                                              {
+                                                "type": "object",
+                                                "properties":
+                                                  {
+                                                    "enabled":
+                                                      { "type": "boolean" },
+                                                    "brief":
+                                                      {
+                                                        "type":
+                                                          ["string", "boolean"],
+                                                      },
+                                                    "sweep_minutes":
+                                                      { "type": "integer" },
+                                                    "quiet":
+                                                      {
+                                                        "type":
+                                                          ["object", "boolean"],
+                                                      },
+                                                    "sources":
+                                                      {
+                                                        "type": "object",
+                                                        "additionalProperties":
+                                                          { "type": "boolean" },
+                                                      },
+                                                  },
+                                                "additionalProperties": false,
+                                              },
+                                            ],
+                                        },
                                     },
                                   "additionalProperties": false,
                                 },
@@ -1101,6 +1136,41 @@ paths:
                                         {
                                           "type": "array",
                                           "items": { "type": "string" },
+                                        },
+                                      "board": { "type": "string" },
+                                      "proactive":
+                                        {
+                                          "oneOf":
+                                            [
+                                              { "const": false },
+                                              {
+                                                "type": "object",
+                                                "properties":
+                                                  {
+                                                    "enabled":
+                                                      { "type": "boolean" },
+                                                    "brief":
+                                                      {
+                                                        "type":
+                                                          ["string", "boolean"],
+                                                      },
+                                                    "sweep_minutes":
+                                                      { "type": "integer" },
+                                                    "quiet":
+                                                      {
+                                                        "type":
+                                                          ["object", "boolean"],
+                                                      },
+                                                    "sources":
+                                                      {
+                                                        "type": "object",
+                                                        "additionalProperties":
+                                                          { "type": "boolean" },
+                                                      },
+                                                  },
+                                                "additionalProperties": false,
+                                              },
+                                            ],
                                         },
                                     },
                                   "additionalProperties": false,
@@ -1192,6 +1262,49 @@ paths:
                                             "type": "array",
                                             "items": { "type": "string" },
                                           },
+                                        "board": { "type": "string" },
+                                        "proactive":
+                                          {
+                                            "oneOf":
+                                              [
+                                                { "const": false },
+                                                {
+                                                  "type": "object",
+                                                  "properties":
+                                                    {
+                                                      "enabled":
+                                                        { "type": "boolean" },
+                                                      "brief":
+                                                        {
+                                                          "type":
+                                                            [
+                                                              "string",
+                                                              "boolean",
+                                                            ],
+                                                        },
+                                                      "sweep_minutes":
+                                                        { "type": "integer" },
+                                                      "quiet":
+                                                        {
+                                                          "type":
+                                                            [
+                                                              "object",
+                                                              "boolean",
+                                                            ],
+                                                        },
+                                                      "sources":
+                                                        {
+                                                          "type": "object",
+                                                          "additionalProperties":
+                                                            {
+                                                              "type": "boolean",
+                                                            },
+                                                        },
+                                                    },
+                                                  "additionalProperties": false,
+                                                },
+                                              ],
+                                          },
                                       },
                                     "additionalProperties": false,
                                   },
@@ -1245,6 +1358,41 @@ paths:
                                           "type": "array",
                                           "items": { "type": "string" },
                                         },
+                                      "board": { "type": "string" },
+                                      "proactive":
+                                        {
+                                          "oneOf":
+                                            [
+                                              { "const": false },
+                                              {
+                                                "type": "object",
+                                                "properties":
+                                                  {
+                                                    "enabled":
+                                                      { "type": "boolean" },
+                                                    "brief":
+                                                      {
+                                                        "type":
+                                                          ["string", "boolean"],
+                                                      },
+                                                    "sweep_minutes":
+                                                      { "type": "integer" },
+                                                    "quiet":
+                                                      {
+                                                        "type":
+                                                          ["object", "boolean"],
+                                                      },
+                                                    "sources":
+                                                      {
+                                                        "type": "object",
+                                                        "additionalProperties":
+                                                          { "type": "boolean" },
+                                                      },
+                                                  },
+                                                "additionalProperties": false,
+                                              },
+                                            ],
+                                        },
                                     },
                                   "additionalProperties": false,
                                 },
@@ -1272,6 +1420,41 @@ paths:
                                         {
                                           "type": "array",
                                           "items": { "type": "string" },
+                                        },
+                                      "board": { "type": "string" },
+                                      "proactive":
+                                        {
+                                          "oneOf":
+                                            [
+                                              { "const": false },
+                                              {
+                                                "type": "object",
+                                                "properties":
+                                                  {
+                                                    "enabled":
+                                                      { "type": "boolean" },
+                                                    "brief":
+                                                      {
+                                                        "type":
+                                                          ["string", "boolean"],
+                                                      },
+                                                    "sweep_minutes":
+                                                      { "type": "integer" },
+                                                    "quiet":
+                                                      {
+                                                        "type":
+                                                          ["object", "boolean"],
+                                                      },
+                                                    "sources":
+                                                      {
+                                                        "type": "object",
+                                                        "additionalProperties":
+                                                          { "type": "boolean" },
+                                                      },
+                                                  },
+                                                "additionalProperties": false,
+                                              },
+                                            ],
                                         },
                                     },
                                   "additionalProperties": false,
@@ -1322,6 +1505,306 @@ paths:
           "5XX":
             {
               "description": "The configuration could not be written.",
+              "content":
+                {
+                  "application/json":
+                    {
+                      "schema":
+                        {
+                          "type": "object",
+                          "required": ["error"],
+                          "properties": { "error": { "type": "string" } },
+                          "additionalProperties": false,
+                        },
+                    },
+                },
+            },
+        }
+  /api/voice/companion/proactive:
+    get:
+      summary: "What the companion did on its own (companion_agent.proactive): its entries, newest last, its last brief with the day's facts, its own board and whether it runs"
+      x-status: typed
+      responses:
+        {
+          "200":
+            {
+              "description": "OK",
+              "content":
+                {
+                  "application/json":
+                    {
+                      "schema":
+                        {
+                          "type": "object",
+                          "required": ["enabled", "board", "entries", "brief"],
+                          "properties":
+                            {
+                              "enabled": { "type": "boolean" },
+                              "board": { "type": ["string", "null"] },
+                              "entries":
+                                {
+                                  "type": "array",
+                                  "items":
+                                    {
+                                      "type": "object",
+                                      "required":
+                                        [
+                                          "id",
+                                          "kind",
+                                          "job",
+                                          "label",
+                                          "at",
+                                          "status",
+                                          "seen",
+                                        ],
+                                      "properties":
+                                        {
+                                          "id": { "type": "string" },
+                                          "kind":
+                                            {
+                                              "enum":
+                                                ["brief", "sweep", "board"],
+                                            },
+                                          "job": { "type": "string" },
+                                          "label": { "type": "string" },
+                                          "at": { "type": "integer" },
+                                          "status":
+                                            {
+                                              "enum":
+                                                [
+                                                  "running",
+                                                  "done",
+                                                  "failed",
+                                                  "quiet",
+                                                ],
+                                            },
+                                          "spoken": { "type": "string" },
+                                          "answer": { "type": "string" },
+                                          "error": { "type": "string" },
+                                          "held": { "type": "string" },
+                                          "seen": { "type": "boolean" },
+                                        },
+                                      "additionalProperties": false,
+                                    },
+                                },
+                              "brief":
+                                {
+                                  "oneOf":
+                                    [
+                                      { "type": "null" },
+                                      {
+                                        "type": "object",
+                                        "required":
+                                          [
+                                            "day",
+                                            "at",
+                                            "spoken",
+                                            "answer",
+                                            "facts",
+                                          ],
+                                        "properties":
+                                          {
+                                            "day": { "type": "string" },
+                                            "at": { "type": "integer" },
+                                            "spoken": { "type": "string" },
+                                            "answer": { "type": "string" },
+                                            "facts":
+                                              { "type": ["object", "null"] },
+                                          },
+                                        "additionalProperties": false,
+                                      },
+                                    ],
+                                },
+                            },
+                          "additionalProperties": false,
+                        },
+                    },
+                },
+            },
+          "4XX":
+            {
+              "description": "Refused: not logged in (401, no body), no voice header (403), a bad request (400), unknown (404), a conflict (409).",
+              "content":
+                {
+                  "application/json":
+                    {
+                      "schema":
+                        {
+                          "type": "object",
+                          "required": ["error"],
+                          "properties": { "error": { "type": "string" } },
+                          "additionalProperties": false,
+                        },
+                    },
+                },
+            },
+          "5XX":
+            {
+              "description": "Too many jobs run now (503), or the configuration failed.",
+              "content":
+                {
+                  "application/json":
+                    {
+                      "schema":
+                        {
+                          "type": "object",
+                          "required": ["error"],
+                          "properties": { "error": { "type": "string" } },
+                          "additionalProperties": false,
+                        },
+                    },
+                },
+            },
+        }
+  /api/voice/companion/proactive/seen:
+    post:
+      summary: "Marks entries of what the companion did on its own as seen (voice header; {ids}): the ids marked"
+      x-status: typed
+      responses:
+        {
+          "200":
+            {
+              "description": "OK",
+              "content":
+                {
+                  "application/json":
+                    {
+                      "schema":
+                        {
+                          "type": "object",
+                          "required": ["seen"],
+                          "properties":
+                            {
+                              "seen":
+                                {
+                                  "type": "array",
+                                  "items": { "type": "string" },
+                                },
+                            },
+                          "additionalProperties": false,
+                        },
+                    },
+                },
+            },
+          "4XX":
+            {
+              "description": "Refused: not logged in (401, no body), no voice header (403), a bad request (400), unknown (404), a conflict (409).",
+              "content":
+                {
+                  "application/json":
+                    {
+                      "schema":
+                        {
+                          "type": "object",
+                          "required": ["error"],
+                          "properties": { "error": { "type": "string" } },
+                          "additionalProperties": false,
+                        },
+                    },
+                },
+            },
+          "5XX":
+            {
+              "description": "Too many jobs run now (503), or the configuration failed.",
+              "content":
+                {
+                  "application/json":
+                    {
+                      "schema":
+                        {
+                          "type": "object",
+                          "required": ["error"],
+                          "properties": { "error": { "type": "string" } },
+                          "additionalProperties": false,
+                        },
+                    },
+                },
+            },
+        }
+  /api/voice/companion/proactive/run:
+    post:
+      summary: "Starts the companion's brief or a look around now (voice header; {kind: brief|sweep}): its entry"
+      x-status: typed
+      responses:
+        {
+          "200":
+            {
+              "description": "OK",
+              "content":
+                {
+                  "application/json":
+                    {
+                      "schema":
+                        {
+                          "type": "object",
+                          "required": ["entry"],
+                          "properties":
+                            {
+                              "entry":
+                                {
+                                  "type": "object",
+                                  "required":
+                                    [
+                                      "id",
+                                      "kind",
+                                      "job",
+                                      "label",
+                                      "at",
+                                      "status",
+                                      "seen",
+                                    ],
+                                  "properties":
+                                    {
+                                      "id": { "type": "string" },
+                                      "kind":
+                                        { "enum": ["brief", "sweep", "board"] },
+                                      "job": { "type": "string" },
+                                      "label": { "type": "string" },
+                                      "at": { "type": "integer" },
+                                      "status":
+                                        {
+                                          "enum":
+                                            [
+                                              "running",
+                                              "done",
+                                              "failed",
+                                              "quiet",
+                                            ],
+                                        },
+                                      "spoken": { "type": "string" },
+                                      "answer": { "type": "string" },
+                                      "error": { "type": "string" },
+                                      "held": { "type": "string" },
+                                      "seen": { "type": "boolean" },
+                                    },
+                                  "additionalProperties": false,
+                                },
+                            },
+                          "additionalProperties": false,
+                        },
+                    },
+                },
+            },
+          "4XX":
+            {
+              "description": "Refused: not logged in (401, no body), no voice header (403), a bad request (400), unknown (404), a conflict (409).",
+              "content":
+                {
+                  "application/json":
+                    {
+                      "schema":
+                        {
+                          "type": "object",
+                          "required": ["error"],
+                          "properties": { "error": { "type": "string" } },
+                          "additionalProperties": false,
+                        },
+                    },
+                },
+            },
+          "5XX":
+            {
+              "description": "Too many jobs run now (503), or the configuration failed.",
               "content":
                 {
                   "application/json":
@@ -2630,6 +3113,8 @@ paths:
                                                 "question":
                                                   { "type": "string" },
                                                 "tool": { "type": "boolean" },
+                                                "proactive":
+                                                  { "type": "boolean" },
                                                 "spoken": { "type": "string" },
                                                 "answer": { "type": "string" },
                                                 "sources": { "type": "array" },
@@ -2671,6 +3156,7 @@ paths:
                                     "task": { "type": "string" },
                                     "question": { "type": "string" },
                                     "tool": { "type": "boolean" },
+                                    "proactive": { "type": "boolean" },
                                     "spoken": { "type": "string" },
                                     "answer": { "type": "string" },
                                     "sources": { "type": "array" },

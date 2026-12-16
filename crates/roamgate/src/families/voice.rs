@@ -9,8 +9,8 @@
 //! ([`super::voice_socket`], sent by the front on the channel). What the
 //! companion needs of the other families comes by reverse call: the
 //! sessions its errands go to (`voice.errand_read`, `voice.errand_prompt`,
-//! `voice.errand_status`), the Work board's user tools and states
-//! (`voice.work_tool`, `voice.work_states`) and a new login for a
+//! `voice.errand_status`), the Work board's user tools, states and items
+//! (`voice.work_tool`, `voice.work_states`, `voice.work_items`) and a new login for a
 //! handed-off call (`voice.session_cookie`, the front's).
 //!
 //! One helper at a time: the family starts its helper, watches and
@@ -27,6 +27,7 @@ use roamgate_channel::family::{CoreFamily, FamilyContext};
 use roamgate_channel::peer::{BodyReceiver, BoxFuture, HttpRequest, HttpResponse, IncomingCall};
 use roamgate_channel::protocol::RpcError;
 use roamgate_voice_server::call_marker::{CallMarker, call_file};
+use roamgate_voice_server::companion::agent::CompanionAgentConfig;
 use roamgate_voice_server::companion::answers::answers_dir;
 use roamgate_voice_server::companion::claude::{ClaudeCommand, ResolveCommand};
 use roamgate_voice_server::companion::errands::{
@@ -39,6 +40,9 @@ use roamgate_voice_server::companion::memory::{
 };
 use roamgate_voice_server::companion::memory_files::{
     CompanionMemoryFiles, companion_memories_dir,
+};
+use roamgate_voice_server::companion::proactive::{
+    BoardItem, Proactive, ProactiveDeps, ProactiveWatch, proactive_file, system_zone,
 };
 use roamgate_voice_server::companion::research::{ConfiguredResearch, ReadConfig};
 use roamgate_voice_server::companion::router::ConfiguredRouter;
@@ -269,6 +273,30 @@ impl VoiceWorkBoard for ReverseBoard {
         });
         self.states.lock().unwrap().clone()
     }
+
+    fn declare(&self, project: &str) -> FutureBox<'static, Result<(), String>> {
+        let cx = self.cx.clone();
+        let args =
+            json!({"params": roamgate_voice_server::companion::tools::life_project(project)});
+        async move {
+            cx.reverse("voice.work_project", args)
+                .await
+                .map(|_| ())
+                .map_err(|error| error.message)
+        }
+        .boxed()
+    }
+
+    fn items(&self) -> FutureBox<'static, Option<Vec<Value>>> {
+        let cx = self.cx.clone();
+        async move {
+            match cx.reverse("voice.work_items", json!({})).await {
+                Ok(Value::Array(items)) => Some(items),
+                _ => None,
+            }
+        }
+        .boxed()
+    }
 }
 
 /// The voice server the family serves.
@@ -289,6 +317,9 @@ struct VoiceServer {
     waiting: Arc<WaitingAnswers>,
     taste: VoiceTaste,
     watch: Mutex<Option<LowGpuWatch>>,
+    /// The companion on its own, and its loop while the family serves.
+    proactive: Proactive,
+    proactive_watch: Mutex<Option<ProactiveWatch>>,
     /// The browser sockets the Rust front gives the core.
     sockets: Arc<VoiceSockets>,
 }
@@ -386,6 +417,7 @@ impl VoiceServer {
             cx: cx.clone(),
             states: board_states,
         });
+        let items_board = board.clone();
         let tools = ConfiguredTools::spawning(
             read.clone(),
             command.clone(),
@@ -401,6 +433,51 @@ impl VoiceServer {
                 ..ToolsSetup::default()
             },
         );
+        let proactive = Proactive::new(ProactiveDeps {
+            agent: {
+                let (read, tools, data) = (read.clone(), tools.clone(), data.clone());
+                Arc::new(move || {
+                    tools.get()?;
+                    let config = read().ok()?;
+                    let agent =
+                        CompanionAgentConfig::from_value(config.get("companion_agent"), &data);
+                    agent.enabled.then_some(agent)
+                })
+            },
+            tools: {
+                let tools = tools.clone();
+                Arc::new(move || tools.get())
+            },
+            items: Arc::new(move || {
+                let read = items_board.items();
+                async move {
+                    read.await
+                        .map(|items| items.iter().filter_map(BoardItem::from_json).collect())
+                }
+                .boxed()
+            }),
+            notify: {
+                let cx = cx.clone();
+                Arc::new(move |title: &str, body: &str| {
+                    super::standalone::work::publish_notification(
+                        &cx,
+                        json!({
+                            "kind": "done",
+                            "paneId": "voice:companion",
+                            "agent": "Companion",
+                            "workspaceLabel": "Companion",
+                            "title": title,
+                            "body": body,
+                        }),
+                        json!({"path": "/#roamgate-companion=today"}),
+                        None,
+                    );
+                })
+            },
+            clock: clock.clone(),
+            zone: system_zone(),
+            file: Some(proactive_file(&data)),
+        });
         let jobs = {
             let (research, tools, clock) = (research.clone(), tools.clone(), clock.clone());
             Arc::new(move || {
@@ -555,6 +632,7 @@ impl VoiceServer {
                 memory: Some(Arc::new(memory.clone())),
                 memory_files: Some(files.clone()),
                 waiting: Some(waiting.clone()),
+                proactive: Some(proactive.clone()),
                 speakers: Some(Arc::new(helper.clone())),
                 light_voice: light,
                 causes,
@@ -653,6 +731,8 @@ impl VoiceServer {
             waiting,
             taste,
             watch: Mutex::new(None),
+            proactive,
+            proactive_watch: Mutex::new(None),
             sockets,
         }
     }
@@ -690,11 +770,13 @@ impl VoiceServer {
 
     fn start(&self) {
         *self.watch.lock().unwrap() = Some(self.low_gpu.watch(LOW_GPU_WATCH_MS));
+        *self.proactive_watch.lock().unwrap() = Some(self.proactive.watch());
     }
 
     fn stop(&self) {
         self.sockets.close_all();
         self.watch.lock().unwrap().take();
+        self.proactive_watch.lock().unwrap().take();
         self.helper.stop();
         self.tools.tools().stop();
         if let Some(research) = self.research.get() {

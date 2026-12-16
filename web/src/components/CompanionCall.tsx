@@ -12,6 +12,7 @@ import { answerAgentPrompt, useReviewState } from "../review";
 import { setPaneView } from "../paneView";
 import { store } from "../store";
 import { shownSession } from "../companionText";
+import { watchProactive } from "../companionProactive";
 import {
   answerPromptByVoice,
   questionFromPermission,
@@ -37,6 +38,8 @@ const NO_ENTRIES: readonly HistoryEntry[] = [];
  */
 export function CompanionCall() {
   const call = useSyncExternalStore(subscribeCompanionCall, companionCallState);
+  // On a call, what it did on its own is said as it comes.
+  useEffect(() => (call.open ? watchProactive() : undefined), [call.open]);
   const review = useReviewState();
   const promptsRef = useRef(review.prompts);
   promptsRef.current = review.prompts;

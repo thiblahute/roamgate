@@ -142,6 +142,41 @@ pub(super) const TARGETS: &[(&str, Target)] = &[
             ))
         })
     }),
+    ("voice.work_project", |_, cx, args| {
+        Box::pin(async move {
+            // The companion's own board, declared by its first item.
+            let params = args.get("params").cloned().unwrap_or(Value::Null);
+            call(
+                &cx,
+                "internal.work.tool",
+                json!({"tool": "work_project", "params": params, "caller": "Companion", "by": "user"}),
+            )
+            .await?;
+            Ok(json!({"ok": true}))
+        })
+    }),
+    ("voice.work_items", |_, _, _| {
+        Box::pin(async move {
+            // Every item as the work family last wrote it (read only), for
+            // the companion's proactive look.
+            let env = roamgate_base::env::ProcessEnv;
+            let root = roamgate_base::paths::DataContext::from_env(&env).data_root();
+            let store = roamgate_work::store::WorkStore::open(
+                &roamgate_work::store::work_directory(&env, &root),
+                roamgate_work::store::StoreWrites::Memory,
+                Arc::new(roamgate_work::store::NoHistory),
+                Arc::new(String::new),
+            )
+            .map_err(|error| RpcError::new(error.message))?;
+            Ok(Value::Array(
+                store
+                    .items()
+                    .iter()
+                    .map(roamgate_voice_server::companion::tools::board_item_json)
+                    .collect(),
+            ))
+        })
+    }),
     ("voice.session_cookie", |_, cx, _| {
         Box::pin(async move {
             let cookie = cx

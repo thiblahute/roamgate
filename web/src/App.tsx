@@ -53,7 +53,12 @@ import {
   type ReviewAnnotation,
 } from "./annotations";
 import { roamgateLocalStorage, subscribeLocalStorage } from "./browserStorage";
-import { askCompanion, callCompanion } from "./companionCallOpen";
+import {
+  askCompanion,
+  callCompanion,
+  openCompanionToday,
+} from "./companionCallOpen";
+import { watchCompanionHash } from "./companionProactive";
 import { handleActivityShortcut } from "./activityTimelineOpen";
 import { handleUsageShortcut } from "./usageViewOpen";
 import { UsageChip } from "./components/UsageChip";
@@ -3018,6 +3023,8 @@ export default function App() {
   useEffect(() => startReviewClient(), []);
   // A notification's link to a work item opens the board on it.
   useEffect(() => watchWorkHash(), []);
+  // The companion's notification opens its conversation on Today.
+  useEffect(() => watchCompanionHash(() => openCompanionToday()), []);
   // A link to a review's comment opens the review there, on this
   // connection.
   useEffect(() => {
