@@ -9,6 +9,7 @@ pub mod claude_driver;
 pub mod context;
 pub mod driver;
 pub mod errors;
+pub mod harness_driver;
 mod native;
 mod paging;
 pub mod ranger_driver;

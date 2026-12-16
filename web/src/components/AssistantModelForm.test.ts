@@ -548,7 +548,7 @@ async function registerDomTests() {
     ).toContain("Could not switch");
     await fixture.select("Credential source", "pi");
     expect(fixture.button("Credential source").textContent).toContain(
-      "Shared Pi credentials",
+      "The pi coding agent's",
     );
     expect(fixture.clientState.snapshot!.config).toEqual({
       ...initial.config,

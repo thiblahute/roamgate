@@ -1,0 +1,28 @@
+[package]
+name = "roamgate-harness"
+version = "0.0.0"
+description = "The agent harness Ranger and the voice companion's full agent run on: Claude Code, or maki or AGY over ACP (conversation mode's shared codec), each given its caller's tools over MCP, with every call it asks about decided by its caller's policy"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+roamgate-agent-client = { path = "../roamgate-agent-client" }
+roamgate-agents = { path = "../roamgate-agents" }
+roamgate-agy = { path = "../roamgate-agy" }
+roamgate-claude = { path = "../roamgate-claude" }
+roamgate-conversation = { path = "../roamgate-conversation" }
+roamgate-maki = { path = "../roamgate-maki" }
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+tokio = { version = "1", features = ["macros", "process", "rt", "sync", "time"] }
+tokio-util = "0.7"
+toml = "0.9"
+tracing = "0.1"
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { version = "1", features = ["full", "test-util"] }

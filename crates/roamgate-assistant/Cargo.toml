@@ -21,6 +21,7 @@ roamgate-archive = { path = "../roamgate-archive" }
 roamgate-base = { path = "../roamgate-base" }
 roamgate-claude = { path = "../roamgate-claude" }
 roamgate-connections = { path = "../roamgate-connections" }
+roamgate-harness = { path = "../roamgate-harness" }
 roamgate-review = { path = "../roamgate-review" }
 roamgate-workspace = { path = "../roamgate-workspace" }
 rusqlite = { version = "0.43", features = ["bundled"] }
