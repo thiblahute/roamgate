@@ -29,6 +29,14 @@ export type ProactiveEntry = {
   seen: boolean;
   /** The user marked it complete. */
   resolved?: boolean;
+  /** What it is about, as a stable key: one card per subject. */
+  subject?: string;
+  /** The updates its card had since: later runs that changed something. */
+  updates?: number;
+  /** When its card was last updated. */
+  updated?: number;
+  /** A later run about a card's subject: the card it went into. */
+  into?: string;
 };
 
 export type DayFacts = {

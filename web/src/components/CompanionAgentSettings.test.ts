@@ -62,6 +62,7 @@ describe("companion agent settings", () => {
       board: "home",
       brief: "",
       sweep: "30",
+      boardEvery: "120",
       quietFrom: "",
       quietTo: "",
       sources: { ...defaults.proactive.sources, mail: false },
@@ -72,6 +73,7 @@ describe("companion agent settings", () => {
       proactive: {
         brief: false,
         sweep_minutes: 30,
+        board_minutes: 120,
         quiet: false,
         sources: { mail: false },
         personal_boards: ["family", "home"],

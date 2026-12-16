@@ -34,6 +34,7 @@ fn the_settings_have_their_defaults_and_false_turns_them_off() {
     assert!(config.enabled);
     assert_eq!(config.brief, day_time("07:30"));
     assert_eq!(config.sweep_minutes, 60);
+    assert_eq!(config.board_minutes, 60);
     assert_eq!(config.quiet, day_time("22:00").zip(day_time("07:00")));
     assert!(config.sources.mail && config.sources.boards);
     assert!(config.personal_boards.is_empty());
@@ -41,12 +42,14 @@ fn the_settings_have_their_defaults_and_false_turns_them_off() {
     let set = ProactiveConfig::from_value(Some(&json!({
         "brief": false,
         "sweep_minutes": 30,
+        "board_minutes": 120,
         "quiet": {"from": "23:30", "to": "06:15"},
         "sources": {"ci": true, "sessions": true, "mail": false},
         "personal_boards": ["family", " ", "home"],
     })));
     assert_eq!(set.brief, None);
     assert_eq!(set.sweep_minutes, 30);
+    assert_eq!(set.board_minutes, 120);
     assert_eq!(set.quiet, day_time("23:30").zip(day_time("06:15")));
     assert!(!set.sources.mail && set.sources.calendar);
     assert_eq!(set.personal_boards, vec!["family", "home"]);
@@ -58,6 +61,7 @@ fn the_settings_have_their_defaults_and_false_turns_them_off() {
             "enabled": true,
             "brief": false,
             "sweep_minutes": 30,
+            "board_minutes": 120,
             "quiet": {"from": "23:30", "to": "06:15"},
             "sources": {"mail": false, "calendar": true, "messages": true, "school": true, "boards": true},
             "personal_boards": ["family", "home"],
@@ -77,6 +81,10 @@ fn bad_settings_are_refused_with_why() {
         (json!({"nope": 1}), "proactive.nope is not a setting"),
         (json!({"brief": "25:00"}), "brief must be a time"),
         (json!({"sweep_minutes": 5}), "from 10 to 1440"),
+        (
+            json!({"board_minutes": 5}),
+            "board_minutes must be from 10 to 1440",
+        ),
         (json!({"quiet": {"from": "22:00"}}), "quiet must be"),
         (json!({"sources": {"fax": true}}), "fax is not a source"),
         (
@@ -221,13 +229,18 @@ fn an_item_newly_waiting_on_the_user_starts_a_board_job_batched() {
         due(&config, &mut schedule, at(10, 6), &zone(), Some(&gone)),
         vec![]
     );
+    // At most every board_minutes (an hour by default).
     assert_eq!(
         due(&config, &mut schedule, at(10, 16), &zone(), Some(&gone)),
+        vec![]
+    );
+    assert_eq!(
+        due(&config, &mut schedule, at(11, 1), &zone(), Some(&gone)),
         vec![Trigger::Board(vec![item("e", "you")])]
     );
     // Not read this time: nothing changes.
     assert_eq!(
-        due(&config, &mut schedule, at(11, 0), &zone(), None),
+        due(&config, &mut schedule, at(11, 30), &zone(), None),
         vec![]
     );
     // Off when the boards are not a source.
@@ -251,7 +264,14 @@ fn an_item_newly_waiting_on_the_user_starts_a_board_job_batched() {
 #[test]
 fn each_request_says_its_sources_its_board_and_how_to_report() {
     let config = ProactiveConfig::default();
-    let brief = request(&Trigger::Brief, &config, "life", "2026-12-16", None);
+    let brief = request(
+        &Trigger::Brief,
+        &config,
+        "life",
+        "2026-12-16",
+        None,
+        &Known::default(),
+    );
     assert!(brief.contains("morning brief for 2026-12-16"));
     assert!(brief.contains("day/2026-12-16.json"));
     assert!(brief.contains("School (Pronote)"));
@@ -264,6 +284,7 @@ fn each_request_says_its_sources_its_board_and_how_to_report() {
         "life",
         "2026-12-16",
         Some("Wednesday 10:00"),
+        &Known::default(),
     );
     assert!(sweep.contains("since Wednesday 10:00"));
     assert!(sweep.contains("proactive/seen.md"));
@@ -277,6 +298,7 @@ fn each_request_says_its_sources_its_board_and_how_to_report() {
         "life",
         "2026-12-16",
         None,
+        &Known::default(),
     );
     assert!(board.contains("- Item b (project roamgate, item b): Choose the audio"));
     assert!(board.contains("never answer, comment on or change them yourself"));
@@ -323,6 +345,10 @@ fn nothing_to_tell_is_quiet_and_only_briefs_and_sweeps_notify() {
         how: None,
         seen: false,
         resolved: false,
+        subject: None,
+        updates: 0,
+        updated: None,
+        into: None,
     };
     assert_eq!(
         notice(&entry),
@@ -374,6 +400,10 @@ fn the_file_comes_back_and_a_job_running_there_ended_with_the_server() {
             how: None,
             seen: false,
             resolved: false,
+            subject: None,
+            updates: 0,
+            updated: None,
+            into: None,
         }],
         brief: Some(Brief {
             day: "2026-12-16".into(),
@@ -382,6 +412,7 @@ fn the_file_comes_back_and_a_job_running_there_ended_with_the_server() {
             answer: "## Today".into(),
             facts: Some(json!({"calendar": []})),
         }),
+        subjects: Default::default(),
     };
     let back = Kept::from_json(&kept.to_json());
     assert_eq!(back.schedule, kept.schedule);
@@ -428,6 +459,7 @@ fn job(status: ResearchStatus, spoken: &str) -> ToolJob {
         spoken: Some(spoken.into()),
         answer: Some("## The day".into()),
         title: None,
+        subject: None,
         sources: None,
         error: None,
         held: None,
@@ -459,6 +491,10 @@ fn running(proactive: &Proactive, id: &str, kind: &str) {
             how: None,
             seen: false,
             resolved: false,
+            subject: None,
+            updates: 0,
+            updated: None,
+            into: None,
         })
     });
 }
@@ -662,14 +698,28 @@ fn only_personal_boards_and_no_code_work_reach_the_loop() {
             .contains("must be a list of board names")
     );
     let config = ProactiveConfig::from_value(Some(&json!({"personal_boards": ["home"]})));
-    let asked = request(&Trigger::Sweep, &config, "life", "2026-12-16", None);
+    let asked = request(
+        &Trigger::Sweep,
+        &config,
+        "life",
+        "2026-12-16",
+        None,
+        &Known::default(),
+    );
     assert!(asked.starts_with("You are the user's personal assistant"));
     assert!(asked.contains("stay out of them, never make a task"));
     assert!(asked.contains("personal boards (projects \"life\", \"home\")"));
     assert!(asked.contains("Every other board is the user's work"));
     assert!(!asked.contains("Agent sessions") && !asked.contains("CI:"));
     assert!(asked.contains("Also give \"title\""));
-    let brief = request(&Trigger::Brief, &config, "life", "2026-12-16", None);
+    let brief = request(
+        &Trigger::Brief,
+        &config,
+        "life",
+        "2026-12-16",
+        None,
+        &Known::default(),
+    );
     assert!(brief.contains("only how many items wait on the user there"));
     let prompt = crate::companion::tools::AGENT_SYSTEM_PROMPT;
     assert!(prompt.contains("never make a task, a reminder or a board item about code"));
@@ -705,6 +755,10 @@ fn older_code_runs_are_kept_but_not_listed() {
         how: how.map(str::to_owned),
         seen: false,
         resolved: false,
+        subject: None,
+        updates: 0,
+        updated: None,
+        into: None,
     };
     let personal = Some(("life", &config));
     assert!(!personal_entry(&entry("sessions", None), personal));
@@ -737,4 +791,170 @@ fn a_job_on_its_own_reports_in_the_language_the_user_last_used() {
     assert!(prompt.contains("in the language of the request"));
     assert!(prompt.contains("This is the one exception the user chose for you, their companion, to their rule to always respond in English"));
     assert!(prompt.contains("never for you"));
+}
+
+fn about(spoken: &str, subject: &str) -> ToolJob {
+    ToolJob {
+        title: Some("Answer Ina".into()),
+        subject: Some(subject.into()),
+        ..job(ResearchStatus::Done, spoken)
+    }
+}
+
+#[test]
+fn one_card_per_subject_updated_only_when_something_changed() {
+    let told = Arc::new(Mutex::new(Vec::new()));
+    let proactive = loop_with(Arc::new(TestClock::new(at(9, 0))), told.clone());
+    running(&proactive, "p1", "sweep");
+    proactive.finish(
+        "p1",
+        &about("Ina asks about Saturday.", "Mail  Ina: Saturday"),
+        None,
+        None,
+    );
+    // The same subject, the same words: no update, nothing told.
+    running(&proactive, "p2", "sweep");
+    proactive.finish(
+        "p2",
+        &about("ina asks about  Saturday.", "mail ina: saturday"),
+        None,
+        None,
+    );
+    // Something changed: the card is updated and told under its id.
+    running(&proactive, "p3", "sweep");
+    proactive.finish(
+        "p3",
+        &about("Ina now asks for Sunday.", "mail ina: saturday"),
+        None,
+        None,
+    );
+    let entries = proactive.entries();
+    let cards = entries
+        .iter()
+        .filter(|e| e.status == "done")
+        .collect::<Vec<_>>();
+    assert_eq!(cards.len(), 1);
+    assert_eq!(cards[0].id, "p1");
+    assert_eq!(cards[0].subject.as_deref(), Some("mail ina: saturday"));
+    assert_eq!(cards[0].spoken.as_deref(), Some("Ina now asks for Sunday."));
+    assert_eq!(cards[0].updates, 1);
+    assert_eq!(cards[0].updated, Some(at(9, 0)));
+    assert!(!cards[0].seen);
+    for id in ["p2", "p3"] {
+        let run = entries.iter().find(|e| e.id == id).unwrap();
+        assert_eq!(run.status, "quiet");
+        assert_eq!(run.into.as_deref(), Some("p1"));
+    }
+    assert_eq!(
+        told.lock()
+            .unwrap()
+            .iter()
+            .map(|(_, body)| body.as_str())
+            .collect::<Vec<_>>(),
+        vec!["Ina asks about Saturday.", "Ina now asks for Sunday."]
+    );
+    // Once the user resolved it, the subject makes a new card.
+    proactive.resolve(&["p1"], true);
+    running(&proactive, "p4", "sweep");
+    proactive.finish(
+        "p4",
+        &about("Ina wrote again.", "mail ina: saturday"),
+        None,
+        None,
+    );
+    let p4 = proactive
+        .entries()
+        .into_iter()
+        .find(|e| e.id == "p4")
+        .unwrap();
+    assert_eq!((p4.status.as_str(), p4.into), ("done", None));
+}
+
+#[test]
+fn a_quiet_run_makes_no_card() {
+    let told = Arc::new(Mutex::new(Vec::new()));
+    let proactive = loop_with(Arc::new(TestClock::new(at(9, 0))), told.clone());
+    running(&proactive, "p1", "sweep");
+    proactive.finish("p1", &about(NOTHING, "mail ina: saturday"), None, None);
+    let entry = &proactive.entries()[0];
+    assert_eq!(entry.status, "quiet");
+    assert!(entry.seen);
+    assert!(told.lock().unwrap().is_empty());
+    assert!(proactive.known("2026-12-16").cards.is_empty());
+}
+
+#[test]
+fn the_subject_index_is_kept_and_trimmed_with_its_cards() {
+    let mut kept = Kept::default();
+    kept.subjects.insert("item b".into(), "p1".into());
+    kept.subjects.insert("event dentist".into(), "p9".into());
+    let card = ProactiveEntry {
+        id: "p1".into(),
+        kind: "board".into(),
+        job: "t1".into(),
+        label: "Choose the audio".into(),
+        at: at(9, 0),
+        status: "done".into(),
+        spoken: Some("It waits on you.".into()),
+        answer: None,
+        error: None,
+        held: None,
+        how: None,
+        seen: true,
+        resolved: false,
+        subject: Some("item b".into()),
+        updates: 2,
+        updated: Some(at(10, 0)),
+        into: None,
+    };
+    kept.entries.push(card.clone());
+    let back = Kept::from_json(&kept.to_json());
+    assert_eq!(back.subjects, kept.subjects);
+    assert_eq!(back.entries[0], card);
+    // A subject whose card is gone or resolved leaves the index.
+    let mut trimmed = back;
+    trimmed.trim(at(10, 0));
+    assert_eq!(trimmed.subjects.keys().collect::<Vec<_>>(), vec!["item b"]);
+    trimmed.entries[0].resolved = true;
+    trimmed.trim(at(10, 0));
+    assert!(trimmed.subjects.is_empty());
+}
+
+#[test]
+fn a_job_is_told_its_open_cards_and_todays_brief_but_the_brief_is_not() {
+    let proactive = loop_with(Arc::new(TestClock::new(at(9, 0))), Default::default());
+    running(&proactive, "p0", "brief");
+    proactive.finish(
+        "p0",
+        &job(ResearchStatus::Done, "A dentist at nine."),
+        Some("2026-12-16".into()),
+        None,
+    );
+    running(&proactive, "p1", "sweep");
+    proactive.finish(
+        "p1",
+        &about("Ina asks about Saturday.", "mail ina: saturday"),
+        None,
+        None,
+    );
+    let known = proactive.known("2026-12-16");
+    assert_eq!(
+        known.cards,
+        vec![(
+            "mail ina: saturday".to_owned(),
+            "Answer Ina".to_owned(),
+            "Ina asks about Saturday.".to_owned()
+        )]
+    );
+    assert_eq!(known.brief.as_deref(), Some("## The day"));
+    assert_eq!(proactive.known("2026-12-17").brief, None);
+    let config = ProactiveConfig::default();
+    let sweep = request(&Trigger::Sweep, &config, "life", "2026-12-16", None, &known);
+    assert!(sweep.contains("Today's morning brief already told the user"));
+    assert!(
+        sweep.contains("- subject \"mail ina: saturday\": Answer Ina: Ina asks about Saturday.")
+    );
+    let brief = request(&Trigger::Brief, &config, "life", "2026-12-16", None, &known);
+    assert!(!brief.contains("morning brief already told"));
+    assert!(brief.contains("Already on the user's task cards"));
 }

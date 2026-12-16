@@ -6,6 +6,27 @@ version with the inventory digest the check computes (`inventory: <sha256>`,
 also in `contract.json`), what changed, and the family it concerns, so the
 Rust owner of that family can take it over.
 
+## 1.144
+
+inventory: 13585b1fffb71653ad8f6794db246b454657c031549014fa32e083a4fd61b5c2
+
+The companion keeps one task card per subject. Family: voice.
+
+- voice.json `companion_agent.proactive.board_minutes` (10 to 1440, 60 by
+  default): board events of the personal boards come at most that often
+  (they came every 15 minutes); GET/POST /api/voice/companion-agent carry
+  it in `settings` and `defaults`, and refuse another value with why.
+- A proactive job gives `subject`, a stable key of what it is about; the
+  tool job carries it (`subject` in GET `/api/voice/tools`). A run is told
+  the open cards (subject, title, last words) and today's brief, the one
+  daily summary (the brief is not told itself), and answers NOTHING when
+  nothing changed.
+- GET `/api/voice/companion/proactive` entries gain `subject`, `updates`,
+  `updated` and `into`: a later run about an open card's subject is no
+  card (status quiet, `into` the card); the card is updated, shown again
+  and told only when what it says or holds changed. companion-proactive.json
+  keeps `subjects` (subject to card id) across restarts.
+
 ## 1.143
 
 inventory: 13585b1fffb71653ad8f6794db246b454657c031549014fa32e083a4fd61b5c2

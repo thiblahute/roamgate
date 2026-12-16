@@ -296,6 +296,9 @@ pub struct ResearchResult {
     /// What it is about, in a few words, when the job gave one (the
     /// companion's own jobs do: their task's title).
     pub title: Option<String>,
+    /// What it is about, as a stable key ("item <id>", "mail <thread>",
+    /// "event <id>"), when the job gave one: one task card per subject.
+    pub subject: Option<String>,
 }
 
 static HTTP: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^https?://").unwrap());
@@ -352,8 +355,16 @@ pub fn parse_research_result(text: &str) -> ResearchResult {
         .map(spoken_text)
         .filter(|t| !t.is_empty())
         .map(|t| js::slice16(&t, 0, Some(120)));
+    let subject = parsed
+        .as_ref()
+        .and_then(|o| o.get("subject"))
+        .and_then(Value::as_str)
+        .map(js::trim)
+        .filter(|t| !t.is_empty())
+        .map(|t| js::slice16(t, 0, Some(120)));
     ResearchResult {
         title,
+        subject,
         answer: if answer.is_empty() {
             spoken.clone()
         } else {
