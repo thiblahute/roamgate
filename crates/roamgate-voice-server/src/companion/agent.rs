@@ -1294,7 +1294,10 @@ impl<'a> Policy<'a> {
         resolved(&path)
     }
 
+    /// In its home or scratch folders, compared as resolved as they are
+    /// (on Windows both in canonicalize's `\\?\` form).
     fn is_free(&self, path: &Path) -> bool {
+        let path = resolved(path);
         self.free.iter().any(|dir| path.starts_with(dir))
     }
 
