@@ -292,9 +292,7 @@ export function ConfigurationPage({
           <>
             <AgentAutoRenameSettings key={`auto-rename-${scope}`} />
             <AgyPluginSettings key={`AgyPluginSettings-${scope}`} />
-            <MakiIntegrationSettings
-              key={`MakiIntegrationSettings-${scope}`}
-            />
+            <MakiIntegrationSettings key={`MakiIntegrationSettings-${scope}`} />
             <ClaudeModSettings key={`ClaudeModSettings-${scope}`} />
             <ClaudeStartSettings key={`ClaudeStartSettings-${scope}`} />
             <ConversationIdleSettings
