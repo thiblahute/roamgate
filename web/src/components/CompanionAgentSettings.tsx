@@ -52,6 +52,8 @@ export type CompanionProactive = {
   /** "HH:MM", or false for no brief. */
   brief: string | false;
   sweep_minutes: number;
+  /** At most how often items of the personal boards are looked at. */
+  board_minutes?: number;
   quiet: { from: string; to: string } | false;
   sources: Record<SourceKey, boolean>;
   /** The user's other personal boards, besides its own; the rest are work. */
@@ -108,6 +110,8 @@ export type AgentDraft = {
   /** "" for no brief. */
   brief: string;
   sweep: string;
+  /** Minutes between looks at the personal boards' new items. */
+  boardEvery: string;
   /** Both "" for no quiet hours. */
   quietFrom: string;
   quietTo: string;
@@ -153,6 +157,7 @@ export function draftOf(settings: CompanionAgent): AgentDraft {
     proactive: settings.proactive.enabled,
     brief: settings.proactive.brief || "",
     sweep: String(settings.proactive.sweep_minutes),
+    boardEvery: String(settings.proactive.board_minutes ?? 60),
     quietFrom: settings.proactive.quiet ? settings.proactive.quiet.from : "",
     quietTo: settings.proactive.quiet ? settings.proactive.quiet.to : "",
     sources: { ...settings.proactive.sources },
@@ -172,6 +177,12 @@ export function proactiveBody(
   const sweep = Number(draft.sweep);
   if (Number.isInteger(sweep) && sweep !== defaults.sweep_minutes)
     body.sweep_minutes = sweep;
+  const boardEvery = Number(draft.boardEvery);
+  if (
+    Number.isInteger(boardEvery) &&
+    boardEvery !== (defaults.board_minutes ?? 60)
+  )
+    body.board_minutes = boardEvery;
   const quiet =
     draft.quietFrom.trim() && draft.quietTo.trim()
       ? { from: draft.quietFrom.trim(), to: draft.quietTo.trim() }
@@ -676,6 +687,21 @@ export function CompanionAgentSettings() {
                     value={draft.sweep}
                     disabled={disabled || !draft.proactive}
                     onChange={(event) => edit({ sweep: event.target.value })}
+                  />
+                </label>
+                <label className="form-field">
+                  <span>Personal boards at most every (minutes)</span>
+                  <input
+                    type="number"
+                    min={10}
+                    max={1440}
+                    value={draft.boardEvery}
+                    disabled={
+                      disabled || !draft.proactive || !draft.sources.boards
+                    }
+                    onChange={(event) =>
+                      edit({ boardEvery: event.target.value })
+                    }
                   />
                 </label>
                 <label className="form-field">

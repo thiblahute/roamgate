@@ -71,6 +71,24 @@ describe("the companion's tasks", () => {
       ["p:c", "working", "Working on it", 0],
       ["p:f", "done", "", 1],
     ]);
+    // One card per subject: its updates count, a run merged into it is no card.
+    const merged = proactiveTasks(
+      state([
+        run({
+          id: "g",
+          kind: "board",
+          subject: "item 7",
+          updates: 2,
+          updated: 9000,
+        }),
+        run({ id: "h", kind: "board", status: "quiet", into: "g" }),
+        run({ id: "i", kind: "board", subject: "item 7", into: "g" }),
+      ]),
+      [],
+    );
+    expect(merged.map((t) => [t.key, t.updates, t.at])).toEqual([
+      ["p:g", 3, 9000],
+    ]);
     // Answered here: no longer waiting on the user.
     const answered = proactiveTasks(
       state([run({ id: "b", kind: "board", held: "Send it" })]),

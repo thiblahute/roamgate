@@ -321,6 +321,7 @@ fn a_prose_answer_is_kept_its_first_sentences_said() {
             answer: "Lyon sera couvert demain. Il fera 9 degrés. Pas de pluie.".into(),
             sources: vec![],
             title: None,
+            subject: None,
         }
     );
     assert_eq!(research_step("not json"), None);

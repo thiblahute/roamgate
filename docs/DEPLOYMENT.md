@@ -2335,6 +2335,7 @@ With the agent on, it also works on its own, as `"proactive"` in
   "proactive": {
     "brief": "07:30",
     "sweep_minutes": 60,
+    "board_minutes": 60,
     "quiet": { "from": "22:00", "to": "07:00" },
     "sources": { "mail": true, "calendar": true, "messages": true,
                  "school": true, "boards": true },
@@ -2354,13 +2355,25 @@ With the agent on, it also works on its own, as `"proactive"` in
   home) and stays quiet when nothing is.
 - **Board events** (`sources.boards`): an item of its own board or of a
   board named in `personal_boards` that moves to For you is looked at, at
-  most every 15 minutes, out of the quiet hours, batched; the job may
+  most every `board_minutes` (10 to 1440, an hour by default), out of the
+  quiet hours, batched; the job may
   prepare what the item needs but never answers or changes it. Every other
   board is work: the companion leaves code, repositories, merge requests,
   CI and the agent sessions' work to the coding sessions, and the brief
   only counts what waits there. Older `sources.sessions` and `sources.ci`
   keys are accepted and ignored, and their past runs are kept but no
   longer listed.
+
+One card per subject: each job gives what its report is about as a stable
+key (`subject`: "item <id>", "mail <sender>: <thread>", "event <date>
+<title>"; a single board item's own id when it gives none) and is told the
+open cards' subjects and last words, and the day's brief, the one daily
+summary, so as never to repeat it (the brief itself is not). A later run
+about an open card's subject adds no card: the card is updated (its
+`updates` count grows, it is shown again) only when what it says or holds
+changed, and the run is kept quiet, folded into it (`into`); a run with
+nothing to tell makes no card. The index of subjects to their card is kept
+in the state file across restarts, until the card is resolved or gone.
 
 The sources name what it reads with its MCP tools: mail, calendar,
 messages (WhatsApp, Matrix), school (Pronote) and the boards. Each run is a job of the agent like a front's, through

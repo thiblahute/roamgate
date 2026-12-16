@@ -1084,7 +1084,11 @@ Inspector state is scoped to each checkout; see
   anything waiting on you (**Needs input**, first and answered in one tap),
   the work and searches you gave it, each with its status (**Working on
   it**, **Needs input**, **Ready for review**), a one-line summary and how
-  many updates it gave. A task's page says what it is doing, its steps and
+  many updates it gave. Each subject has one card: a later look at the
+  same thing updates it only when something changed, and a look with
+  nothing new makes none; its morning brief is the day's one summary, and
+  personal boards are looked at at most hourly (**Preferences >
+  Companion**). A task's page says what it is doing, its steps and
   what came of it, and takes a message to steer it. Only you mark a task
   complete; it then moves to **Resolved**. Its morning brief and its looks
   around are under **Scheduled**, with **Pause**, **Run now** and **View

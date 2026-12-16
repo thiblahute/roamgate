@@ -1,0 +1,116 @@
+name: the companion keeps one card per subject, updated only when it changed
+family: voice
+description: >
+  A look around about something already on an open task card (the same
+  subject) adds no card: the card is updated, its count of updates grows
+  and it is shown again, only when what it says changed; a later run that
+  finds it unchanged is quiet, folded into the card, and tells nothing.
+  The subject index is kept in the state file.
+server:
+  env: { HTTPS_PROXY: "http://127.0.0.1:9", https_proxy: "http://127.0.0.1:9" }
+  files:
+    .config/roamgate/voice.json:
+      json:
+        helper: "${BIN}/roamgate-voice"
+        whisper_model: "${BIN}/roamgate-voice"
+        kokoro_model: "${BIN}/roamgate-voice"
+        kokoro_voices: "${BIN}/roamgate-voice"
+        front_model: parity-model
+        companion_mcp: { allow: [mcp__files] }
+        companion_agent:
+          {
+            proactive:
+              {
+                brief: false,
+                sweep_minutes: 0,
+                sources: { ci: true, sessions: true },
+                personal_boards: [home],
+              },
+          }
+    .config/roamgate/companion-proactive.json:
+      json:
+        entries:
+          - {
+              id: p1,
+              kind: sweep,
+              job: "",
+              label: Answer Ina,
+              at: 1767225000000,
+              status: done,
+              spoken: Ina asks about Saturday.,
+              seen: true,
+              subject: "mail ina: saturday",
+            }
+        subjects: { "mail ina: saturday": p1 }
+  fakes:
+    claude:
+      answers:
+        - match: 'subject "mail ina: saturday"'
+          turn:
+            - {
+                type: result,
+                subtype: success,
+                is_error: false,
+                result: '{"spoken":"Ina now asks for Sunday.","answer":"","title":"Answer Ina","subject":"Mail Ina: Saturday","sources":[]}',
+                session_id: "{{session_id}}",
+              }
+steps:
+  - login: {}
+  - http: POST /api/voice/companion/proactive/run
+    headers: { x-roamgate-voice: "1" }
+    body: { kind: sweep }
+    expect: { status: 200 }
+    save: { first: /json/entry/id, first_job: /json/entry/job }
+  - http: GET /api/voice/tools?job=${first_job}
+    retry: 15000
+    expect:
+      { status: 200, json: { status: done, subject: "Mail Ina: Saturday" } }
+  - advance: 2000
+  - http: GET /api/voice/companion/proactive
+    retry: 15000
+    expect:
+      {
+        status: 200,
+        json:
+          {
+            entries:
+              [
+                {
+                  id: p1,
+                  status: done,
+                  spoken: Ina now asks for Sunday.,
+                  updates: 1,
+                  seen: false,
+                },
+                { id: "${first}", status: quiet, into: p1, seen: true },
+              ],
+          },
+      }
+  # The same again: the card is unchanged and nothing is told.
+  - http: POST /api/voice/companion/proactive/run
+    headers: { x-roamgate-voice: "1" }
+    body: { kind: sweep }
+    expect: { status: 200 }
+    save: { second: /json/entry/id, second_job: /json/entry/job }
+  - http: GET /api/voice/tools?job=${second_job}
+    retry: 15000
+    expect: { status: 200, json: { status: done } }
+  - advance: 2000
+  - http: GET /api/voice/companion/proactive
+    retry: 15000
+    expect:
+      {
+        status: 200,
+        json:
+          {
+            entries:
+              [
+                { id: p1, updates: 1 },
+                { id: "${first}", into: p1 },
+                { id: "${second}", status: quiet, into: p1, seen: true },
+              ],
+          },
+      }
+  - assert_file:
+      path: .config/roamgate/companion-proactive.json
+      json: { subjects: { "mail ina: saturday": p1 } }
