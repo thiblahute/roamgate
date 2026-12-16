@@ -1,5 +1,6 @@
 import { createRoot, type Root } from "react-dom/client";
 import { startCompanionCall } from "../companionCall";
+import type { CompanionLinkView } from "../companionProactive";
 import { showCompanionCallOnPhone } from "../companionPhoneCall";
 import { isMobileLayout } from "../layoutPreferences";
 import { CompanionCall } from "./CompanionCall";
@@ -57,7 +58,7 @@ export function showCompanionPanel({
   view,
 }: {
   ask?: boolean;
-  view?: "today" | "conversation";
+  view?: CompanionLinkView;
 } = {}) {
   mount();
   if (ask) asks += 1;

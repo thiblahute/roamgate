@@ -249,7 +249,7 @@ if (process.env.ROAMGATE_APP_HISTORY_TEST !== "1") {
       await React.act(async () =>
         container
           .querySelector<HTMLButtonElement>(
-            '.mobile-workspace-tools [aria-label="Open Ranger"]',
+            '[aria-label="Workspace view switcher"] [aria-label="Open Ranger"]',
           )!
           .click(),
       );

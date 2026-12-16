@@ -41,8 +41,7 @@ export const SOURCES = [
   { key: "calendar", label: "Calendar" },
   { key: "messages", label: "Messages" },
   { key: "school", label: "School" },
-  { key: "boards", label: "Work boards" },
-  { key: "ci", label: "CI" },
+  { key: "boards", label: "Personal boards" },
 ] as const;
 
 export type SourceKey = (typeof SOURCES)[number]["key"];
@@ -55,6 +54,8 @@ export type CompanionProactive = {
   sweep_minutes: number;
   quiet: { from: string; to: string } | false;
   sources: Record<SourceKey, boolean>;
+  /** The user's other personal boards, besides its own; the rest are work. */
+  personal_boards?: string[];
 };
 
 /** voice.json's `companion_agent`, as the server reads it. */
@@ -111,6 +112,8 @@ export type AgentDraft = {
   quietFrom: string;
   quietTo: string;
   sources: Record<SourceKey, boolean>;
+  /** Its other personal boards, one per line. */
+  personalBoards: string;
 };
 
 export const EFFORTS = ["low", "medium", "high", "max"] as const;
@@ -153,6 +156,7 @@ export function draftOf(settings: CompanionAgent): AgentDraft {
     quietFrom: settings.proactive.quiet ? settings.proactive.quiet.from : "",
     quietTo: settings.proactive.quiet ? settings.proactive.quiet.to : "",
     sources: { ...settings.proactive.sources },
+    personalBoards: (settings.proactive.personal_boards ?? []).join("\n"),
   };
 }
 
@@ -184,6 +188,9 @@ export function proactiveBody(
     if (draft.sources[key] !== defaults.sources[key])
       sources[key] = draft.sources[key];
   if (Object.keys(sources).length) body.sources = sources;
+  const personal = lines(draft.personalBoards);
+  if (personal.join("\n") !== (defaults.personal_boards ?? []).join("\n"))
+    body.personal_boards = personal;
   return Object.keys(body).length ? body : null;
 }
 
@@ -716,6 +723,23 @@ export function CompanionAgentSettings() {
                   </label>
                 ))}
               </div>
+              <label className="form-field">
+                <span>
+                  Other personal boards, one per line (its own is personal;
+                  every other board is work, which it leaves to your coding
+                  sessions)
+                </span>
+                <textarea
+                  rows={2}
+                  value={draft.personalBoards}
+                  disabled={
+                    disabled || !draft.proactive || !draft.sources.boards
+                  }
+                  onChange={(event) =>
+                    edit({ personalBoards: event.target.value })
+                  }
+                />
+              </label>
               <div className="companion-agent-actions">
                 {(["brief", "sweep"] as const).map((kind) => (
                   <button

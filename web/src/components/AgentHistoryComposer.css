@@ -498,6 +498,40 @@
   background: transparent;
 }
 
+/* One rounded box (roundSend): Attach at its left, the round button (the
+   call, or Send once there is something to send) last at its right. */
+.agent-history-composer-field.is-round-send {
+  border-radius: 22px;
+}
+
+.agent-history-composer-inline.is-start {
+  right: auto;
+  left: 4px;
+}
+
+.agent-history-composer-field.has-start-attach :is(textarea, .cm-content) {
+  padding-left: 36px;
+}
+
+.agent-history-composer-field.is-round-send
+  .agent-history-composer-inline
+  :is(.agent-history-composer-call, .agent-history-composer-send) {
+  width: 28px;
+  min-width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-contrast);
+}
+
+.agent-history-composer-field.is-round-send
+  .agent-history-composer-send
+  .agent-history-composer-label {
+  display: none;
+}
+
 .agent-history-composer-inline .agent-history-composer-dictate.is-listening {
   border-color: var(--accent);
 }

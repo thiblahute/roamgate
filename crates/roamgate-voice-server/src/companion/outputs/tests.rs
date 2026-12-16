@@ -7,6 +7,8 @@ fn home() -> tempfile::TempDir {
     std::fs::create_dir_all(root.join(".claude")).unwrap();
     std::fs::write(root.join("day/2026-12-16.json"), r#"{"calendar": []}"#).unwrap();
     std::fs::write(root.join("draft.md"), "# A draft").unwrap();
+    std::fs::create_dir_all(root.join("proactive")).unwrap();
+    std::fs::write(root.join("proactive/seen.md"), "- seen").unwrap();
     std::fs::write(root.join(".secret"), "no").unwrap();
     std::fs::write(root.join(".claude/settings.json"), "{}").unwrap();
     std::fs::write(root.join("blob.bin"), [0xff, 0xfe, 0x00]).unwrap();
@@ -14,7 +16,7 @@ fn home() -> tempfile::TempDir {
 }
 
 #[test]
-fn the_homes_files_are_listed_but_not_the_hidden_ones() {
+fn the_homes_files_are_listed_but_not_the_hidden_ones_nor_its_notes() {
     let dir = home();
     let mut paths: Vec<String> = list(dir.path()).into_iter().map(|o| o.path).collect();
     paths.sort();

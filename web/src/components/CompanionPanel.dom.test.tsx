@@ -106,18 +106,19 @@ if (
 
     // Mute, next to Hang up: the microphone off, said so, and back.
     expect(panel.querySelector(".companion-panel-hang-up")).not.toBeNull();
-    expect(mute().textContent).toBe("Mute");
+    expect(mute().getAttribute("aria-label")).toBe("Mute");
     expect(mute().getAttribute("aria-pressed")).toBe("false");
     await act(async () => mute().click());
     expect(mutes).toBe(1);
-    expect(mute().textContent).toBe("Muted");
+    expect(mute().getAttribute("aria-label")).toBe("Unmute");
     expect(mute().getAttribute("aria-pressed")).toBe("true");
     expect(mute().classList.contains("is-muted")).toBe(true);
-    expect(panel.querySelector(".modal-head p")?.textContent).toContain(
-      "In a call, muted",
-    );
+    // Its state is on its mark, at the window's top: no header bar.
+    expect(
+      panel.querySelector(".companion-panel-mark-state")?.textContent,
+    ).toContain("muted");
     await act(async () => mute().click());
-    expect(mute().textContent).toBe("Mute");
+    expect(mute().getAttribute("aria-label")).toBe("Mute");
     expect(mute().getAttribute("aria-pressed")).toBe("false");
 
     // Opened at the newest; what comes is followed.
@@ -336,10 +337,14 @@ if (
       back = companion.companionTypedTurn();
     });
     expect(thinking()?.textContent).toBe("Companion is thinking...");
-    expect(panel.querySelector(".modal-head p")?.textContent).toBe("thinking");
+    expect(
+      panel.querySelector(".companion-panel-mark-state")?.textContent,
+    ).toBe("thinking");
     await act(async () => back());
     expect(thinking()).toBeNull();
-    expect(panel.querySelector(".modal-head p")?.textContent).toBe("idle");
+    expect(
+      panel.querySelector(".companion-panel-mark-state")?.textContent,
+    ).toBe("idle");
 
     // A call its tools hold: what it would do, and its buttons.
     const posted: unknown[] = [];
@@ -362,8 +367,11 @@ if (
         });
       });
       const entry = () => panel.querySelector(".companion-panel-web")!;
+      // One line: what it does, on what.
       const status = () =>
-        entry().querySelector(".companion-panel-status")?.textContent;
+        entry()
+          .querySelector(".companion-panel-job-line")
+          ?.textContent?.split(":")[0];
       const buttons = () => [
         ...entry().querySelectorAll<HTMLButtonElement>(
           ".companion-panel-held button",
@@ -405,8 +413,14 @@ if (
         return new Response(JSON.stringify({ epoch: 7 }), { status: 200 });
       }) as typeof fetch;
       try {
+        // In the window's menu, not a row of its own.
+        await act(async () =>
+          panel
+            .querySelector<HTMLButtonElement>(".companion-panel-menu-button")!
+            .click(),
+        );
         const startOver = () =>
-          panel.querySelector<HTMLButtonElement>(
+          document.querySelector<HTMLButtonElement>(
             ".companion-panel-start-over",
           )!;
         await act(async () => startOver().click());
@@ -744,7 +758,7 @@ if (
     }
   });
 
-  test("its window is laid out as Duet's: Chat first, then Tasks and Make, Today one tap away", async () => {
+  test("its window is laid out as Duet's: no header bar, icon tabs at its foot with Tasks' Needs input count, Today and Memories in its menu", async () => {
     await installBrowser();
     const React = await import("react");
     const { act } = React;
@@ -757,10 +771,29 @@ if (
     conversation.__resetConversationForTests();
     setVoiceFronting(true);
     const originalFetch = globalThis.fetch;
+    const held = {
+      enabled: true,
+      board: "life",
+      brief: null,
+      entries: [
+        {
+          id: "p1",
+          kind: "sweep",
+          job: "t1",
+          label: "Answer Ina",
+          at: 1,
+          status: "done",
+          held: "Send a message to Ina",
+          seen: true,
+        },
+      ],
+    };
     globalThis.fetch = (async (url: string) =>
       String(url).startsWith("/api/voice/conversation")
         ? new Response(JSON.stringify({ entries: [], more: false, last: 0 }))
-        : new Response("{}", { status: 404 })) as typeof fetch;
+        : String(url) === "/api/voice/companion/proactive"
+          ? new Response(JSON.stringify(held))
+          : new Response("{}", { status: 404 })) as typeof fetch;
     const host = document.createElement("div");
     document.body.append(host);
     const root = createRoot(host);
@@ -774,22 +807,56 @@ if (
           ...panel.querySelectorAll<HTMLButtonElement>(
             ".companion-panel-tabs button",
           ),
-        ].map((tab) => [tab.textContent, tab.getAttribute("aria-pressed")]);
+        ].map((tab) => [
+          tab.getAttribute("aria-label"),
+          tab.getAttribute("aria-pressed"),
+        ]);
       const tab = (label: string) =>
         [
           ...panel.querySelectorAll<HTMLButtonElement>(
             ".companion-panel-tabs button",
           ),
-        ].find((each) => each.textContent === label)!;
+        ].find((each) => each.getAttribute("aria-label")?.startsWith(label))!;
       const log = () =>
         panel
           .querySelector<HTMLElement>(".companion-panel-log")!
           .closest(".companion-panel-body") as HTMLElement;
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      });
+      // No header bar: a menu, its mark, close; the tabs last, at its foot.
+      expect(panel.querySelector(".modal-head")).toBeNull();
+      expect(
+        panel.querySelector(".companion-panel-mark-name")?.textContent,
+      ).toBe("Companion");
+      expect(
+        panel.lastElementChild?.classList.contains("companion-panel-tabs"),
+      ).toBe(true);
       expect(tabs()).toEqual([
         ["Chat", "true"],
-        ["Tasks", "false"],
+        ["Tasks, 1 needs input", "false"],
         ["Make", "false"],
       ]);
+      for (const each of ["Chat", "Tasks", "Make"]) {
+        expect(tab(each).querySelector("svg")).not.toBeNull();
+        expect(tab(each).title).toContain(each);
+      }
+      expect(
+        tab("Tasks").querySelector(".companion-panel-tab-badge")?.textContent,
+      ).toBe("1");
+      // Today and the memories are in its menu, not rows of the window.
+      expect(panel.querySelector(".companion-panel-memories")).toBeNull();
+      const menu = panel.querySelector<HTMLElement>(".companion-panel-menu")!;
+      expect(menu.hidden).toBe(true);
+      await act(async () =>
+        panel
+          .querySelector<HTMLButtonElement>(".companion-panel-menu-button")!
+          .click(),
+      );
+      expect(menu.hidden).toBe(false);
+      expect(
+        [...menu.querySelectorAll("button")].map((b) => b.textContent?.trim()),
+      ).toEqual(["Today", "Memories", "Start over", "Close"]);
       expect(log().hidden).toBe(false);
       expect(panel.querySelector(".companion-panel-composer")).not.toBeNull();
       await act(async () => tab("Tasks").click());

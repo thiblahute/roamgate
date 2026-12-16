@@ -362,28 +362,26 @@ function ScheduledCard({
   );
 }
 
+/** The companion's tasks as its window reads them, kept fresh while open. */
+export type CompanionTaskList = {
+  state: ProactiveState | null;
+  tasks: { open: CompanionTask[]; resolved: CompanionTask[] };
+  reload: () => void;
+};
+
 /**
- * The companion's work as Duet shows tasks: one list of what runs in the
- * background (its runs on its own, the work and searches it started),
- * Needs input first and answered in one tap, a page per task, the
- * scheduled brief and sweeps, its own board, and the tasks the user
- * marked complete under Resolved. Nothing when the companion's agent does
- * not run here.
+ * Its tasks: the runs on its own read from the server every few seconds
+ * while `active`, and the work and searches of this page's log. One list
+ * for the window: its Tasks view and its tab's Needs input count.
  */
-export function CompanionTasks({ active }: { active: boolean }) {
+export function useCompanionTaskList(active: boolean): CompanionTaskList {
   const [state, setState] = useState<ProactiveState | null>(null);
-  const [settings, setSettings] = useState<{
-    brief: string | false;
-    sweep_minutes: number;
-  } | null>(null);
-  const [selected, setSelected] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
   const call = useSyncExternalStore(subscribeCompanionCall, companionCallState);
   const conversation = useSyncExternalStore(
     subscribeConversation,
     conversationState,
   );
-  const { board } = useWorkBoard();
   const reload = useCallback(() => {
     void loadProactive().then(setState);
     setTick((n) => n + 1);
@@ -396,11 +394,6 @@ export function CompanionTasks({ active }: { active: boolean }) {
         if (live) setState(next);
       });
     load();
-    void loadAgentSettings()
-      .then((answer) => {
-        if (live) setSettings(answer.settings.proactive);
-      })
-      .catch(() => {});
     const timer = setInterval(load, TASKS_POLL_MS);
     const stop = watchConversation();
     return () => {
@@ -420,6 +413,41 @@ export function CompanionTasks({ active }: { active: boolean }) {
       ...logTasks(call.log, resolvedHere, jobs as Set<string>),
     ]);
   }, [state, conversation.entries, call.log, tick]);
+  return { state, tasks, reload };
+}
+
+/** How many of its tasks wait on the user (Needs input). */
+export function needsInputCount(list: CompanionTaskList): number {
+  return list.tasks.open.filter((task) => task.status === "input").length;
+}
+
+/**
+ * The companion's work as Duet shows tasks: one list of what runs in the
+ * background (its runs on its own, the work and searches it started),
+ * Needs input first and answered in one tap, a page per task, the
+ * scheduled brief and sweeps, its own board, and the tasks the user
+ * marked complete under Resolved. Nothing when the companion's agent does
+ * not run here.
+ */
+export function CompanionTasks({ list }: { list: CompanionTaskList }) {
+  const { state, tasks, reload } = list;
+  const [settings, setSettings] = useState<{
+    brief: string | false;
+    sweep_minutes: number;
+  } | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
+  const { board } = useWorkBoard();
+  useEffect(() => {
+    let live = true;
+    void loadAgentSettings()
+      .then((answer) => {
+        if (live) setSettings(answer.settings.proactive);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, []);
   if (!state) return null;
   const all = [...tasks.open, ...tasks.resolved];
   const task = all.find((each) => each.key === selected);

@@ -293,6 +293,9 @@ pub struct ResearchResult {
     pub spoken: String,
     pub answer: String,
     pub sources: Vec<ResearchSource>,
+    /// What it is about, in a few words, when the job gave one (the
+    /// companion's own jobs do: their task's title).
+    pub title: Option<String>,
 }
 
 static HTTP: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^https?://").unwrap());
@@ -342,7 +345,15 @@ pub fn parse_research_result(text: &str) -> ResearchResult {
         Some(spoken) if !js::trim(spoken).is_empty() => spoken_text(spoken),
         _ => first_sentences(&answer, 2),
     };
+    let title = parsed
+        .as_ref()
+        .and_then(|o| o.get("title"))
+        .and_then(Value::as_str)
+        .map(spoken_text)
+        .filter(|t| !t.is_empty())
+        .map(|t| js::slice16(&t, 0, Some(120)));
     ResearchResult {
+        title,
         answer: if answer.is_empty() {
             spoken.clone()
         } else {
