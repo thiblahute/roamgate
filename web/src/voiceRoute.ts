@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { voiceMessage } from "../../shared/voiceMessage";
 import { withAgentActivity } from "./agentOrder";
+import { PAGE_ID } from "./companionConversation";
 import type { State } from "./store";
 import type { Pane, Workspace } from "./types";
 import {
@@ -277,6 +278,7 @@ export async function routeSpeech(
         current,
         sessions,
         routes: KNOWN_ROUTES,
+        page: PAGE_ID,
         ...(context ? { context } : {}),
         ...(recent ? { recent } : {}),
         ...(skipped?.length ? { skipped } : {}),
@@ -377,7 +379,14 @@ export async function tellVoiceEvent(
     const response = await fetch("/api/voice/event", {
       method: "POST",
       headers: { ...VOICE_HEADERS, "content-type": "application/json" },
-      body: JSON.stringify({ event, current, sessions, context, ...about }),
+      body: JSON.stringify({
+        event,
+        current,
+        sessions,
+        context,
+        page: PAGE_ID,
+        ...about,
+      }),
     });
     if (!response.ok) return { reply: "" };
     const { reply, file } = (await response.json()) as {
@@ -476,7 +485,7 @@ export async function followErrand(
     let state: ErrandState;
     try {
       const response = await fetch(
-        `/api/voice/errand?job=${encodeURIComponent(job)}`,
+        `/api/voice/errand?job=${encodeURIComponent(job)}&page=${encodeURIComponent(PAGE_ID)}`,
       );
       if (!response.ok) return null;
       state = (await response.json()) as ErrandState;

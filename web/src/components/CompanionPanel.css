@@ -59,6 +59,12 @@
   font-size: 13px;
 }
 
+/* The part of the conversation before what is loaded. */
+.companion-panel-older {
+  display: flex;
+  justify-content: center;
+}
+
 .companion-panel-line {
   display: grid;
   grid-template-columns: auto auto 1fr;

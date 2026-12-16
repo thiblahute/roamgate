@@ -36,6 +36,7 @@ use tokio::sync::mpsc;
 use super::routes::{CompanionStatus, CurrentCall, call_music, music_route};
 use super::{Answer, AnswerBody, Request, StreamBody, decode_uri_component, needs_header};
 use crate::companion::answers::{MAX_ANSWER_CHARS, answer_for_front, default_answers_dir};
+use crate::companion::conversation::{Conversation, PAGE_ENTRIES};
 use crate::companion::errands::{ErrandAbout, ErrandState, VoiceErrands};
 use crate::companion::front::{
     CallFacts, EarlyReply, FrontEvent, FrontEventRequest, FrontReply, FrontTiming, FrontTurn,
@@ -201,6 +202,8 @@ pub struct CompanionOptions {
     /// The call the helper runs now.
     pub current_call: CurrentCall,
     pub memory: Option<Arc<dyn Memory>>,
+    /// The whole conversation, read back by its panel.
+    pub conversation: Option<Conversation>,
     /// Its long-term memory files, shown and deleted in its panel.
     pub memory_files: Option<CompanionMemoryFiles>,
     /// The jobs' answers nobody heard yet.
@@ -237,6 +240,7 @@ impl Default for CompanionOptions {
             tools: Arc::new(|| None),
             current_call: Arc::new(|| None),
             memory: None,
+            conversation: None,
             memory_files: None,
             waiting: None,
             proactive: None,
@@ -670,6 +674,9 @@ impl CompanionRoutes {
         if path.starts_with("/api/voice/companion/proactive") {
             return Some(self.proactive(request));
         }
+        if path == "/api/voice/conversation" {
+            return Some(self.conversation(request));
+        }
         Some(match (method, path) {
             ("POST", "/api/voice/companion/reset") => {
                 if !request.has_voice_header() {
@@ -755,7 +762,10 @@ impl CompanionRoutes {
                     && state.done
                     && let Some(answer) = state.answer.as_deref().filter(|a| !a.is_empty())
                 {
-                    memory.record(Note::new(MemoryKind::Answer, answer));
+                    let page = request.query_param("page");
+                    memory.record(
+                        Note::new(MemoryKind::Answer, answer).taken(page.as_deref(), "job"),
+                    );
                 }
                 match state {
                     Some(state) => Answer::json(200, state.to_json()),
@@ -786,8 +796,9 @@ impl CompanionRoutes {
         epoch
     }
 
-    /// Keeps what a turn did, for the next calls.
-    fn remember(&self, said: &str, route: &FrontReply) {
+    /// Keeps what a turn did, for the next calls; `page` took it, through
+    /// `channel`.
+    fn remember(&self, said: &str, route: &FrontReply, page: Option<&str>, channel: &'static str) {
         let Some(memory) = &self.0.memory else {
             return;
         };
@@ -795,12 +806,12 @@ impl CompanionRoutes {
         if to == "nobody" || to == "reset" {
             return;
         }
-        memory.record(Note::new(MemoryKind::Heard, said));
+        memory.record(Note::new(MemoryKind::Heard, said).taken(page, channel));
         if let Some(reply) = route.str("reply").filter(|r| !r.is_empty()) {
-            memory.record(Note::new(MemoryKind::Said, reply));
+            memory.record(Note::new(MemoryKind::Said, reply).taken(page, channel));
         }
         let note = |kind, text: &str, who: Option<&str>| {
-            let note = Note::new(kind, text);
+            let note = Note::new(kind, text).taken(page, channel);
             match who {
                 Some(who) => note.by(who),
                 None => note,
@@ -915,6 +926,30 @@ impl CompanionRoutes {
             }
             _ => Answer::empty(405),
         }
+    }
+
+    /// GET the whole conversation, a page at a time, oldest first: the
+    /// newest `limit` (100 by default, 500 at most), those before `before`
+    /// (a seq) going back, or those after `after` coming forward.
+    fn conversation(&self, request: &Request) -> Answer {
+        if request.method != "GET" {
+            return Answer::empty(405);
+        }
+        let Some(conversation) = &self.0.conversation else {
+            return not_found("The companion keeps no conversation here.");
+        };
+        let number = |key: &str| {
+            request
+                .query_param(key)
+                .and_then(|value| value.trim().parse::<u64>().ok())
+        };
+        let limit = number("limit").map_or(PAGE_ENTRIES, |n| n as usize);
+        Answer::json(
+            200,
+            conversation
+                .page(number("before"), number("after"), limit)
+                .to_json(),
+        )
     }
 
     /// What the companion did on its own: GET its entries (newest last),
@@ -1149,6 +1184,7 @@ impl CompanionRoutes {
         };
         let event = trimmed(body, "event", max);
         let agent = trimmed(body, "agent", 80);
+        let page = page_of(body);
         let current = body
             .and_then(|b| b.get("current"))
             .and_then(Value::as_str)
@@ -1192,8 +1228,15 @@ impl CompanionRoutes {
             })
             .await;
         if let Some(memory) = &self.0.memory {
+            let page = page.as_deref();
+            // Told on a call, or written in the conversation.
+            let channel = if (self.0.current_call)().is_some() {
+                "voice"
+            } else {
+                "typed"
+            };
             if kind == "answer" {
-                let note = Note::new(MemoryKind::Answer, given.clone());
+                let note = Note::new(MemoryKind::Answer, given.clone()).taken(page, channel);
                 memory.record(if agent.is_empty() {
                     note
                 } else {
@@ -1201,7 +1244,7 @@ impl CompanionRoutes {
                 });
             }
             if !reply.is_empty() {
-                memory.record(Note::new(MemoryKind::Said, reply.clone()));
+                memory.record(Note::new(MemoryKind::Said, reply.clone()).taken(page, channel));
             }
         }
         let front_ms = js::round(self.0.clock.monotonic() - started);
@@ -1464,7 +1507,8 @@ impl CompanionRoutes {
             ));
         }
         if fronting.is_some() && !forgetting {
-            self.remember(&as_said, &route);
+            let channel = if turn.typed { "typed" } else { "voice" };
+            self.remember(&as_said, &route, turn.page.as_deref(), channel);
         }
         let timed_out = timing.lock().unwrap().timed_out;
         if let (Some(mut tag), Some(speakers)) = (turn.tag.clone(), &self.0.speakers)
@@ -1585,6 +1629,8 @@ struct Turn {
     skipped: Vec<crate::companion::front::SkippedWords>,
     context: String,
     routes: Option<Value>,
+    /// The page that took the turn.
+    page: Option<String>,
 }
 
 impl Turn {
@@ -1640,10 +1686,16 @@ impl Turn {
             skipped,
             context: context_of(get("context")),
             routes: get("routes").cloned(),
+            page: page_of(body),
             fronting,
             routing,
         }
     }
+}
+
+/// The page a request names (`page`: a page load's id), kept short.
+fn page_of(body: Option<&Map<String, Value>>) -> Option<String> {
+    Some(trimmed(body, "page", 80)).filter(|page| !page.is_empty())
 }
 
 #[cfg(test)]

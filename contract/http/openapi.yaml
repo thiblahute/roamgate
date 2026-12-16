@@ -1878,9 +1878,104 @@ paths:
                 },
             },
         }
+  /api/voice/conversation:
+    get:
+      summary: "The assistant's whole conversation (every turn, channel and page, never compacted), a page at a time, oldest first: the newest ?limit= (100, 500 at most), or those ?before= a seq, or ?after= one"
+      x-status: typed
+      responses:
+        {
+          "200":
+            {
+              "description": "OK",
+              "content":
+                {
+                  "application/json":
+                    {
+                      "schema":
+                        {
+                          "type": "object",
+                          "required": ["entries", "more", "last"],
+                          "properties":
+                            {
+                              "entries":
+                                {
+                                  "type": "array",
+                                  "items":
+                                    {
+                                      "type": "object",
+                                      "required":
+                                        [
+                                          "seq",
+                                          "at",
+                                          "kind",
+                                          "speaker",
+                                          "text",
+                                        ],
+                                      "properties":
+                                        {
+                                          "seq": { "type": "integer" },
+                                          "at": { "type": "number" },
+                                          "kind":
+                                            {
+                                              "enum":
+                                                [
+                                                  "heard",
+                                                  "said",
+                                                  "work",
+                                                  "lookup",
+                                                  "answer",
+                                                  "proactive",
+                                                ],
+                                            },
+                                          "speaker": { "type": "string" },
+                                          "text": { "type": "string" },
+                                          "channel":
+                                            {
+                                              "enum":
+                                                [
+                                                  "voice",
+                                                  "typed",
+                                                  "chat",
+                                                  "app",
+                                                  "job",
+                                                ],
+                                            },
+                                          "who": { "type": "string" },
+                                          "page": { "type": "string" },
+                                          "ref": { "type": "string" },
+                                        },
+                                      "additionalProperties": false,
+                                    },
+                                },
+                              "more": { "type": "boolean" },
+                              "last": { "type": "integer" },
+                            },
+                          "additionalProperties": false,
+                        },
+                    },
+                },
+            },
+          "4XX":
+            {
+              "description": "Refused: not logged in (401, no body), no conversation kept here (404).",
+              "content":
+                {
+                  "application/json":
+                    {
+                      "schema":
+                        {
+                          "type": "object",
+                          "required": ["error"],
+                          "properties": { "error": { "type": "string" } },
+                          "additionalProperties": false,
+                        },
+                    },
+                },
+            },
+        }
   /api/voice/errand:
     get:
-      summary: "A companion job on a session, ?job="
+      summary: "A companion job on a session, ?job= (and ?page=, the page asking, kept on its answer in the conversation)"
       x-status: typed
       responses:
         {
@@ -1962,6 +2057,7 @@ paths:
                           "current": { "type": "string" },
                           "sessions": { "type": "array" },
                           "context": {},
+                          "page": { "type": "string" },
                         },
                     },
                 },
@@ -2522,6 +2618,7 @@ paths:
                           "stream": { "type": "boolean" },
                           "skipped": { "type": "array" },
                           "voice": {},
+                          "page": { "type": "string" },
                         },
                       "additionalProperties": false,
                     },

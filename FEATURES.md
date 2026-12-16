@@ -1074,8 +1074,14 @@ Inspector state is scoped to each checkout; see
   how you want things done, projects, decisions. Ask it what it remembers,
   tell it to forget one thing, or open **Memories** in its panel to read
   and delete them. Say "repars de zéro" or "start over" to it, or use
-  **Start over** in its conversation, and it forgets the conversation and
-  the summary only: memories stay, gone one at a time only when you ask.
+  **Start over** in its conversation, and it forgets the summary only:
+  memories stay, gone one at a time only when you ask.
+  Its conversation is one, whole and continuous: every turn, spoken or
+  written, from any device, page or call, the work it gave, its searches,
+  the agents' answers and what it did on its own, kept across restarts,
+  updates and **Start over**. The panel shows all of it, what was said on
+  your other devices included (within a few seconds while it is open);
+  scrolled back to the top, or with **Earlier**, it loads the part before.
   Between turns it
   tells you what happened elsewhere when it is worth it (a session done or
   waiting for input, a Ranger task run), never over you. Speaking up stops
