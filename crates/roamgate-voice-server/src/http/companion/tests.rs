@@ -413,18 +413,21 @@ async fn a_turn_is_kept_what_was_said_what_it_started() {
         "current": "local/w2:p2",
         "said": "demande à roamgate de lancer les tests",
         "sessions": [session()],
+        "page": "phone",
     }))
     .await;
+    // Said on a call, on the page that names itself.
+    let on_call = |note: Note| note.taken(Some("phone"), "voice");
     assert_eq!(
         memory.records(),
         vec![
-            note(
+            on_call(note(
                 MemoryKind::Heard,
                 "demande à roamgate de lancer les tests",
                 None
-            ),
-            note(MemoryKind::Said, "Je lance.", None),
-            note(MemoryKind::Work, "lance les tests", Some("roamgate")),
+            )),
+            on_call(note(MemoryKind::Said, "Je lance.", None)),
+            on_call(note(MemoryKind::Work, "lance les tests", Some("roamgate"))),
         ]
     );
 }
@@ -448,8 +451,9 @@ async fn an_answer_is_kept_with_what_it_said_of_it() {
     assert_eq!(
         memory.records(),
         vec![
-            note(MemoryKind::Answer, "Les tests passent.", Some("roamgate")),
-            note(MemoryKind::Said, "Roamgate a fini.", None),
+            // No call runs: written in the conversation.
+            note(MemoryKind::Answer, "Les tests passent.", Some("roamgate")).taken(None, "typed"),
+            note(MemoryKind::Said, "Roamgate a fini.", None).taken(None, "typed"),
         ]
     );
 }

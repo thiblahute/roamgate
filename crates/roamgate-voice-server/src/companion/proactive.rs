@@ -36,6 +36,7 @@ use roamgate_base::clock::Clock;
 use serde_json::{Map, Value, json};
 
 use crate::companion::agent::CompanionAgentConfig;
+use crate::companion::conversation::{Conversation, Said};
 use crate::companion::research::ResearchStatus;
 use crate::companion::tools::{ToolJob, VoiceTools};
 use crate::js;
@@ -805,6 +806,8 @@ pub struct ProactiveDeps {
     pub zone: TimeZone,
     /// The state file; None keeps it in memory (tests).
     pub file: Option<PathBuf>,
+    /// The companion's conversation: what each job had to tell goes in it.
+    pub conversation: Option<Conversation>,
 }
 
 struct Inner {
@@ -1112,9 +1115,28 @@ impl Proactive {
             }
             Some(entry)
         });
-        if let Some(entry) = ended
-            && let Some((title, body)) = notice(&entry)
+        let Some(entry) = ended else {
+            return;
+        };
+        if let Some(conversation) = &self.0.deps.conversation
+            && entry.status != "quiet"
         {
+            let text = [&entry.answer, &entry.spoken, &entry.error, &entry.held]
+                .into_iter()
+                .flatten()
+                .find(|text| !text.trim().is_empty());
+            if let Some(text) = text {
+                conversation.record(Said {
+                    kind: "proactive",
+                    text: text.clone(),
+                    channel: Some("job"),
+                    who: Some(entry.label.clone()),
+                    page: None,
+                    refers: Some(entry.id.clone()),
+                });
+            }
+        }
+        if let Some((title, body)) = notice(&entry) {
             (self.0.deps.notify)(&title, &body);
         }
     }

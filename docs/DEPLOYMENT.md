@@ -2111,6 +2111,14 @@ first request. A file that cannot be read starts fresh (kept aside as
 "repars de zéro" or **Start over** in the companion's conversation
 (`POST /api/voice/companion/reset`) clears it and stops the front's sessions.
 
+What the user reads back is apart from that memory and never compacted:
+`assistant-conversation.jsonl` in the same directory, one JSON line per
+turn (what was heard and said with its channel, voice or typed, and the
+page that took it; the work given, the searches, the agents' answers and
+the proactive jobs' results), appended and kept through resets. It starts
+from the memory's log the first time. `GET /api/voice/conversation`
+pages through it (`?limit=`, `?before=`, `?after=`).
+
 With `"companion_mcp"`, the companion also uses the MCP tools Claude Code
 has on this machine: the servers `claude mcp list` shows (user and project
 scope) and the claude.ai connectors of the account Claude Code is logged

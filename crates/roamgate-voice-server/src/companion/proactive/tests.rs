@@ -4,6 +4,7 @@ use roamgate_base::clock::TestClock;
 use serde_json::json;
 
 use super::*;
+use crate::companion::conversation::Conversation;
 use crate::companion::tools::HeldCall;
 
 /// 2026-12-16 at `hh:mm` in UTC-3, in epoch milliseconds.
@@ -381,6 +382,14 @@ fn the_file_comes_back_and_a_job_running_there_ended_with_the_server() {
 }
 
 fn loop_with(clock: Arc<dyn Clock>, told: Arc<Mutex<Vec<(String, String)>>>) -> Proactive {
+    loop_telling(clock, told, None)
+}
+
+fn loop_telling(
+    clock: Arc<dyn Clock>,
+    told: Arc<Mutex<Vec<(String, String)>>>,
+    conversation: Option<Conversation>,
+) -> Proactive {
     Proactive::new(ProactiveDeps {
         agent: Arc::new(|| None),
         tools: Arc::new(|| None),
@@ -391,6 +400,7 @@ fn loop_with(clock: Arc<dyn Clock>, told: Arc<Mutex<Vec<(String, String)>>>) -> 
         clock,
         zone: zone(),
         file: None,
+        conversation,
     })
 }
 
@@ -498,6 +508,53 @@ fn a_sweep_with_nothing_to_tell_stays_quiet_unless_it_holds_a_call() {
     assert_eq!(
         told.lock().unwrap()[1].1,
         "It did not work: It took too long."
+    );
+}
+
+#[test]
+fn what_a_job_had_to_tell_goes_in_the_conversation_and_a_quiet_one_not() {
+    let clock: Arc<dyn Clock> = Arc::new(TestClock::new(at(11, 0)));
+    let conversation = Conversation::new(None, clock.clone());
+    let told = Arc::new(Mutex::new(Vec::new()));
+    let proactive = loop_telling(clock, told, Some(conversation.clone()));
+    running(&proactive, "p1", "sweep");
+    proactive.finish("p1", &job(ResearchStatus::Done, "NOTHING"), None, None);
+    running(&proactive, "p2", "brief");
+    proactive.finish(
+        "p2",
+        &job(ResearchStatus::Done, "A dentist at nine."),
+        None,
+        None,
+    );
+    running(&proactive, "p3", "sweep");
+    let mut failed = job(ResearchStatus::Failed, "");
+    failed.answer = None;
+    failed.error = Some("It took too long.".into());
+    proactive.finish("p3", &failed, None, None);
+    let page = conversation.page(None, None, 10);
+    let kept: Vec<_> = page
+        .entries
+        .iter()
+        .map(|e| {
+            (
+                e.kind.as_str(),
+                e.text.as_str(),
+                e.who.as_deref(),
+                e.refers.as_deref(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        kept,
+        [
+            ("proactive", "## The day", Some("Morning brief"), Some("p2")),
+            (
+                "proactive",
+                "It took too long.",
+                Some("Looked around"),
+                Some("p3")
+            ),
+        ]
     );
 }
 

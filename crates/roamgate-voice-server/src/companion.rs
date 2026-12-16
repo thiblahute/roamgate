@@ -8,6 +8,7 @@ pub mod agent;
 pub mod answers;
 pub mod claude;
 pub mod cleaner;
+pub mod conversation;
 pub mod dictation;
 pub mod errands;
 pub mod front;

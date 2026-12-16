@@ -129,6 +129,14 @@ export function freshEntries(
 const taken = new Set<string>();
 
 /**
+ * Whether this page shows that entry in its conversation itself (as a job
+ * it follows): the server's copy of what it told is then left out.
+ */
+export function shownHere(id: string): boolean {
+  return taken.has(id);
+}
+
+/**
  * Shows in the conversation what the companion did on its own that was
  * not seen yet, and marks it seen. The entries shown.
  */
