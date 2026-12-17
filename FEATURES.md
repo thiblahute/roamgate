@@ -1044,15 +1044,32 @@ Inspector state is scoped to each checkout; see
   life, which it changes alone, and works on its own: a morning brief at
   7:30 (your calendar, school, mail and messages, what needs you, what it
   did), a look around every hour outside 22:00 to 7:00 that stays quiet
-  when nothing is new, a look at each item of your boards that comes
-  to For you, and a look at the agent sessions whose work finished with
-  nobody answering (what came of it, and what needs you). It says what was
+  when nothing is new, and a look, at most once an hour by default, at the
+  items of its own board and of the personal boards you name that come to
+  For you. It leaves code, repositories, merge requests, CI and the
+  agent sessions' work to the coding sessions. It says what was
   done or what is needed, never which session it asked: how it went is one
   tap away, the **How** line folded under its words and under each work's
   card. You can react to any line of its conversation and answer a part
   of one (**Answer this** quotes the words selected, else the line); the
-  reactions show on every device. It answers in the language you spoke to
-  it. What it finds comes as a notification and in its
+  reactions show on every device. It writes everything (the brief, task
+  cards, replies, searches, its memory) in the language **Preferences >
+  Companion > Language** sets, or in the one you last spoke to it when set
+  to **The language I speak**; dictation keeps your words as you said them.
+  It never reads a technical failure to you: a source that failed is left
+  out of the brief and noted under **Details**, and it tells you only when
+  you have something to do, such as signing in again. It never brings you
+  advertising (promotions, newsletters, offers, camps or activities sold
+  to parents, even through the school, anything posted or forwarded in a
+  group, WhatsApp groups included). It tells you about something like that
+  only when all three hold: a real person sent it to you personally (a
+  one-to-one message, a mail to you, or a group message naming or
+  answering you), that person is someone you know (family, a friend, a
+  colleague, from your conversations, contacts or its memory), and they
+  say in their own words why you should consider it (not a bare forward).
+  Then it says who said it and what they ask, in one line. When unsure,
+  it stays quiet. What you asked about and real obligations (a school form,
+  a payment owed, an appointment) are always told. What it finds comes as a notification and in its
   conversation; the **Today** view of the companion's panel shows the
   day's calendar, its board, what waits on you across the boards and the
   latest brief, with **Brief me now**. **Preferences > Companion** sets

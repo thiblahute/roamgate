@@ -1077,6 +1077,7 @@ paths:
                                           "items": { "type": "string" },
                                         },
                                       "board": { "type": "string" },
+                                      "language": { "type": "string" },
                                       "proactive":
                                         {
                                           "oneOf":
@@ -1150,6 +1151,7 @@ paths:
                                           "items": { "type": "string" },
                                         },
                                       "board": { "type": "string" },
+                                      "language": { "type": "string" },
                                       "proactive":
                                         {
                                           "oneOf":
@@ -1305,6 +1307,7 @@ paths:
                                             "items": { "type": "string" },
                                           },
                                         "board": { "type": "string" },
+                                        "language": { "type": "string" },
                                         "proactive":
                                           {
                                             "oneOf":
@@ -1413,6 +1416,7 @@ paths:
                                           "items": { "type": "string" },
                                         },
                                       "board": { "type": "string" },
+                                      "language": { "type": "string" },
                                       "proactive":
                                         {
                                           "oneOf":
@@ -1486,6 +1490,7 @@ paths:
                                           "items": { "type": "string" },
                                         },
                                       "board": { "type": "string" },
+                                      "language": { "type": "string" },
                                       "proactive":
                                         {
                                           "oneOf":

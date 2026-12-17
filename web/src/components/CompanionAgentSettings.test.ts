@@ -40,6 +40,23 @@ describe("companion agent settings", () => {
     expect(agentSettingsBody(draftOf(defaults), defaults)).toBeNull();
   });
 
+  test("a fixed language is kept, following the user is the default", () => {
+    expect(draftOf(defaults).language).toBe("follow");
+    const french = { ...draftOf(defaults), language: "French" };
+    expect(agentSettingsBody(french, defaults)).toEqual({ language: "French" });
+    const back = { ...defaults, language: "French" };
+    expect(draftOf(back).language).toBe("French");
+    expect(
+      agentSettingsBody(
+        { ...draftOf(back), language: "follow" },
+        {
+          ...defaults,
+          language: "follow",
+        },
+      ),
+    ).toBeNull();
+  });
+
   test("only what differs is kept", () => {
     const draft = {
       ...draftOf(defaults),

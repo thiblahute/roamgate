@@ -46,6 +46,7 @@ use roamgate_voice_server::companion::proactive::{
 };
 use roamgate_voice_server::companion::research::{ConfiguredResearch, ReadConfig};
 use roamgate_voice_server::companion::router::ConfiguredRouter;
+use roamgate_voice_server::companion::rules::fixed_language;
 use roamgate_voice_server::companion::seam::VoiceCompanion;
 use roamgate_voice_server::companion::taste::{VoiceTaste, taste_path};
 use roamgate_voice_server::companion::tools::{
@@ -530,6 +531,13 @@ impl VoiceServer {
             })
         };
         let memory = CompanionMemory::new(MemoryOptions {
+            language: {
+                let read = read.clone();
+                Some(Arc::new(move || {
+                    let config = read().ok()?;
+                    fixed_language(config.get("companion_agent"))
+                }))
+            },
             files: Some(files.clone()),
             jobs: Some(jobs),
             conversation: Some(conversation.clone()),

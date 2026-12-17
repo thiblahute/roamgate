@@ -20,6 +20,7 @@ pub mod outputs;
 pub mod proactive;
 pub mod research;
 pub mod router;
+pub mod rules;
 pub mod seam;
 pub mod taste;
 pub mod test_env;

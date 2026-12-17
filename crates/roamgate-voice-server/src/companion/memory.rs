@@ -130,7 +130,7 @@ impl CompactReason {
     }
 }
 
-pub const COMPACT_SYSTEM_PROMPT: &str = r#"You keep the memory of a voice companion: a fast assistant the user talks to on calls, which starts work on their coding agent sessions and tells them how it went. Each request gives its memory so far and what happened since. Reply with the new memory and nothing else: plain text, in the language the user speaks (often French), as factual notes, up to about 5000 characters. Keep detail rather than squeeze it: a future call may need it.
+pub const COMPACT_SYSTEM_PROMPT: &str = r#"You keep the memory of a voice companion: a fast assistant the user talks to on calls, which starts work on their coding agent sessions and tells them how it went. Each request gives its memory so far and what happened since. Reply with the new memory and nothing else: plain text, in the language its Language line names, else in the language the user speaks (often French), as factual notes, up to about 5000 characters. Keep detail rather than squeeze it: a future call may need it.
 
 Start with what is open and what was last being discussed: a new session is given only the beginning. Then, in order:
 
@@ -237,6 +237,9 @@ pub struct MemoryOptions {
     pub conversation: Option<Conversation>,
     /// The memory was summed up: the running sessions may start from it.
     pub on_compacted: Option<Arc<dyn Fn(CompactReason) + Send + Sync>>,
+    /// The companion's fixed language (voice.json
+    /// `companion_agent.language`), the memory's notes written in it.
+    pub language: Option<Arc<dyn Fn() -> Option<String> + Send + Sync>>,
     pub idle_ms: u64,
     pub clock: Arc<dyn Clock>,
 }
@@ -250,6 +253,7 @@ impl MemoryOptions {
             jobs: None,
             conversation: None,
             on_compacted: None,
+            language: None,
             idle_ms: IDLE_COMPACT_MS,
             clock: Arc::new(SystemClock),
         }
@@ -742,6 +746,15 @@ impl CompanionMemory {
         if !forgetting.is_empty() {
             lines.extend([String::new(), "To forget (the user asked):".into()]);
             lines.extend(forgetting.iter().map(|what| format!("- {what}")));
+        }
+        if let Some(language) = self
+            .0
+            .options
+            .language
+            .as_ref()
+            .and_then(|language| language())
+        {
+            lines.extend([String::new(), super::rules::language_line(&language)]);
         }
         lines.join("\n")
     }
