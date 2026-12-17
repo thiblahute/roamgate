@@ -6,6 +6,24 @@ version with the inventory digest the check computes (`inventory: <sha256>`,
 also in `contract.json`), what changed, and the family it concerns, so the
 Rust owner of that family can take it over.
 
+## 1.130
+
+inventory: c649fda91e8667d2712ce3cc31aa1b5ef85e44803d3d093bef7435d8386936c5
+
+Language servers on SSH checkouts listed for their host.
+
+- env `ROAMGATE_LSP_TRUSTED_SSH_CHECKOUTS`: `HOST:/absolute/path` entries
+  separated by `;`, `HOST` the SSH profile's destination exactly. An SSH
+  workspace's checkout runs its language server on that host, over SSH,
+  when the checkout and a path listed for the host, both resolved on the
+  host, are the same directory; unset denies all, as before.
+- rpc `lsp.status`, `lsp.definition`, `lsp.references`, `lsp.hover` and
+  `lsp.symbols` on such a checkout answer as on a local one (locations
+  without their line text, as before); on any other SSH checkout they
+  answer `unavailable` (`lsp.status`) or an error, as before. Family: lsp.
+- exec `program ssh`: the trust check, the probe and the servers
+  (`cd ROOT && exec ARGV`) on the host.
+
 ## 1.129
 
 inventory: 8b0d8d4fa516fe96f5a87cfce03239af4e1a168fe5eed46475c896c785ba2ded
