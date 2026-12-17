@@ -27,6 +27,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -76,6 +77,15 @@ import {
   useCompanionTaskList,
 } from "./CompanionTasks";
 import { CompanionToday } from "./CompanionToday";
+import { ShortcutHelp } from "./ShortcutHelp";
+import { COMPANION_KEYS } from "../companionKeys";
+import { shortcutMatches } from "../shortcutPreferences";
+import {
+  type CompanionTab,
+  companionEscape,
+  companionKey,
+  companionKeyMachine,
+} from "./companionPanelKeys";
 import { shownHere, watchProactive } from "../companionProactive";
 import {
   type ConversationEntry,
@@ -938,35 +948,84 @@ export function CompanionPanel({
     ...call.log.map((entry) => ({ at: entry.at, own: entry })),
   ].sort((a, b) => a.at - b.at);
   const hearingRef = useRef(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const machine = useMemo(companionKeyMachine, []);
+  // The keys' view of the window, current at each key.
+  const keyHost = useRef({ view, helpOpen });
+  keyHost.current = { view, helpOpen };
+  /** The message box focused, the Chat tab shown first; false: none. */
+  const focusComposer = useCallback(() => {
+    if (!voiceFronting()) return false;
+    setView("chat");
+    let tries = 0;
+    const take = () => {
+      const box = composerRef.current?.querySelector<HTMLElement>(
+        "textarea, [contenteditable='true']",
+      );
+      if (box) box.focus({ preventScroll: true });
+      else if (++tries < 40) setTimeout(take, 25);
+    };
+    take();
+    return true;
+  }, []);
   useEffect(() => {
-    // Ahead of the message box, whose Vim editor keeps its keys.
+    // Ahead of the message box, whose Vim editor keeps its keys; the app's
+    // own handler steps aside for a dialog, so the window runs its keys.
     const onKey = (event: KeyboardEvent) => {
       if (event.isComposing) return;
+      const dialog = dialogRef.current;
+      // The help takes its own keys (ShortcutHelp).
+      if (!dialog || keyHost.current.helpOpen) return;
+      // A dialog over this one (the image viewer, a confirmation).
+      if (
+        event.target instanceof Element &&
+        !dialog.contains(event.target) &&
+        event.target !== document.body
+      )
+        return;
+      const host = {
+        dialog,
+        view: keyHost.current.view,
+        setView: (next: CompanionTab) => setView(next),
+        focusComposer,
+        toggleHelp: () => setHelpOpen((open) => !open),
+        onClose,
+      };
+      const take = () => {
+        event.preventDefault();
+        event.stopPropagation();
+      };
+      // Its own shortcuts from the app: open/close it, ask it in writing.
+      if (shortcutMatches(event, "companion.open")) {
+        take();
+        if (!event.repeat) onClose();
+        return;
+      }
+      if (shortcutMatches(event, "companion.ask")) {
+        take();
+        if (!event.repeat) focusComposer();
+        return;
+      }
       if (event.key === "Escape") {
-        // Vim's insert mode takes the first Esc, to normal mode; the next
-        // closes, as from anywhere else in the dialog.
-        const editor =
-          event.target instanceof Element
-            ? event.target.closest(".cm-editor")
-            : null;
-        if (editor && !editor.querySelector(".cm-scroller.cm-vimMode")) return;
-        onClose();
+        if (companionEscape(event, host)) take();
+        return;
       }
       // Mod+Enter: what is being said goes now, not the box's draft.
-      else if (
+      if (
         event.key === "Enter" &&
         (event.metaKey || event.ctrlKey) &&
         hearingRef.current
       ) {
-        event.preventDefault();
-        event.stopPropagation();
+        take();
         sendCompanionHeard();
+        return;
       }
+      if (companionKey(event, host, machine)) take();
     };
     window.addEventListener("keydown", onKey, { capture: true });
     return () =>
       window.removeEventListener("keydown", onKey, { capture: true });
-  }, [onClose]);
+  }, [onClose, focusComposer, machine]);
   const name = companionName();
   const status = call.open
     ? `${microphoneNotice ? "microphone off, " : call.muted ? "muted, " : ""}${companionChipText(call.presence, 0)}`
@@ -1285,6 +1344,17 @@ export function CompanionPanel({
           needsInput={needsInputCount(taskList)}
           onView={setView}
         />
+        {helpOpen ? (
+          <ShortcutHelp
+            title={`${name}'s keys`}
+            rows={COMPANION_KEYS}
+            target={() => dialogRef.current}
+            onClose={() => {
+              setHelpOpen(false);
+              dialogRef.current?.focus({ preventScroll: true });
+            }}
+          />
+        ) : null}
       </div>
     </div>
   );

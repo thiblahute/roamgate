@@ -49,7 +49,12 @@ function OutputPage({
   return (
     <section className="companion-task-page" aria-label={file.path}>
       <div className="companion-section-heading">
-        <button type="button" className="ghost" onClick={onBack}>
+        <button
+          type="button"
+          className="ghost"
+          data-companion-back
+          onClick={onBack}
+        >
           <ChevronLeft size={13} /> All outputs
         </button>
       </div>

@@ -30,6 +30,7 @@ const base = {
   "assistant.toggle": ["Ctrl+Alt+Shift+A"],
   "companion.call": ["Ctrl+Alt+V"],
   "companion.ask": ["Ctrl+Alt+Shift+V"],
+  "companion.open": ["Alt+C"],
   "activity.open": ["Alt+A"],
   "usage.open": ["Alt+U"],
   "reviews.inbox": ["Alt+M"],

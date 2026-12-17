@@ -1,6 +1,7 @@
 import { FILE_VIEWER_VIM_KEYS } from "./fileViewerShortcuts";
 import { expect, test } from "bun:test";
 import { MR_REVIEWS_KEYS, WORK_KEYS } from "./mrReviewsKeys";
+import { COMPANION_KEYS, COMPANION_KEYS_GROUP } from "./companionKeys";
 import { defaultShortcutBindings } from "./shortcutBindings";
 import { SHORTCUT_CATALOG } from "./shortcutCatalog";
 import {
@@ -41,8 +42,25 @@ test("numbered tab and command shortcuts collapse into ranges", () => {
       16 +
       MR_REVIEWS_KEYS.length +
       WORK_KEYS.length +
-      FILE_VIEWER_VIM_KEYS.length,
+      FILE_VIEWER_VIM_KEYS.length +
+      COMPANION_KEYS.length,
   );
+});
+
+test("the companion: its window's shortcut and its own keys", () => {
+  const groups = shortcutCheatSheet(defaultShortcutBindings("linux"), "linux");
+  expect(rows(groups).find((row) => row.key === "companion.open")).toEqual({
+    key: "companion.open",
+    label: "Open or close the companion's window",
+    combos: [["Alt", "C"]],
+  });
+  const own = groups.find((group) => group.group === COMPANION_KEYS_GROUP);
+  expect(own?.rows.map((row) => row.combos.flat()[0])).toEqual(
+    COMPANION_KEYS.map(([keys]) => keys.split(" ")[0]),
+  );
+  expect(
+    own?.rows.find((row) => row.label.startsWith("Leave"))?.combos,
+  ).toEqual([["Esc"]]);
 });
 
 test("the reviews inbox: its toggle and its own keys, pin and zz included", () => {

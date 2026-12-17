@@ -619,18 +619,35 @@ if (
     }
   });
 
-  test("Esc in the companion's dialog: with Vim keys it first leaves insert mode, then closes the dialog", async () => {
+  /** Esc where the focus is now, out of the message box. */
+  async function escapeHere(box: Awaited<ReturnType<typeof openAsked>>) {
+    await box.act(async () => {
+      (document.activeElement ?? document.body).dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Escape",
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    });
+  }
+
+  test("Esc in the companion's dialog: with Vim keys it first leaves insert mode, then the box, then closes the dialog", async () => {
     const box = await openAsked(true);
     expect(box.insertMode()).toBe(true);
     await box.press("Escape");
     expect(box.closed()).toBe(0);
     expect(box.insertMode()).toBe(false);
     await box.press("Escape");
+    expect(box.closed()).toBe(0);
+    expect(box.panel.contains(document.activeElement)).toBe(true);
+    expect(box.field()?.contains(document.activeElement)).toBe(false);
+    await escapeHere(box);
     expect(box.closed()).toBe(1);
     await box.unmount();
   });
 
-  test("without Vim keys the companion's box is plain: Enter sends, even on a touch keyboard, and Esc closes the dialog", async () => {
+  test("without Vim keys the companion's box is plain: Enter sends, even on a touch keyboard, and Esc leaves the box, then closes the dialog", async () => {
     const text = await import("../companionText");
     const typed: string[] = [];
     const spy = spyOn(text, "sendCompanionText").mockImplementation(
@@ -660,6 +677,9 @@ if (
       expect(typed).toEqual(["hello"]);
       expect(box.closed()).toBe(0);
       await box.press("Escape");
+      expect(box.closed()).toBe(0);
+      expect(document.activeElement).not.toBe(textarea);
+      await escapeHere(box);
       expect(box.closed()).toBe(1);
       await box.unmount();
     } finally {

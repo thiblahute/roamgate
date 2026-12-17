@@ -166,7 +166,12 @@ function TaskPage({
   return (
     <section className="companion-task-page" aria-label={task.name}>
       <div className="companion-section-heading">
-        <button type="button" className="ghost" onClick={onBack}>
+        <button
+          type="button"
+          className="ghost"
+          data-companion-back
+          onClick={onBack}
+        >
           <ChevronLeft size={13} /> All tasks
         </button>
         {task.status === "done" ? (
