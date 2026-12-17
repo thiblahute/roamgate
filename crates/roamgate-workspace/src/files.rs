@@ -799,7 +799,9 @@ impl Files {
         Ok((workspace_id, workspace, checkout, path))
     }
 
-    /// File access is not consent to start a host process.
+    /// File access is not consent to start a host process. A review's
+    /// diff may ask with `root`: another repository of the workspace
+    /// (authorized as git.diff's `root`), which must be trusted itself.
     async fn lsp(&self, conn: &WorkspaceConnection, method: &str, params: &Value) -> RpcResult {
         let unavailable = |reason| {
             if method == "lsp.status" {
@@ -814,7 +816,19 @@ impl Files {
         let Some(allowlist) = self.env.var(crate::lsp::LSP_TRUSTED_CHECKOUTS_ENV) else {
             return unavailable("language servers are not enabled for this checkout");
         };
-        let (_, _, checkout, path) = self.file_target(conn, params, method).await?;
+        let (workspace_id, workspace, checkout, path) =
+            self.file_target(conn, params, method).await?;
+        let checkout = match params
+            .get("root")
+            .and_then(Value::as_str)
+            .filter(|root| !root.is_empty())
+        {
+            Some(root) if trim_slashes(root) != trim_slashes(&checkout) => {
+                self.workspace_repo_root(conn, &workspace_id, &workspace, root)
+                    .await?
+            }
+            _ => checkout,
+        };
         let permitted = blocking(move || {
             let target = crate::lsp::local_target(&checkout, &path)?;
             Ok(crate::lsp::trusted_local_checkout(&allowlist, &target.checkout).then_some(target))
