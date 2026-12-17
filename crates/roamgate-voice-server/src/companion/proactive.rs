@@ -175,6 +175,63 @@ fn hh_mm(time: Time) -> String {
     format!("{:02}:{:02}", time.hour(), time.minute())
 }
 
+/// What the companion does on its own, from its live configuration, for
+/// its own context: asked what its brief or its updates look at, it
+/// answers from this, not from Ranger's tasks (2026-12-17).
+pub fn routine_line(agent: &CompanionAgentConfig) -> String {
+    let config = &agent.proactive;
+    let change = "The user changes it in Preferences > Companion.";
+    if !config.enabled {
+        return format!(
+            "Your own routine (the morning brief, looks around, board events) is off. {change}"
+        );
+    }
+    let mut parts = Vec::new();
+    parts.push(match config.brief {
+        Some(time) => format!("a morning brief every day at {}", hh_mm(time)),
+        None => "no morning brief".to_owned(),
+    });
+    let quiet = config
+        .quiet
+        .map(|(from, to)| format!(", except from {} to {}", hh_mm(from), hh_mm(to)))
+        .unwrap_or_default();
+    parts.push(if config.sweep_minutes > 0 {
+        format!(
+            "a look around every {} minutes{quiet}",
+            config.sweep_minutes
+        )
+    } else {
+        "no regular look around".to_owned()
+    });
+    if config.sources.boards {
+        let mut boards = vec![format!("your own board ({})", agent.board)];
+        boards.extend(config.personal_boards.iter().cloned());
+        parts.push(format!(
+            "items moving to the user on {}, gathered at most every {} minutes",
+            boards.join(", "),
+            config.board_minutes
+        ));
+    }
+    let sources: Vec<&str> = SOURCE_KEYS
+        .into_iter()
+        .filter(|key| config.sources.get(key))
+        .collect();
+    let reading = if sources.is_empty() {
+        "nothing".to_owned()
+    } else {
+        sources.join(", ")
+    };
+    let language = agent
+        .language
+        .fixed()
+        .map(|language| format!("in {language}"))
+        .unwrap_or_else(|| "in the language the user speaks".to_owned());
+    format!(
+        "Your own routine, which you run yourself (not Ranger, whose tasks are separate): {}. It reads: {reading}. It tells only what is new, {language}, never advertising nor a failed source. Asked what your brief or your updates look at, answer from this. {change}",
+        parts.join("; ")
+    )
+}
+
 impl Default for ProactiveConfig {
     fn default() -> Self {
         Self {

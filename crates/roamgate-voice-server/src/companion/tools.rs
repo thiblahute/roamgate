@@ -2835,6 +2835,7 @@ pub fn tools_context(
             "A tool job is also a full agent on this computer, working in its own folder ({}): it runs commands, reads any file, writes notes and files there, searches and reads the web, and runs its own helpers. Give it real work as \"tool\" (look into something, prepare a document, sort files, check a build, research and summarize). It asks the user before anything public or sent as them (git push, a merge request or an issue, a mail, a message), money, changes outside its folder or in another repository, and system changes.",
             agent.home.to_string_lossy()
         ));
+        lines.push(super::proactive::routine_line(agent));
     }
     let seconds = |from: f64, to: f64| {
         format!(
