@@ -1053,9 +1053,10 @@ Inspector state is scoped to each checkout; see
   life, which it changes alone, and works on its own: a morning brief at
   7:30 (your calendar, school, mail and messages, what needs you, what it
   did), a look around every hour outside 22:00 to 7:00 that stays quiet
-  when nothing is new, a look at each item of your boards that comes
-  to For you, and a look at the agent sessions whose work finished with
-  nobody answering (what came of it, and what needs you). It says what was
+  when nothing is new, and a look, at most once an hour by default, at the
+  items of its own board and of the personal boards you name that come to
+  For you. It leaves code, repositories, merge requests, CI and the
+  agent sessions' work to the coding sessions. It says what was
   done or what is needed, never which session it asked: how it went is one
   tap away, the **How** line folded under its words and under each work's
   card. You can react to any line of its conversation and answer a part
