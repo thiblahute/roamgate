@@ -800,9 +800,23 @@ impl Files {
     }
 
     /// An `lsp.*` call: the file authorized as file.read authorizes it,
-    /// and inside the checkout.
+    /// and inside the checkout, or inside `root` when another repository
+    /// of the workspace is asked for (authorized as git.diff's `root`: the
+    /// review shows that repository's diff).
     async fn lsp(&self, conn: &WorkspaceConnection, method: &str, params: &Value) -> RpcResult {
-        let (_, _, checkout, path) = self.file_target(conn, params, method).await?;
+        let (workspace_id, workspace, checkout, path) =
+            self.file_target(conn, params, method).await?;
+        let checkout = match params
+            .get("root")
+            .and_then(Value::as_str)
+            .filter(|root| !root.is_empty())
+        {
+            Some(root) if trim_slashes(root) != trim_slashes(&checkout) => {
+                self.workspace_repo_root(conn, &workspace_id, &workspace, root)
+                    .await?
+            }
+            _ => checkout,
+        };
         let target = match conn.ssh_host() {
             Some(_) => crate::lsp::remote_target(&checkout, &path)?,
             None => blocking(move || crate::lsp::local_target(&checkout, &path)).await?,
