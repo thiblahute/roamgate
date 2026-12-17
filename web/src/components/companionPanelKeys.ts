@@ -1,5 +1,6 @@
 import { createKeyMachine, type KeyMachine } from "../keyMachine";
 import { vimKeys } from "../vimKeys";
+import { placeOffset, scrollerOf } from "../scrollPlace";
 
 /*
  * The Companion window's keys (companionKeys.ts lists them). The window is a
@@ -263,6 +264,20 @@ export function companionKey(
       const stops = companionStops(dialog);
       const stop = result.key === "gg" ? stops[0] : stops[stops.length - 1];
       if (stop) focusStop(stop);
+      return true;
+    }
+    case "zz":
+    case "zt":
+    case "zb": {
+      // The selected one in the middle, at the top or the bottom.
+      const stops = companionStops(dialog);
+      const stop = stops[stopOf(stops, document.activeElement)];
+      const body = shownBody(dialog);
+      if (!stop || !body) return true;
+      const scroller = scrollerOf(stop, body);
+      const block =
+        result.key === "zz" ? "center" : result.key === "zt" ? "start" : "end";
+      scroller.scrollTop += placeOffset(stop, scroller, block);
       return true;
     }
     case "]":

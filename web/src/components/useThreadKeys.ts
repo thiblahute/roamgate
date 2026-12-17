@@ -4,6 +4,12 @@ import { REVIEW_USER, type ReviewThread } from "../../../shared/review";
 import { createKeyMachine, runKeyCommand } from "../keyMachine";
 import { latestComment } from "../reviewNavigation";
 import { useOpenAtTarget } from "../reviewOpenAt";
+import {
+  outerScrollerOf,
+  placeOffset,
+  scrollerOf,
+  scrolls,
+} from "../scrollPlace";
 
 /*
  * The keys of threads drawn where they are (an agent chat's, the Files
@@ -597,53 +603,4 @@ export function gridStep(
   const above = rows[r - 1];
   if (above) return { to: above[Math.min(at, above.length - 1)], column };
   return { to: previous ?? here, column: previous ? null : column };
-}
-
-const scrolls = (element: HTMLElement) => {
-  const overflow = getComputedStyle(element).overflowY;
-  return overflow === "auto" || overflow === "scroll";
-};
-
-/**
- * The scroller `stop` is placed in: the outermost one from it up to the
- * list (the list itself in a chat, the Markdown's in the Files preview,
- * not a code block's), or the list when none scrolls.
- */
-export function scrollerOf(stop: HTMLElement, list: HTMLElement): HTMLElement {
-  let found: HTMLElement | null = null;
-  for (
-    let element: HTMLElement | null = stop.parentElement;
-    element;
-    element = element === list ? null : element.parentElement
-  )
-    if (scrolls(element)) found = element;
-  return found ?? list;
-}
-
-/** The nearest scroller around `list`, out of it. */
-function outerScrollerOf(list: HTMLElement): HTMLElement | null {
-  for (
-    let element = list.parentElement;
-    element;
-    element = element.parentElement
-  )
-    if (scrolls(element)) return element;
-  return null;
-}
-
-/** How far `scroller` scrolls to put `stop` at its top, middle or bottom. */
-export function placeOffset(
-  stop: HTMLElement,
-  scroller: HTMLElement,
-  block: "start" | "center" | "end",
-): number {
-  const box = stop.getBoundingClientRect();
-  const view = scroller.getBoundingClientRect();
-  const top = box.top - view.top - scroller.clientTop;
-  const room = scroller.clientHeight - box.height;
-  return block === "start"
-    ? top
-    : block === "center"
-      ? top - room / 2
-      : top - room;
 }
