@@ -674,12 +674,12 @@ pub fn request(
     format!("{PERSONAL}\n\n{task}{}", known.lines())
 }
 
-/// A job's request with the language its report is told in: the one the
-/// user last used with the companion (they chose it, 2026-12-16).
-pub fn with_language(task: &str, language: &str) -> String {
-    format!(
-        "{task}\n\nWrite \"spoken\", \"answer\" and \"title\" in {language}, the language the user last spoke to you in."
-    )
+/// A job's request with the rules every job of the loop follows
+/// ([`super::rules::own_job_rules`]): the language it writes in (voice.json
+/// `companion_agent.language`, else the one the user last used), quiet
+/// failures and advertising.
+pub fn with_rules(task: &str, language: &str) -> String {
+    format!("{task}\n\n{}", super::rules::own_job_rules(language))
 }
 
 /// A job the loop started, and how it went: kept in `proactive.json`.
@@ -1091,7 +1091,8 @@ pub struct ProactiveDeps {
     pub tools: Arc<dyn Fn() -> Option<VoiceTools> + Send + Sync>,
     /// The board's items; None when they cannot be read.
     pub items: Arc<dyn Fn() -> BoxFuture<'static, Option<Vec<BoardItem>>> + Send + Sync>,
-    /// The language the user last used with the companion ("French").
+    /// The language the user last used with the companion ("French"),
+    /// for `companion_agent.language` "follow".
     pub language: Arc<dyn Fn() -> String + Send + Sync>,
     /// A notification: its title and body.
     pub notify: Notify,
@@ -1374,7 +1375,8 @@ impl Proactive {
             .last_sweep
             .map(|at| local(at, zone).strftime("%A %H:%M").to_string());
         let known = self.known(&today);
-        let task = with_language(
+        let language = agent.language.resolve(|| (self.0.deps.language)());
+        let task = with_rules(
             &request(
                 trigger,
                 config,
@@ -1383,7 +1385,7 @@ impl Proactive {
                 last.as_deref(),
                 &known,
             ),
-            &(self.0.deps.language)(),
+            &language,
         );
         let label = match trigger {
             Trigger::Brief => "Morning brief".to_owned(),

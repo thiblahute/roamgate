@@ -779,16 +779,15 @@ fn older_code_runs_are_kept_but_not_listed() {
 }
 
 #[test]
-fn a_job_on_its_own_reports_in_the_language_the_user_last_used() {
-    let asked = with_language("Look around.", "French");
+fn a_job_on_its_own_reports_with_the_companions_rules() {
+    let asked = with_rules("Look around.", "French");
     assert!(asked.starts_with("Look around.\n\n"));
-    assert!(asked.ends_with(
-        "Write \"spoken\", \"answer\" and \"title\" in French, the language the user last spoke to you in."
-    ));
+    assert!(asked.ends_with(&crate::companion::rules::own_job_rules("French")));
     // The job's own prompt says this is the user's one exception to their
-    // English rule, for the companion only.
+    // English rule, for the companion only, and takes the request's
+    // Language line.
     let prompt = crate::companion::tools::AGENT_SYSTEM_PROMPT;
-    assert!(prompt.contains("in the language of the request"));
+    assert!(prompt.contains("in the language its Language line names"));
     assert!(prompt.contains("This is the one exception the user chose for you, their companion, to their rule to always respond in English"));
     assert!(prompt.contains("never for you"));
 }

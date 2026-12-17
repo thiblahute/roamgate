@@ -2560,3 +2560,40 @@ async fn on_maki_a_call_it_ran_unasked_outside_the_policy_stops_the_job() {
             .contains("maki ran Bash `git push origin main` without asking Roamgate")
     );
 }
+
+#[test]
+fn the_front_is_told_a_fixed_reply_language() {
+    let mut agent = CompanionAgentConfig::defaults(std::path::Path::new("/data"));
+    let none = CompanionMcpConfig::default();
+    assert!(!tools_context(&none, Some(&agent), &[], None, 0.0).contains("Reply language"));
+    agent.language = crate::companion::rules::CompanionLanguage::Fixed("French".into());
+    assert!(
+        tools_context(&none, Some(&agent), &[], None, 0.0)
+            .contains(&crate::companion::rules::reply_language_line("French"))
+    );
+}
+
+#[tokio::test]
+async fn a_job_the_user_asks_for_is_given_the_companions_rules() {
+    let (using, spawned) = tools();
+    using.start("Lis mes mails", false).unwrap();
+    let prompt = nth(&spawned, 0).prompt();
+    assert!(prompt.contains(crate::companion::rules::ADVERTISING));
+    // Following the user: no Language line, the request's language.
+    assert!(!prompt.contains("Language: write every text"));
+
+    let mut agent = CompanionAgentConfig::defaults(std::path::Path::new("/data"));
+    agent.language = crate::companion::rules::CompanionLanguage::Fixed("French".into());
+    let (using, spawned) = tools_with(
+        policy(),
+        ToolsOptions {
+            timing: timing(60_000),
+            clock: clock_at("2026-11-05T09:30:00Z"),
+            agent: Arc::new(move || Some(agent.clone())),
+            ..ToolsOptions::default()
+        },
+    );
+    using.start("Read my mail", false).unwrap();
+    let prompt = nth(&spawned, 0).prompt();
+    assert!(prompt.contains(&crate::companion::rules::asked_job_rules(Some("French"))));
+}

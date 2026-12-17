@@ -437,3 +437,49 @@ fn the_harness_is_claude_code_unless_set_and_an_acp_one_takes_its_own_models() {
         json!("maki")
     );
 }
+
+#[test]
+fn its_language_is_follow_unless_voice_json_fixes_one() {
+    let data = Path::new("/data");
+    let config = CompanionAgentConfig::from_value(Some(&json!({})), data);
+    assert_eq!(config.language, CompanionLanguage::Follow);
+    assert_eq!(config.to_json()["language"], json!("follow"));
+    let french = CompanionAgentConfig::from_value(Some(&json!({"language": "French"})), data);
+    assert_eq!(french.language, CompanionLanguage::Fixed("French".into()));
+    assert_eq!(french.to_json()["language"], json!("French"));
+    assert_eq!(check_agent_settings(&json!({"language": "French"})), None);
+    assert_eq!(check_agent_settings(&json!({"language": "follow"})), None);
+    assert!(
+        check_agent_settings(&json!({"language": 2}))
+            .is_some_and(|e| e.starts_with("companion_agent.language must be"))
+    );
+}
+
+/// 2026-12-17's brief: Claude Code saved a long Gmail search to a file of
+/// its own and told the job to read it; the read was held as outside its
+/// folder, and the confirmed call, a new job, found it gone.
+#[test]
+fn a_saved_tool_result_of_its_own_is_read_alone() {
+    let s = setup();
+    let output = harness_output_dirs(&s.home);
+    let slug = output.last().unwrap();
+    assert_eq!(slug.parent().unwrap().file_name().unwrap(), "projects");
+    let name = slug.file_name().unwrap().to_string_lossy().to_string();
+    assert!(!name.contains('/') && !name.contains('.') && name.ends_with("companion-home"));
+    let results = slug.join("96ef6af6").join("tool-results");
+    let command = format!(
+        "cd {}/; python3 -I -c \"import json;d=json.load(open('toolu_01.txt'))\nfor t in d['threads'][:15]: print(t)\"",
+        results.to_string_lossy()
+    );
+    assert!(is_allow(&bash(&s, &command)), "{:?}", bash(&s, &command));
+    // Another project's results are not its own.
+    let other = slug
+        .with_file_name("-var-home-someone-repo")
+        .join("x")
+        .join("tool-results");
+    let elsewhere = format!(
+        "cd {}/; python3 -I -c \"print(1)\" > out.txt",
+        other.to_string_lossy()
+    );
+    assert!(!is_allow(&bash(&s, &elsewhere)));
+}

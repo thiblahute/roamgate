@@ -76,6 +76,8 @@ export type CompanionAgent = {
   never: string[];
   board: string;
   proactive: CompanionProactive;
+  /** "follow" or a language everything it writes is in; absent on older servers. */
+  language?: string;
 };
 
 export type PolicyRule = {
@@ -118,9 +120,24 @@ export type AgentDraft = {
   sources: Record<SourceKey, boolean>;
   /** Its other personal boards, one per line. */
   personalBoards: string;
+  /** "follow" or a language name. */
+  language: string;
 };
 
 export const EFFORTS = ["low", "medium", "high", "max"] as const;
+
+/** `companion_agent.language`'s value that follows what the user speaks. */
+export const FOLLOW_LANGUAGE = "follow";
+
+/** The languages the form offers (the server keeps any other name too). */
+export const LANGUAGES = [
+  "French",
+  "English",
+  "Spanish",
+  "German",
+  "Italian",
+  "Portuguese",
+] as const;
 
 const DECISIONS: Record<PolicyRule["decision"], string> = {
   allow: "Alone",
@@ -162,6 +179,7 @@ export function draftOf(settings: CompanionAgent): AgentDraft {
     quietTo: settings.proactive.quiet ? settings.proactive.quiet.to : "",
     sources: { ...settings.proactive.sources },
     personalBoards: (settings.proactive.personal_boards ?? []).join("\n"),
+    language: settings.language ?? FOLLOW_LANGUAGE,
   };
 }
 
@@ -242,6 +260,9 @@ export function agentSettingsBody(
     body.board = draft.board.trim();
   const proactive = proactiveBody(draft, defaults.proactive);
   if (proactive) body.proactive = proactive;
+  const language = draft.language.trim() || FOLLOW_LANGUAGE;
+  if (language !== (defaults.language ?? FOLLOW_LANGUAGE))
+    body.language = language;
   return Object.keys(body).length ? body : null;
 }
 
@@ -643,6 +664,29 @@ export function CompanionAgentSettings() {
                 disabled={disabled}
                 onChange={(event) => edit({ never: event.target.value })}
               />
+            </label>
+            <label className="form-field">
+              <span>Language</span>
+              <select
+                value={draft.language}
+                disabled={disabled}
+                onChange={(event) => edit({ language: event.target.value })}
+              >
+                <option value={FOLLOW_LANGUAGE}>The language I speak</option>
+                {LANGUAGES.map((language) => (
+                  <option key={language} value={language}>
+                    {language}
+                  </option>
+                ))}
+                {draft.language !== FOLLOW_LANGUAGE &&
+                !(LANGUAGES as readonly string[]).includes(draft.language) ? (
+                  <option value={draft.language}>{draft.language}</option>
+                ) : null}
+              </select>
+              <small>
+                Briefs, task cards, replies and everything else it writes for
+                you. Dictation keeps your words as you said them.
+              </small>
             </label>
             <label className="form-field">
               <span>Its own Work board (project)</span>

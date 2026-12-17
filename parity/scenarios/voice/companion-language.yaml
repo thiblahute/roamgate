@@ -1,0 +1,59 @@
+name: the companion writes in the language its settings fix, and follows the user by default
+family: voice
+description: >
+  voice.json companion_agent.language is "follow" by default: the
+  companion writes in the language the user last used. GET
+  /api/voice/companion-agent gives it in settings and defaults; POST keeps
+  a language name ("French"), refuses a value that is not "follow" or a
+  language name with why, and null brings "follow" back.
+server:
+  env: { HTTPS_PROXY: "http://127.0.0.1:9", https_proxy: "http://127.0.0.1:9" }
+  files:
+    .config/roamgate/voice.json:
+      json:
+        helper: "${BIN}/roamgate-voice"
+        whisper_model: "${BIN}/roamgate-voice"
+        kokoro_model: "${BIN}/roamgate-voice"
+        kokoro_voices: "${BIN}/roamgate-voice"
+        front_model: parity-model
+        companion_mcp: { allow: [mcp__files] }
+        companion_agent: {}
+steps:
+  - login: {}
+  - http: GET /api/voice/companion-agent
+    expect:
+      {
+        status: 200,
+        json:
+          {
+            settings: { language: follow },
+            defaults: { language: follow },
+            rules: "{{array}}",
+          },
+      }
+  - http: POST /api/voice/companion-agent
+    headers: { x-roamgate-voice: "1" }
+    body: { companion_agent: { language: "French!" } }
+    expect:
+      {
+        status: 400,
+        json:
+          {
+            error: 'companion_agent.language must be "follow" or a language name (French, English, Spanish, German, Italian, Portuguese).',
+          },
+      }
+  - http: POST /api/voice/companion-agent
+    headers: { x-roamgate-voice: "1" }
+    body: { companion_agent: { language: French } }
+    expect:
+      {
+        status: 200,
+        json:
+          { settings: { language: French }, defaults: { language: follow } },
+      }
+  - http: GET /api/voice/companion-agent
+    expect: { status: 200, json: { settings: { language: French } } }
+  - http: POST /api/voice/companion-agent
+    headers: { x-roamgate-voice: "1" }
+    body: { companion_agent: null }
+    expect: { status: 200, json: { settings: { language: follow } } }

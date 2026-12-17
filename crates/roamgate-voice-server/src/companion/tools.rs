@@ -79,7 +79,7 @@ When a server or tool cannot be reached or fails, say so plainly (for example "S
 Answer with only a JSON object, no other text:
 {"spoken": "...", "answer": "...", "sources": [{"title": "...", "url": "..."}]}
 
-- "spoken": what the assistant says aloud: the result first, in one or two short sentences (about 30 words at most), plain spoken words in the language of the request (no markdown, no lists, no URLs, no ids). For a done action, a few words ("C'est en pause."). When a call is held for confirmation, say exactly what would be done: to whom, and the message or content word for word, then ask whether to do it ("J'envoie à Marie : « J'arrive dans dix minutes ». Je confirme ?").
+- "spoken": what the assistant says aloud: the result first, in one or two short sentences (about 30 words at most), plain spoken words in the language the request's Language line names, else in the language of the request (no markdown, no lists, no URLs, no ids). For a done action, a few words ("C'est en pause."). When a call is held for confirmation, say exactly what would be done: to whom, and the message or content word for word, then ask whether to do it ("J'envoie à Marie : « J'arrive dans dix minutes ». Je confirme ?").
 - "answer": the full result in short Markdown (what was found or done, with links when there are any).
 - "sources": links worth opening (videos, pages), at most five, each with a short title and its URL; [] when there are none."#;
 
@@ -95,12 +95,12 @@ A long result is used whole: when a tool gives only a part, get the rest before 
 
 Report outcomes, not process: what was done or found and what the user needs to do, never which tool, server, subagent or session you used ("I searched with Gmail", "my subagent found").
 
-Language: write "spoken" and "answer" in the language of the request, or in the language the request names. This is the one exception the user chose for you, their companion, to their rule to always respond in English: that rule is for their coding sessions, never for you.
+Language: write "spoken", "answer" and "title" in the language its Language line names, else in the language of the request. This is the one exception the user chose for you, their companion, to their rule to always respond in English: that rule is for their coding sessions, never for you.
 
 Answer with only a JSON object, no other text:
 {"spoken": "...", "answer": "...", "sources": [{"title": "...", "url": "..."}]}
 
-- "spoken": what the assistant says aloud: the result first, in one or two short sentences (about 30 words at most), plain spoken words in the language of the request (no markdown, no lists, no URLs, no ids, no paths), by outcome. When a call is held for confirmation, say exactly what would be done (to whom, the content word for word, or the command in plain words), then ask whether to do it.
+- "spoken": what the assistant says aloud: the result first, in one or two short sentences (about 30 words at most), plain spoken words in that language (no markdown, no lists, no URLs, no ids, no paths), by outcome. When a call is held for confirmation, say exactly what would be done (to whom, the content word for word, or the command in plain words), then ask whether to do it.
 - "answer": the full result in Markdown (what was found or done, the files written with their paths, links when there are any).
 - "sources": links worth opening, at most five, each with a short title and its URL; [] when there are none.
 - "title" and "subject", only when the request asks for them: what it is about for the user, in a few words, and its stable key."#;
@@ -1755,6 +1755,7 @@ impl VoiceTools {
             (self.0.options.work)().is_some(),
         );
         self.with_life(&mut prompt);
+        self.with_asked_rules(&mut prompt);
         self.run(asked, prompt, None, None, !block.is_empty(), false)
     }
 
@@ -1763,6 +1764,15 @@ impl VoiceTools {
         let agent = (self.0.options.agent)().filter(|agent| agent.enabled)?;
         (self.0.options.work)()?;
         Some(agent.board)
+    }
+
+    /// The companion's rules for a job the user asked for: advertising,
+    /// and the language when voice.json fixes one ([`super::rules`]).
+    fn with_asked_rules(&self, prompt: &mut String) {
+        let agent = (self.0.options.agent)();
+        let language = agent.as_ref().and_then(|agent| agent.language.fixed());
+        prompt.push_str("\n\n");
+        prompt.push_str(&super::rules::asked_job_rules(language));
     }
 
     fn with_life(&self, prompt: &mut String) {
@@ -1820,7 +1830,19 @@ impl VoiceTools {
             job.held_outcome = Some(HeldOutcome::Confirmed);
             (job.question.clone(), held, job_id, job.proactive)
         };
-        let prompt = confirmed_prompt(&held, self.now());
+        let mut prompt = confirmed_prompt(&held, self.now());
+        // Its report follows the companion's rules as the job it confirms.
+        let agent = (self.0.options.agent)();
+        let language = agent.as_ref().and_then(|agent| agent.language.fixed());
+        let rules = if proactive {
+            Some(super::rules::confirmed_own_job_rules(language))
+        } else {
+            language.map(super::rules::language_line)
+        };
+        if let Some(rules) = rules {
+            prompt.push_str("\n\n");
+            prompt.push_str(&rules);
+        }
         self.run(
             format!("{question} (confirmed)"),
             prompt,
@@ -2727,6 +2749,9 @@ pub fn tools_context(
         if allow.is_empty() { "none" } else { &allow },
         confirm.join(", ")
     )];
+    if let Some(language) = agent.and_then(|agent| agent.language.fixed()) {
+        lines.push(super::rules::reply_language_line(language));
+    }
     if let Some(agent) = agent {
         lines.push(format!(
             "A tool job is also a full agent on this computer, working in its own folder ({}): it runs commands, reads any file, writes notes and files there, searches and reads the web, and runs its own helpers. Give it real work as \"tool\" (look into something, prepare a document, sort files, check a build, research and summarize). It asks the user before anything public or sent as them (git push, a merge request or an issue, a mail, a message), money, changes outside its folder or in another repository, and system changes.",

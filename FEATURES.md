@@ -1060,8 +1060,24 @@ Inspector state is scoped to each checkout; see
   tap away, the **How** line folded under its words and under each work's
   card. You can react to any line of its conversation and answer a part
   of one (**Answer this** quotes the words selected, else the line); the
-  reactions show on every device. It answers in the language you spoke to
-  it. What it finds comes as a notification and in its
+  reactions show on every device. It writes everything (the brief, task
+  cards, replies, searches, its memory) in the language **Preferences >
+  Companion > Language** sets, or in the one you last spoke to it when set
+  to **The language I speak**; dictation keeps your words as you said them.
+  It never reads a technical failure to you: a source that failed is left
+  out of the brief and noted under **Details**, and it tells you only when
+  you have something to do, such as signing in again. It never brings you
+  advertising (promotions, newsletters, offers, camps or activities sold
+  to parents, even through the school, anything posted or forwarded in a
+  group, WhatsApp groups included). It tells you about something like that
+  only when all three hold: a real person sent it to you personally (a
+  one-to-one message, a mail to you, or a group message naming or
+  answering you), that person is someone you know (family, a friend, a
+  colleague, from your conversations, contacts or its memory), and they
+  say in their own words why you should consider it (not a bare forward).
+  Then it says who said it and what they ask, in one line. When unsure,
+  it stays quiet. What you asked about and real obligations (a school form,
+  a payment owed, an appointment) are always told. What it finds comes as a notification and in its
   conversation; the **Today** view of the companion's panel shows the
   day's calendar, its board, what waits on you across the boards and the
   latest brief, with **Brief me now**. **Preferences > Companion** sets

@@ -2332,6 +2332,7 @@ With the agent on, it also works on its own, as `"proactive"` in
 ```json
 "companion_agent": {
   "board": "life",
+  "language": "French",
   "proactive": {
     "brief": "07:30",
     "sweep_minutes": 60,
@@ -2363,6 +2364,17 @@ With the agent on, it also works on its own, as `"proactive"` in
   only counts what waits there. Older `sources.sessions` and `sources.ci`
   keys are accepted and ignored, and their past runs are kept but no
   longer listed.
+
+`language` is what everything the companion writes for the user is in:
+`"follow"` (the default) for the language the user last spoke or wrote in,
+or a language name (`"French"`). The brief, sweeps and board runs, tool and
+agent jobs, the front's replies and EVENT lines, web search answers and the
+memory's notes take it; dictation and the cleaner keep the user's words as
+said. Every job also follows the companion's shared rules: a job on its own
+leaves a source that failed out of what it tells (one line under Details,
+and a plain "sign in again" only when the user must act), and no job brings
+advertising unless a known person sent it to the user personally with words
+of their own, or the user asked about it (the criteria are in FEATURES.md).
 
 One card per subject: each job gives what its report is about as a stable
 key (`subject`: "item <id>", "mail <sender>: <thread>", "event <date>
