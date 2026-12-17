@@ -1857,7 +1857,12 @@ paths:
                                           "kind":
                                             {
                                               "enum":
-                                                ["brief", "sweep", "board"],
+                                                [
+                                                  "brief",
+                                                  "sweep",
+                                                  "board",
+                                                  "comment",
+                                                ],
                                             },
                                           "job": { "type": "string" },
                                           "label": { "type": "string" },

@@ -402,6 +402,9 @@ pub enum Trigger {
     Sweep,
     /// Items newly waiting on the user.
     Board(Vec<BoardItem>),
+    /// The user's comments on an item of the companion's boards, as the
+    /// review delivers them (their threads with their ids in brackets).
+    Comment(BoardItem, String),
 }
 
 impl Trigger {
@@ -410,6 +413,7 @@ impl Trigger {
             Self::Brief => "brief",
             Self::Sweep => "sweep",
             Self::Board(_) => "board",
+            Self::Comment(..) => "comment",
         }
     }
 
@@ -423,6 +427,10 @@ impl Trigger {
                     .map(|item| format!("{} ({})", item.title, item.project))
                     .collect::<Vec<_>>()
                     .join(", ")
+            )),
+            Self::Comment(item, _) => Some(format!(
+                "Your comments on {} ({})",
+                item.title, item.project
             )),
             Self::Brief | Self::Sweep => None,
         }
@@ -662,6 +670,7 @@ pub fn request(
                 "These items of the user's personal boards now wait on the user:\n{listed}\n\nYou organize the user's time; the user answers these items: never answer, comment on or change them yourself. Decide whether anything needs doing for the user now: a reminder on your own board (project \"{board}\") when one would help, what to do first among everything waiting. When it does not deserve telling now, answer with \"spoken\": \"{NOTHING}\". Otherwise say in one or two sentences what waits and what comes first. {OUTCOMES}"
             )
         }
+        Trigger::Comment(item, comments) => comment_request(item, comments),
     };
     // The brief is the one daily summary: it is not told its own words.
     let known = match trigger {
@@ -672,6 +681,17 @@ pub fn request(
         _ => known.clone(),
     };
     format!("{PERSONAL}\n\n{task}{}", known.lines())
+}
+
+/// What a job is asked for the user's comments on an item of the
+/// companion's boards: they come to it as they would to the item's owner.
+pub fn comment_request(item: &BoardItem, comments: &str) -> String {
+    format!(
+        "The user commented on an item of their personal board that you look after: \"{title}\" (project {project}, item {id}). Their comments, as Roamgate gives them:\n\n{comments}\n\nRead the item first with your life_list tool (item: {id}), or work_list for an item of a personal board that is not yours: its description and its threads say what was already done, and you never do it twice. The same answer given in several threads (an answer tapped twice) is one: act on it once, and answer each thread. Then do what the user asks, as any request of theirs: within your rules, what goes outside (a mail, a message, a booking) waits for the user's yes, as your tools hold it. Keep the item true with your life_update, life_done or life_reopen tools when it is on your own board. Answer each thread with your life_reply tool (item: {id}, comment_id: the id in brackets, text), in a sentence or two saying what you did or what waits for the user's yes; that answer is how the user hears back, so \"spoken\" stays one short line. {OUTCOMES}",
+        title = item.title,
+        project = item.project,
+        id = item.id,
+    )
 }
 
 /// A job's request with the rules every job of the loop follows
@@ -890,7 +910,11 @@ pub fn says_nothing(spoken: &str) -> bool {
 /// None when it is not told (nothing to tell, a board job or an older
 /// sessions one: their news has its own notifications already).
 pub fn notice(entry: &ProactiveEntry) -> Option<(String, String)> {
-    if entry.status == "quiet" || entry.kind == "board" || entry.kind == "sessions" {
+    if entry.status == "quiet"
+        || entry.kind == "board"
+        || entry.kind == "sessions"
+        || (entry.kind == "comment" && entry.held.is_none())
+    {
         return None;
     }
     let body = match (&entry.held, &entry.spoken, &entry.error) {
@@ -1302,6 +1326,7 @@ impl Proactive {
                         kept_schedule.board_pending = items.clone();
                         kept_schedule.last_board_job = before.last_board_job;
                     }
+                    Trigger::Comment(..) => {}
                 },
             }
         }
@@ -1309,6 +1334,53 @@ impl Proactive {
             self.change(|kept| kept.schedule = kept_schedule);
         }
         started
+    }
+
+    /// Whether the companion takes the comments on `project`'s items when
+    /// nobody else runs for them: its own board, or one of the personal
+    /// boards it follows, while its agent's jobs run.
+    pub fn takes(&self, project: &str) -> bool {
+        self.config()
+            .is_some_and(|(agent, config)| config.personal(&agent.board, project))
+    }
+
+    /// The user's comments on `item` (as the review delivers them) given
+    /// to a job; why not otherwise. One job per item at a time: another
+    /// still running is "busy", and the review tries again later.
+    pub async fn comment(&self, item: &str, comments: &str) -> Result<ProactiveEntry, String> {
+        let (agent, config) = self
+            .config()
+            .ok_or("the companion's agent does not run its jobs")?;
+        let items = (self.0.deps.items)()
+            .await
+            .ok_or("the Work board cannot be read")?;
+        let item = items
+            .into_iter()
+            .find(|each| each.id == item)
+            .ok_or_else(|| format!("no item {item} on the Work board"))?;
+        if !config.personal(&agent.board, &item.project) {
+            return Err(format!(
+                "{} is not one of the companion's boards",
+                item.project
+            ));
+        }
+        let subject = subject_key(&format!("item {}", item.id));
+        let running = self.0.kept.lock().unwrap().entries.iter().any(|entry| {
+            entry.kind == "comment"
+                && entry.status == "running"
+                && entry.subject.as_deref() == Some(subject.as_str())
+        });
+        if running {
+            return Err("the companion is busy with this item's comments".into());
+        }
+        let before = self.0.kept.lock().unwrap().schedule.clone();
+        self.start(
+            &Trigger::Comment(item, comments.to_owned()),
+            &agent,
+            &config,
+            &before,
+        )
+        .ok_or_else(|| "the companion is busy: too many of its jobs run".into())
     }
 
     /// Starts a job for `trigger` at once, whatever the schedule (the
@@ -1391,6 +1463,7 @@ impl Proactive {
             Trigger::Brief => "Morning brief".to_owned(),
             Trigger::Sweep => "Looked around".to_owned(),
             Trigger::Board(items) => board_label(items),
+            Trigger::Comment(item, _) => board_label(std::slice::from_ref(item)),
         };
         let job = tools.start_proactive(&label, &task)?;
         let entry = ProactiveEntry {
@@ -1412,6 +1485,7 @@ impl Proactive {
                 Trigger::Board(items) if items.len() == 1 => {
                     Some(subject_key(&format!("item {}", items[0].id)))
                 }
+                Trigger::Comment(item, _) => Some(subject_key(&format!("item {}", item.id))),
                 _ => None,
             },
             updates: 0,

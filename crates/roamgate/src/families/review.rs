@@ -356,13 +356,19 @@ impl ReviewHost for ReverseHost {
         pane_id: &str,
         since: &str,
     ) -> Option<Ask<bool>> {
-        if ranger_chat(pane_id) {
+        if ranger_chat(pane_id) || self.companion_pane(pane_id) {
             return Some(Box::pin(async { Ok(false) }));
         }
         Some(self.query(
             "agentCompactedSince",
             json!({"connection_id": connection_id, "pane_id": pane_id, "since": since}),
         ))
+    }
+
+    fn companion_pane(&self, pane_id: &str) -> bool {
+        pane_id
+            .strip_prefix(super::standalone::reviews::COMPANION_PANE_PREFIX)
+            .is_some_and(|item| !item.is_empty())
     }
 
     fn chat_reply_how(&self, session: &ReviewSession) -> Option<String> {

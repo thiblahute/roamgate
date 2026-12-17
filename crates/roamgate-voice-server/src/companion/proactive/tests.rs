@@ -957,3 +957,86 @@ fn a_job_is_told_its_open_cards_and_todays_brief_but_the_brief_is_not() {
     assert!(!brief.contains("morning brief already told"));
     assert!(brief.contains("Already on the user's task cards"));
 }
+
+#[test]
+fn the_users_comments_on_an_item_ask_for_one_action_and_an_answer_in_each_thread() {
+    let item = BoardItem {
+        project: "life".into(),
+        title: "Rendez-vous psy de Simon".into(),
+        ..item("fe5c7365", "open")
+    };
+    let comments =
+        "- [d79e89cb] on the item:\n  Yes, confirm\n\n- [5a61c8c9] on the item:\n  Yes, confirm";
+    let trigger = Trigger::Comment(item, comments.into());
+    assert_eq!(trigger.kind(), "comment");
+    assert_eq!(
+        trigger.how().as_deref(),
+        Some("Your comments on Rendez-vous psy de Simon (life)")
+    );
+    let asked = request(
+        &trigger,
+        &ProactiveConfig::default(),
+        "life",
+        "2026-12-17",
+        None,
+        &Known::default(),
+    );
+    assert!(asked.contains("item fe5c7365"));
+    assert!(asked.contains(comments));
+    assert!(asked.contains("life_list tool (item: fe5c7365)"));
+    assert!(asked.contains("act on it once, and answer each thread"));
+    assert!(asked.contains("never do it twice"));
+    assert!(asked.contains("waits for the user's yes"));
+    assert!(asked.contains("life_reply tool (item: fe5c7365"));
+}
+
+#[test]
+fn a_comment_job_notifies_only_what_it_holds_for_the_users_yes() {
+    let entry = ProactiveEntry {
+        id: "p1".into(),
+        kind: "comment".into(),
+        job: "t1".into(),
+        label: "Rendez-vous psy de Simon".into(),
+        at: 0,
+        status: "done".into(),
+        spoken: Some("Réponse donnée dans le fil.".into()),
+        answer: None,
+        error: None,
+        held: None,
+        how: None,
+        seen: false,
+        resolved: false,
+        subject: Some("item fe5c7365".into()),
+        updates: 0,
+        updated: None,
+        into: None,
+    };
+    assert_eq!(notice(&entry), None);
+    let held = ProactiveEntry {
+        held: Some("Send a mail to the health centre".into()),
+        ..entry
+    };
+    assert_eq!(
+        notice(&held).unwrap().1,
+        "Waiting for your OK: Send a mail to the health centre"
+    );
+    assert!(personal_entry(&held, None));
+}
+
+#[test]
+fn without_the_agent_no_comment_is_taken() {
+    let proactive = loop_with(
+        Arc::new(TestClock::new(at(9, 0))),
+        Arc::new(Mutex::new(Vec::new())),
+    );
+    assert!(!proactive.takes("life"));
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let refused = rt.block_on(proactive.comment("fe5c7365", "Yes, confirm"));
+    assert_eq!(
+        refused.unwrap_err(),
+        "the companion's agent does not run its jobs"
+    );
+}

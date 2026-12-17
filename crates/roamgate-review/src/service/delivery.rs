@@ -549,6 +549,16 @@ impl ReviewService {
             connection_id,
             ..target
         };
+        let mut due = due;
+        if inner.host.companion_pane(&pane) {
+            // The companion wrote its items' descriptions itself: only the
+            // user's comments go to it.
+            due.retain(|thread| !thread.anchor.work.as_ref().is_some_and(|w| w.description));
+            if due.is_empty() && overall.is_none() {
+                self.heard_all(id, target.inst, &sent_at);
+                return Ok(0);
+            }
+        }
         let how = self.how_to(&target, &pane);
         let mut lines: Vec<String> = Vec::new();
         if let Some(note) = &note {
@@ -881,6 +891,25 @@ impl ReviewService {
         Ok(delivered)
     }
 
+    /// Nothing left for the agent: the review counts as delivered.
+    fn heard_all(&self, id: &str, inst: u64, at: &str) {
+        let inner = &self.0;
+        let mut state = inner.lock();
+        if !state.live(id, inst) {
+            return;
+        }
+        state.searching.shift_remove(id);
+        state.retries.remove(id);
+        let Some(live) = state.sessions.get_mut(id) else {
+            return;
+        };
+        live.delivered_at = Some(at.to_owned());
+        live.delivery_error = None;
+        let live = live.clone();
+        inner.save_session(&live);
+        inner.publish_session(&state, &live);
+    }
+
     fn assert_agent_channel(&self, target: &ReviewSession) -> ReviewResult<()> {
         if self.0.host.agent_channel(&target.connection_id) == Some(false) {
             return Err(ReviewError::new(
@@ -1062,6 +1091,10 @@ impl ReviewService {
 
     async fn explains_first(&self, target: &ReviewSession, pane: &str, kind: &'static str) -> bool {
         let inner = &self.0;
+        // Each of the companion's jobs starts afresh: it is told all.
+        if inner.host.companion_pane(pane) {
+            return true;
+        }
         if inner.host.agent_rules(&target.connection_id, pane) {
             return false;
         }
@@ -1242,6 +1275,9 @@ impl ReviewService {
 
     pub(crate) fn how_to(&self, target: &ReviewSession, pane: &str) -> HowTo {
         let host = &self.0.host;
+        if host.companion_pane(pane) {
+            return Self::companion_how(target);
+        }
         let tools = host.agent_tools(&target.connection_id, pane);
         let work_tools = tools && host.agent_work_tools(&target.connection_id, pane);
         let item = match &target.target {
@@ -1296,6 +1332,29 @@ impl ReviewService {
             work_update,
             work_add,
             work_move,
+        }
+    }
+
+    /// How the voice companion's job does each thing: its board tools.
+    fn companion_how(target: &ReviewSession) -> HowTo {
+        let item = match &target.target {
+            ReviewTarget::Work { item } => crate::js::head16(item, 8).to_owned(),
+            _ => "ID".into(),
+        };
+        let reply = "your `life_reply` tool (item, comment_id: the bracketed ID, text)";
+        HowTo {
+            get: format!("your `life_list` tool (item: {item})"),
+            reply: reply.into(),
+            reply_changed: format!("{reply}, saying what you did"),
+            working: reply.into(),
+            done: reply.into(),
+            add: reply.into(),
+            summary: reply.into(),
+            review_done: reply.into(),
+            work_list: format!("your `life_list` tool (item: {item})"),
+            work_update: "your `life_update` tool".into(),
+            work_add: "your `life_add` tool".into(),
+            work_move: "your `life_update`, `life_done` or `life_reopen` tools".into(),
         }
     }
 

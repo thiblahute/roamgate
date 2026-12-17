@@ -25,7 +25,8 @@
 //! configuration option, offering it and the script's `models`, else as
 //! `models: {currentModelId}`. `{"$mcp_call": {"tool": name, "arguments":
 //! {...}}}` starts the first of the `mcpServers` the session was given
-//! (its command, args and env), calls the tool over MCP and lets the
+//! (its command, args and env; an `http` one is posted to at its URL, with
+//! its headers), calls the tool over MCP and lets the
 //! entries after it name `{{mcp_result}}` (the result's text, or `error:
 //! ...`); `{{mcp_servers}}` is the list it was given, as JSON. `replay`
 //! (lines, after `{{session_id}}` is filled in): the conversation the
@@ -435,6 +436,9 @@ fn mcp_call(servers: &Value, call: &Value) -> String {
     let Some(server) = servers.as_array().and_then(|servers| servers.first()) else {
         return "error: no MCP server".into();
     };
+    if server.get("type").and_then(Value::as_str) == Some("http") {
+        return http_mcp_call(server, call);
+    }
     let command = server.get("command").and_then(Value::as_str).unwrap_or("");
     let args: Vec<String> = server
         .get("args")
@@ -507,4 +511,100 @@ fn mcp_call(servers: &Value, call: &Value) -> String {
     drop(input);
     let _ = child.wait();
     text
+}
+
+/// An MCP server over Streamable HTTP (`{"type": "http", "url", "headers":
+/// [{name, value}]}`, a loopback `http://` URL): each request a POST of
+/// its JSON-RPC message, answered with JSON.
+fn http_mcp_call(server: &Value, call: &Value) -> String {
+    use std::io::Read;
+    let url = server.get("url").and_then(Value::as_str).unwrap_or("");
+    let Some(rest) = url.strip_prefix("http://") else {
+        return format!("error: not a loopback http URL: {url}");
+    };
+    let (host, path) = rest
+        .split_once('/')
+        .map_or((rest, "/".to_owned()), |(host, path)| {
+            (host, format!("/{path}"))
+        });
+    let headers: Vec<(String, String)> = server
+        .get("headers")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|header| {
+            Some((
+                header.get("name")?.as_str()?.to_owned(),
+                header.get("value")?.as_str()?.to_owned(),
+            ))
+        })
+        .collect();
+    let post = |message: &Value| -> Result<String, String> {
+        let body = message.to_string();
+        let mut stream = std::net::TcpStream::connect(host).map_err(|e| e.to_string())?;
+        let mut request = format!(
+            "POST {path} HTTP/1.1\r\nHost: {host}\r\nContent-Type: application/json\r\nAccept: application/json, text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n",
+            body.len()
+        );
+        for (name, value) in &headers {
+            request.push_str(&format!("{name}: {value}\r\n"));
+        }
+        request.push_str("\r\n");
+        request.push_str(&body);
+        stream
+            .write_all(request.as_bytes())
+            .map_err(|e| e.to_string())?;
+        let mut answer = Vec::new();
+        stream.read_to_end(&mut answer).map_err(|e| e.to_string())?;
+        let answer = String::from_utf8_lossy(&answer).into_owned();
+        let (head, body) = answer.split_once("\r\n\r\n").unwrap_or((&answer, ""));
+        if !head
+            .to_ascii_lowercase()
+            .contains("transfer-encoding: chunked")
+        {
+            return Ok(body.to_owned());
+        }
+        // Chunked: sizes in hexadecimal, each chunk after its line.
+        let mut out = String::new();
+        let mut rest = body;
+        while let Some((size, after)) = rest.split_once("\r\n") {
+            let size = usize::from_str_radix(size.trim(), 16).unwrap_or(0);
+            if size == 0 || after.len() < size {
+                break;
+            }
+            out.push_str(&after[..size]);
+            rest = after[size..].trim_start_matches("\r\n");
+        }
+        Ok(out)
+    };
+    let initialize = json!({"jsonrpc": "2.0", "id": 1, "method": "initialize",
+        "params": {"protocolVersion": "2025-06-18", "capabilities": {},
+                   "clientInfo": {"name": "fake-acp", "version": "1"}}});
+    if let Err(error) = post(&initialize) {
+        return format!("error: {error}");
+    }
+    let _ = post(&json!({"jsonrpc": "2.0", "method": "notifications/initialized"}));
+    let called = post(&json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+        "params": {"name": call.get("tool").cloned().unwrap_or(Value::Null),
+                   "arguments": call.get("arguments").cloned().unwrap_or(json!({}))}}));
+    let body = match called {
+        Ok(body) => body,
+        Err(error) => return format!("error: {error}"),
+    };
+    let Ok(answer) = serde_json::from_str::<Value>(body.trim()) else {
+        return format!("error: not JSON: {body}");
+    };
+    let result = &answer["result"];
+    let said = result["content"][0]["text"]
+        .as_str()
+        .unwrap_or("")
+        .to_owned();
+    if result["isError"] == json!(true) || answer.get("error").is_some() {
+        format!(
+            "error: {said}{}",
+            answer["error"]["message"].as_str().unwrap_or("")
+        )
+    } else {
+        said
+    }
 }
