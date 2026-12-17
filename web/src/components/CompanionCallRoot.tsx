@@ -44,6 +44,12 @@ function closePanel() {
     focus.focus({ preventScroll: true });
 }
 
+/** Opens the companion's window, or closes it when open. */
+export function toggleCompanionPanel() {
+  if (panel) closePanel();
+  else showCompanionPanel();
+}
+
 /** Each ask, so an open conversation focuses its message box again. */
 let asks = 0;
 /** Each view asked, so an open conversation switches to it again. */

@@ -82,6 +82,7 @@ const LATE_SHORTCUT_IDS: ShortcutId[] = [
   "files.source",
   "files.review",
   "files.reviewed",
+  "companion.open",
 ];
 /** Actions renamed since presets could be saved: old id -> new id. */
 const RENAMED_SHORTCUT_IDS: Record<string, ShortcutId> = {
