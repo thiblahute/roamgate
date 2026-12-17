@@ -67,7 +67,7 @@ mod others;
 pub(crate) mod phone;
 mod profiles;
 mod rendered;
-mod reviews;
+pub(crate) mod reviews;
 mod reviews_agent;
 pub(crate) mod runtime;
 pub(crate) mod uploads;

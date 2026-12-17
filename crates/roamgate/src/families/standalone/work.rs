@@ -125,6 +125,24 @@ pub(super) const TARGETS: &[(&str, Target)] = &[
             Ok(json!({"text": answer.get("text").cloned().unwrap_or(Value::Null)}))
         })
     }),
+    ("voice.work_reply", |_, cx, args| {
+        Box::pin(async move {
+            // The companion's answer in a thread of an item of its boards.
+            let text = |name: &str| args.get(name).and_then(Value::as_str).unwrap_or_default();
+            call(
+                &cx,
+                "internal.work.reply",
+                json!({
+                    "item": text("item"),
+                    "comment_id": text("comment_id"),
+                    "author": roamgate_voice_server::companion::tools::COMPANION_AUTHOR,
+                    "text": text("text"),
+                    "projects": args.get("projects").cloned().unwrap_or(Value::Null),
+                }),
+            )
+            .await
+        })
+    }),
     ("voice.work_states", |_, _, _| {
         Box::pin(async move {
             // The board as the work family last wrote it (read only).

@@ -823,7 +823,23 @@ pub trait VoiceWorkBoard: Send + Sync {
     fn items(&self) -> BoxFuture<'static, Option<Vec<Value>>>;
     /// Declares `project` (the agent's own board) when it is not yet.
     fn declare(&self, project: &str) -> BoxFuture<'static, Result<(), String>>;
+    /// The companion's answer in one of an item's threads (`comment`: the
+    /// thread's id or one of its comments'; `item`, else the comment's
+    /// review, names the item), only on an item of `projects`: what was
+    /// answered, or why not.
+    fn reply(
+        &self,
+        _item: &str,
+        _comment: &str,
+        _text: &str,
+        _projects: &[String],
+    ) -> BoxFuture<'static, Result<String, String>> {
+        async { Err("answers in an item's threads are not served here".to_owned()) }.boxed()
+    }
 }
+
+/// Who the companion's answers in an item's threads are by.
+pub const COMPANION_AUTHOR: &str = "Companion";
 
 impl VoiceWorkBoard for roamgate_work::service::WorkService {
     fn tool(&self, name: &str, params: Value) -> BoxFuture<'static, Result<String, String>> {
@@ -851,6 +867,31 @@ impl VoiceWorkBoard for roamgate_work::service::WorkService {
     fn items(&self) -> BoxFuture<'static, Option<Vec<Value>>> {
         let items = self.read(|store| store.items().iter().map(board_item_json).collect());
         async move { Some(items) }.boxed()
+    }
+
+    fn reply(
+        &self,
+        item: &str,
+        comment: &str,
+        text: &str,
+        projects: &[String],
+    ) -> BoxFuture<'static, Result<String, String>> {
+        let service = self.clone();
+        let (item, comment, text) = (item.to_owned(), comment.to_owned(), text.to_owned());
+        let projects = projects.to_vec();
+        async move {
+            service
+                .reply_on_item(&item, &comment, COMPANION_AUTHOR, &text, &projects)
+                .await
+                .map(|thread| {
+                    format!(
+                        "Answered in thread {}.",
+                        js::slice16(&thread.id, 0, Some(8))
+                    )
+                })
+                .map_err(|error| error.message)
+        }
+        .boxed()
     }
 
     fn declare(&self, project: &str) -> BoxFuture<'static, Result<(), String>> {
@@ -933,7 +974,7 @@ pub fn checks_itself(tool: &str) -> bool {
 /// What the agent's jobs are told of their own board.
 pub fn life_prompt(project: &str) -> String {
     format!(
-        r#"Your own Work board is the project "{project}": the user's private life you keep for them (errands, appointments, family, school, admin, health and money reminders). Keep it true with your life_* tools of roamgate_work (life_list, life_add, life_update, life_done, life_reopen; load them with ToolSearch "select:mcp__roamgate_work__life_add" and the others): they run without asking, and only on that project. Give each item a short clear title; put it in "you" with an ask when the user must act, "open" otherwise, and done once it is. The other projects are the user's work, owned by their agents: read them with work_list; changing them waits for the user's yes."#
+        r#"Your own Work board is the project "{project}": the user's private life you keep for them (errands, appointments, family, school, admin, health and money reminders). Keep it true with your life_* tools of roamgate_work (life_list, life_add, life_update, life_done, life_reopen, and life_reply to answer the user in an item's thread; load them with ToolSearch "select:mcp__roamgate_work__life_add" and the others): they run without asking, and only on that project. Give each item a short clear title; put it in "you" with an ask when the user must act, "open" otherwise, and done once it is. The other projects are the user's work, owned by their agents: read them with work_list; changing them waits for the user's yes."#
     )
 }
 
@@ -947,7 +988,11 @@ fn tool_json(text: &str) -> Option<Value> {
 /// The agent's own board's tools: the user's tools of the board, kept to
 /// `project` (an item of another project is refused before anything is
 /// written), served with the board's.
-pub fn life_voice_tools(board: WorkBoardSource, project: String) -> Vec<McpTool> {
+pub fn life_voice_tools(
+    board: WorkBoardSource,
+    project: String,
+    personal: Vec<String>,
+) -> Vec<McpTool> {
     type Call = Arc<
         dyn Fn(Value, Arc<dyn VoiceWorkBoard>, String) -> BoxFuture<'static, Result<String, String>>
             + Send
@@ -995,7 +1040,14 @@ pub fn life_voice_tools(board: WorkBoardSource, project: String) -> Vec<McpTool>
             })
             .unwrap_or_default()
     }
-    let tools: Vec<(&str, String, Value, Call)> = vec![
+    // The boards whose items' threads the agent answers: its own and the
+    // personal boards it follows.
+    let answered: Arc<Vec<String>> = Arc::new(
+        std::iter::once(project.clone())
+            .chain(personal.into_iter().filter(|p| !p.is_empty()))
+            .collect(),
+    );
+    let mut tools: Vec<(&str, String, Value, Call)> = vec![
         (
             "life_list",
             format!(
@@ -1135,6 +1187,32 @@ pub fn life_voice_tools(board: WorkBoardSource, project: String) -> Vec<McpTool>
             }),
         ),
     ];
+    tools.push((
+        "life_reply",
+        format!(
+            "Answer the user in one of an item's threads, as Companion: on your own board (project {project}) or a personal board you follow. comment_id: the thread's id in brackets, or one of its comments'; item: the item's id (else the thread's item)."
+        ),
+        json!({"type": "object", "required": ["comment_id", "text"], "properties": {
+            "item": item_schema, "comment_id": {"type": "string"}, "text": {"type": "string"}
+        }}),
+        Arc::new(move |params, board, _project| {
+            let answered = answered.clone();
+            async move {
+                let text = |key: &str| {
+                    params
+                        .get(key)
+                        .and_then(Value::as_str)
+                        .map(str::trim)
+                        .unwrap_or_default()
+                        .to_owned()
+                };
+                board
+                    .reply(&text("item"), &text("comment_id"), &text("text"), &answered)
+                    .await
+            }
+            .boxed()
+        }),
+    ));
     tools
         .into_iter()
         .map(|(name, description, parameters, call)| {
@@ -3072,7 +3150,7 @@ impl ConfiguredTools {
                 Some(Arc::new(BoardJob {
                     server: server.clone(),
                     board: board.clone()?,
-                    life: agent().map(|agent| agent.board),
+                    life: agent().map(|agent| (agent.board, agent.proactive.personal_boards)),
                 }) as Arc<dyn JobWork>)
             })
         };
@@ -3150,14 +3228,19 @@ impl JobYoutube for PlayerJob {
 struct BoardJob {
     server: ClaudeMcp,
     board: WorkBoardSource,
-    life: Option<String>,
+    /// The agent's own board and the personal boards it follows.
+    life: Option<(String, Vec<String>)>,
 }
 
 impl JobWork for BoardJob {
     fn open(&self) -> io::Result<ServerLease> {
         let mut tools = work_voice_tools(self.board.clone());
-        if let Some(project) = &self.life {
-            tools.extend(life_voice_tools(self.board.clone(), project.clone()));
+        if let Some((project, personal)) = &self.life {
+            tools.extend(life_voice_tools(
+                self.board.clone(),
+                project.clone(),
+                personal.clone(),
+            ));
         }
         self.server
             .open(McpTurn {

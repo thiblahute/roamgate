@@ -32,6 +32,7 @@ import {
   X,
 } from "lucide-react";
 import { useInInspectorHeader } from "./inspectorHeaderSlot";
+import { companionTakes, useCompanionBoards } from "../companionBoards";
 import { PanelEmptyState } from "./PanelEmptyState";
 import {
   type CSSProperties,
@@ -3776,6 +3777,8 @@ function WorkDetail({
     [api.threads, item],
   );
   const owner = item.owner;
+  /** The companion answers for its boards' items nobody owns. */
+  const companion = companionTakes(useCompanionBoards(), item.project);
   /** Its part and item links: in its relations' sections, not here. */
   const links = item.links.filter(
     (link) => link.kind !== "part" && link.kind !== "item",
@@ -3950,6 +3953,10 @@ function WorkDetail({
                     </span>
                   ) : null}
                 </>
+              ) : companion ? (
+                <span title="Nobody owns this item: the companion answers its comments, as it looks after this board">
+                  Companion
+                </span>
               ) : (
                 "nobody yet"
               )}

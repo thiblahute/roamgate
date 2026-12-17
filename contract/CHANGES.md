@@ -6,6 +6,34 @@ version with the inventory digest the check computes (`inventory: <sha256>`,
 also in `contract.json`), what changed, and the family it concerns, so the
 Rust owner of that family can take it over.
 
+## 1.144
+
+inventory: 527ca9b8785c89cc231ecc42a88003c4a54f1ea8eee009a9ea331c5eb80108cb
+
+The voice companion answers the user's comments on the items of its
+boards. Families: review, work, voice.
+
+- A Work item of the companion's own board (`companion_agent.board`) or of
+  a personal board it follows (`proactive.personal_boards`), with no owner
+  and no coordinator that runs: its comments, card answers and asks
+  tapped no longer wait for an owner. `internal.work.owner_route` answers
+  `{waiting, project}`; the review host's `workRoute` routes such an item
+  to the pane `companion:<item>`, whose `promptAgent` starts a job of the
+  companion's full agent (kind `comment` in
+  `GET /api/voice/companion/proactive` and `companion-proactive.json`,
+  its subject `item <id>`), one per item at a time (another is busy and
+  tried again). The job is told its own tools: `life_list`, `life_update`,
+  `life_done`, `life_reopen` and the new `life_reply`, never the review
+  client. The description the companion wrote reaches nobody: a delivery
+  left with only that counts as delivered.
+- `life_reply` (the companion's board tools): an answer in one of an
+  item's threads, as Companion, only on its boards' items; the item may
+  come from the thread. It runs alone, as the other life tools. Reverse
+  call `voice.work_reply` and `internal.work.reply` serve it.
+- A comment job is told only when it holds something for the user's yes.
+- The Work board names Companion as the handler of its boards' items
+  nobody owns.
+
 ## 1.143
 
 inventory: 527ca9b8785c89cc231ecc42a88003c4a54f1ea8eee009a9ea331c5eb80108cb
