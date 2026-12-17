@@ -78,6 +78,13 @@
   box-shadow: 0 6px 20px rgb(0 0 0 / 35%);
 }
 
+/* At the box's start (a round box: Attach at its left), the menu opens
+   rightward, aligned to the button, over the box. */
+.agent-history-composer-inline.is-start .agent-history-composer-attach-options {
+  right: auto;
+  left: 0;
+}
+
 .agent-history-composer-attach-options button {
   display: flex;
   align-items: center;

@@ -1107,6 +1107,9 @@ Inspector state is scoped to each checkout; see
   history**, and its own board below. **Make** lists what it made: the
   briefs' days and the files its agent wrote in its folder, each read
   there. Ranger's panel keeps to Ranger: its chat and its own tasks.
+  Asked what its brief or its updates look at, the companion answers from
+  its own settings: the brief's time, how often it looks around, the
+  boards and sources it follows and where to change them.
   `Option+C` (`Alt+C`) opens or closes its window from anywhere (also in the
   command menu), and the window goes by keys: `]`/`[` (or `gt`/`gT`) switch
   Chat, Tasks and Make, `j`/`k` (or the arrows) move through its messages,

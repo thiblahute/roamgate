@@ -83,6 +83,7 @@ import {
 } from "../voiceRoute";
 import { openAssistant } from "../assistant";
 import { adjustAssistantMentions } from "../assistantMentions";
+import { observeClampedPopover } from "./contextMenuPosition";
 import {
   type ComposerMentions,
   type MentionField,
@@ -323,6 +324,15 @@ export function AgentHistoryComposer({
       document.removeEventListener("pointerdown", close, true);
       document.removeEventListener("keydown", close, true);
     };
+  }, [attachOpen]);
+  // Kept on screen: Attach is the box's first button (at the screen's
+  // left in a round box), and the menu over it opens toward the box.
+  useLayoutEffect(() => {
+    if (!attachOpen) return;
+    const options = attachRef.current?.querySelector<HTMLElement>(
+      ".agent-history-composer-attach-options",
+    );
+    return options ? observeClampedPopover(options) : undefined;
   }, [attachOpen]);
   // Shell mode: the box starts with `!`, and Send runs it.
   const shellMode = !!shell && /^\s*!/.test(text);

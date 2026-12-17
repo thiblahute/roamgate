@@ -1043,3 +1043,51 @@ fn without_the_agent_no_comment_is_taken() {
         "the companion's agent does not run its jobs"
     );
 }
+
+#[test]
+fn routine_line_says_what_the_companion_runs_itself() {
+    let data = std::env::temp_dir();
+    let agent = CompanionAgentConfig::from_value(
+        Some(&json!({
+            "board": "life",
+            "language": "French",
+            "proactive": {
+                "brief": "07:30",
+                "sweep_minutes": 60,
+                "board_minutes": 90,
+                "quiet": {"from": "22:00", "to": "07:00"},
+                "sources": {"school": false},
+                "personal_boards": ["home"],
+            },
+        })),
+        &data,
+    );
+    let line = routine_line(&agent);
+    assert!(line.contains("not Ranger"), "{line}");
+    assert!(
+        line.contains("a morning brief every day at 07:30"),
+        "{line}"
+    );
+    assert!(
+        line.contains("a look around every 60 minutes, except from 22:00 to 07:00"),
+        "{line}"
+    );
+    assert!(
+        line.contains("your own board (life), home, gathered at most every 90 minutes"),
+        "{line}"
+    );
+    assert!(
+        line.contains("It reads: mail, calendar, messages, boards."),
+        "{line}"
+    );
+    assert!(line.contains("in French"), "{line}");
+    assert!(line.contains("Preferences > Companion"), "{line}");
+}
+
+#[test]
+fn routine_line_says_when_the_routine_is_off() {
+    let data = std::env::temp_dir();
+    let agent =
+        CompanionAgentConfig::from_value(Some(&json!({"proactive": {"enabled": false}})), &data);
+    assert!(routine_line(&agent).contains("is off"));
+}
