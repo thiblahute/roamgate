@@ -13,6 +13,9 @@ export const COMPANION_KEYS: readonly ShortcutRow[] = [
   ["k ↑", "the previous one", "k"],
   ["gg Home", "the first", "gg"],
   ["G End", "the last", "End"],
+  ["zz", "show the selected one in the middle"],
+  ["zt", "show the selected one at the top"],
+  ["zb", "show the selected one at the bottom"],
   [
     "Enter",
     "open the one selected: a task's page, a folded line, a file; on a button, press it",

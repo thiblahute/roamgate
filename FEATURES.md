@@ -1120,7 +1120,8 @@ Inspector state is scoped to each checkout; see
   command menu), and the window goes by keys: `]`/`[` (or `gt`/`gT`) switch
   Chat, Tasks and Make, `j`/`k` (or the arrows) move through its messages,
   tasks, files and items with a visible cursor (`gg`/`G` to the first and
-  last, a count repeats), Enter opens the one selected (a task's page, a
+  last, `zz`/`zt`/`zb` to show it in the middle, at the top or the bottom,
+  a count repeats), Enter opens the one selected (a task's page, a
   folded line, a file), `i`, `a` or `/` write in its message box, `m` opens
   its menu (`j`/`k` in it), and `?` lists the keys. Esc leaves the message
   box, then closes the menu or a task's page, then the window.

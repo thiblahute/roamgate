@@ -133,6 +133,38 @@ if (
     expect(document.activeElement).toBe(job);
     expect(job.classList.contains("companion-panel-job")).toBe(true);
 
+    // zz / zt / zb place the selected line in the middle, top, bottom
+    // (scrollPlace.ts): no layout here, so the boxes are given.
+    const body = panel.querySelector<HTMLElement>(
+      ".companion-panel-body:not([hidden])",
+    )!;
+    let scrolled = 0;
+    Object.defineProperties(body, {
+      clientHeight: { configurable: true, get: () => 200 },
+      clientTop: { configurable: true, get: () => 0 },
+      scrollTop: {
+        configurable: true,
+        get: () => scrolled,
+        set: (top: number) => {
+          scrolled = top;
+        },
+      },
+    });
+    const rect = (top: number, height: number) => () =>
+      ({ top, height, bottom: top + height }) as DOMRect;
+    body.getBoundingClientRect = rect(100, 200);
+    job.getBoundingClientRect = rect(500, 50);
+    for (const [keys, expected] of [
+      ["zz", 325],
+      ["zt", 400],
+      ["zb", 250],
+    ] as const) {
+      scrolled = 0;
+      for (const key of keys) await press(key);
+      expect(scrolled).toBe(expected);
+      expect(document.activeElement).toBe(job);
+    }
+
     // Enter opens what the line folds.
     const fold = job.querySelector("details")!;
     expect(fold.open).toBe(false);
