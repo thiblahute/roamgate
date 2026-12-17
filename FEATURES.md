@@ -1116,13 +1116,21 @@ Inspector state is scoped to each checkout; see
   history**, and its own board below. **Make** lists what it made: the
   briefs' days and the files its agent wrote in its folder, each read
   there. Ranger's panel keeps to Ranger: its chat and its own tasks.
+  `Option+C` (`Alt+C`) opens or closes its window from anywhere (also in the
+  command menu), and the window goes by keys: `]`/`[` (or `gt`/`gT`) switch
+  Chat, Tasks and Make, `j`/`k` (or the arrows) move through its messages,
+  tasks, files and items with a visible cursor (`gg`/`G` to the first and
+  last, a count repeats), Enter opens the one selected (a task's page, a
+  folded line, a file), `i`, `a` or `/` write in its message box, `m` opens
+  its menu (`j`/`k` in it), and `?` lists the keys. Esc leaves the message
+  box, then closes the menu or a task's page, then the window.
   Its conversation also takes text, in a call or without one, for a quick
   question with no microphone: **Ask the companion** in the application
   menu or the command menu (`Cmd+Option+Shift+V`, `Ctrl+Alt+Shift+V`), or
   its chip when no call runs, opens it with its message box focused (full
   screen on a phone). The box is the agent chats' message box, with Vim keys
   under **Vim keys** (Esc then leaves insert mode first, and
-  closes the dialog the next time), and its draft is kept until sent. Enter
+  leaves the box the next time), and its draft is kept until sent. Enter
   sends, on a phone too; it says it is thinking while it decides,
   then answers in writing as it would on a call (an answer, a web search,
   its tools, work started on a session, Ranger), and nothing is read
@@ -3416,6 +3424,7 @@ and is skipped, with a note, on a browser that does not match.
 | Ranger                                                                | `Cmd+Option+Shift+A`      | `Ctrl+Alt+Shift+A`                      |
 | Call the voice companion                                              | `Cmd+Option+V`            | `Ctrl+Alt+V`                            |
 | Ask the companion in writing, without a call                          | `Cmd+Option+Shift+V`      | `Ctrl+Alt+Shift+V`                      |
+| Open or close the companion's window                                  | `Option+C`                | `Alt+C`                                 |
 | Activity timeline                                                     | `Option+A`                | `Alt+A`                                 |
 | Usage (accounts)                                                      | `Option+U`                | `Alt+U`                                 |
 | Reviews inbox                                                         | `Option+M`                | `Alt+M`                                 |

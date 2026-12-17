@@ -38,6 +38,17 @@ export function openCompanionView(view: CompanionLinkView = "today") {
   ).then((module) => module.showCompanionPanel({ view }));
 }
 
+/**
+ * Opens the companion's window, or closes it when open: its shortcut
+ * (Alt+C) and the command menu.
+ */
+export function toggleCompanionPanel() {
+  void importWithReload(
+    "companion-call",
+    () => import("./components/CompanionCallRoot"),
+  ).then((module) => module.toggleCompanionPanel());
+}
+
 /** Opens the companion's window on its Today view. */
 export function openCompanionToday() {
   openCompanionView("today");

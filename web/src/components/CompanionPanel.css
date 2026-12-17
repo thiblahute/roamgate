@@ -952,3 +952,18 @@
   color: var(--muted);
   cursor: pointer;
 }
+
+/* The keys' cursor (companionPanelKeys.ts): the focused message, task,
+   file or item, and the window's own controls. */
+.companion-panel li:focus-visible,
+.companion-panel summary:focus-visible,
+.companion-panel-menu button:focus-visible,
+.companion-panel-round:focus-visible,
+.companion-task-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  border-radius: 10px;
+}
+.companion-panel:focus {
+  outline: none;
+}

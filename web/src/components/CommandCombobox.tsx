@@ -20,7 +20,11 @@ import {
   openActivityTimeline,
 } from "../activityTimelineOpen";
 import { ARCHIVE_SEARCH_ENTRY, openArchiveSearch } from "../archiveSearchOpen";
-import { askCompanion, callCompanion } from "../companionCallOpen";
+import {
+  askCompanion,
+  callCompanion,
+  toggleCompanionPanel,
+} from "../companionCallOpen";
 import {
   MR_REVIEWS_ENTRY,
   openMrReviewByKey,
@@ -51,6 +55,7 @@ import {
   ListChecks,
   ChartGantt,
   FileSearch,
+  MessageCircle,
   MessageCircleQuestionMark,
   PhoneCall,
   Maximize2,
@@ -1155,6 +1160,22 @@ export function CommandCombobox({
               "chat",
             ],
             run: () => askCompanion(),
+          },
+          {
+            key: "companion-open",
+            icon: <MessageCircle size={15} />,
+            title: "Open the companion",
+            detail: "Its window: Chat, Tasks, Make, Today, Memories",
+            shortcut: shortcutLabel("companion.open"),
+            keywords: [
+              "companion",
+              "open",
+              "window",
+              "tasks",
+              "today",
+              "assistant",
+            ],
+            run: () => toggleCompanionPanel(),
           },
         ]
       : []),

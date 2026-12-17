@@ -55,6 +55,7 @@ import {
 import { roamgateLocalStorage, subscribeLocalStorage } from "./browserStorage";
 import {
   askCompanion,
+  toggleCompanionPanel,
   callCompanion,
   openCompanionView,
 } from "./companionCallOpen";
@@ -5709,6 +5710,16 @@ export default function App() {
         e.preventDefault();
         e.stopPropagation();
         if (!e.repeat) callCompanion();
+        return;
+      }
+      if (
+        shortcutMatches(e, "companion.open") &&
+        !blocksNavigationShortcuts(e.target, e)
+      ) {
+        if (!voiceFronting()) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (!e.repeat) toggleCompanionPanel();
         return;
       }
       if (shortcutMatches(e, "companion.ask")) {

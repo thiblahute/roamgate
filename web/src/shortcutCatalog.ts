@@ -22,6 +22,7 @@ const descriptions: [ShortcutId, string, string][] = [
   ["assistant.toggle", "Toggle Ranger", "Global"],
   ["companion.call", "Call the voice companion", "Global"],
   ["companion.ask", "Ask the companion in writing, without a call", "Global"],
+  ["companion.open", "Open or close the companion's window", "Global"],
   ["activity.open", "Open or close the activity timeline", "Global"],
   ["usage.open", "Open or close the accounts' Usage view", "Global"],
   ["reviews.inbox", "Open or close the inspector's Reviews tab", "Global"],
