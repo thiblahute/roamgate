@@ -6,6 +6,28 @@ version with the inventory digest the check computes (`inventory: <sha256>`,
 also in `contract.json`), what changed, and the family it concerns, so the
 Rust owner of that family can take it over.
 
+## 1.145
+
+inventory: 13585b1fffb71653ad8f6794db246b454657c031549014fa32e083a4fd61b5c2
+
+The companion writes in the user's language and keeps failures and
+advertising out of what it tells. Family: voice.
+
+- voice.json `companion_agent.language`: "follow" (the default, the
+  language the user last spoke or wrote in) or a language name ("French"):
+  everything the companion writes for the user is in it (the brief, the
+  sweeps and board runs, tool and agent jobs, the front's replies and
+  EVENT lines, web search answers, the memory's notes). GET/POST
+  /api/voice/companion-agent carry it in `settings` and `defaults`, and
+  refuse a value that is not "follow" or a language name, with why.
+  Dictation and the cleaner keep the user's words as said.
+- Its jobs follow one set of rules: a job on its own leaves a source that
+  failed out of what it tells (one line under Details, and a plain "sign
+  in again" only when the user must act), and no job brings advertising
+  (promotions, newsletters, camps or activities sold to parents, posts in
+  groups) unless a known person sent it to the user personally with words
+  of their own, or the user asked about it.
+
 ## 1.144
 
 inventory: 13585b1fffb71653ad8f6794db246b454657c031549014fa32e083a4fd61b5c2

@@ -28,6 +28,7 @@ use roamgate_harness::choice::check_fields;
 use roamgate_harness::{Harness, HarnessChoice, HarnessUse};
 
 use super::proactive::{ProactiveConfig, check_proactive};
+use super::rules::{CompanionLanguage, check_language};
 
 /// Whether `name` may be the agent's board: a Work project's name.
 pub fn board_name_ok(name: &str) -> bool {
@@ -115,6 +116,9 @@ pub struct CompanionAgentConfig {
     pub board: String,
     /// What it does on its own ([`super::proactive`]).
     pub proactive: ProactiveConfig,
+    /// The language everything it writes for the user is in
+    /// ([`super::rules`]).
+    pub language: CompanionLanguage,
 }
 
 fn expand_home(path: &str, user_home: &Path) -> PathBuf {
@@ -148,6 +152,7 @@ impl CompanionAgentConfig {
             never: Vec::new(),
             board: DEFAULT_BOARD.into(),
             proactive: ProactiveConfig::default(),
+            language: CompanionLanguage::Follow,
         }
     }
 
@@ -223,6 +228,7 @@ impl CompanionAgentConfig {
             config.board = board.to_owned();
         }
         config.proactive = ProactiveConfig::from_value(value.get("proactive"));
+        config.language = CompanionLanguage::from_value(value.get("language"));
         config
     }
 
@@ -241,6 +247,7 @@ impl CompanionAgentConfig {
             "never": self.never,
             "board": self.board,
             "proactive": self.proactive.to_json(),
+            "language": self.language.to_json(),
         })
     }
 
@@ -271,6 +278,7 @@ pub fn check_agent_settings(value: &Value) -> Option<String> {
         "never",
         "board",
         "proactive",
+        "language",
     ];
     if let Some(key) = object.keys().find(|key| !known.contains(&key.as_str())) {
         return Some(format!("companion_agent.{key} is not a setting"));
@@ -323,6 +331,9 @@ pub fn check_agent_settings(value: &Value) -> Option<String> {
     if let Some(proactive) = object.get("proactive")
         && let Some(error) = check_proactive(proactive)
     {
+        return Some(error);
+    }
+    if let Some(error) = object.get("language").and_then(check_language) {
         return Some(error);
     }
     if let Some(scratch) = object.get("scratch").and_then(Value::as_array) {
@@ -1293,10 +1304,40 @@ fn repository_of(path: &Path) -> Option<PathBuf> {
     None
 }
 
+/// Where Claude Code keeps the sessions of jobs working in `home`, and
+/// with them a long tool result it saves to a file and tells the job to
+/// read (`<config>/projects/<home with / and . as ->/<session>/tool-results`):
+/// the job's own output, so free like its home. Under `CLAUDE_CONFIG_DIR`
+/// when set, and under `~/.claude`.
+pub fn harness_output_dirs(home: &Path) -> Vec<PathBuf> {
+    let slug: String = home
+        .to_string_lossy()
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' {
+                c
+            } else {
+                '-'
+            }
+        })
+        .collect();
+    let mut configs = Vec::new();
+    if let Some(dir) = std::env::var_os("CLAUDE_CONFIG_DIR").filter(|d| !d.is_empty()) {
+        configs.push(PathBuf::from(dir));
+    }
+    configs.push(user_home().join(".claude"));
+    configs
+        .into_iter()
+        .map(|config| config.join("projects").join(&slug))
+        .collect()
+}
+
 impl<'a> Policy<'a> {
     fn new(config: &'a CompanionAgentConfig) -> Self {
+        let output = harness_output_dirs(&config.home);
         let free = std::iter::once(&config.home)
             .chain(config.scratch.iter())
+            .chain(output.iter())
             .map(|dir| resolved(dir))
             .collect();
         Self { config, free }
