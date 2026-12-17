@@ -2358,7 +2358,13 @@ With the agent on, it also works on its own, as `"proactive"` in
   board named in `personal_boards` that moves to For you is looked at, at
   most every `board_minutes` (10 to 1440, an hour by default), out of the
   quiet hours, batched; the job may
-  prepare what the item needs but never answers or changes it. Every other
+  prepare what the item needs but never answers or changes it.
+- **Comments**: the user's comments, card answers and asks tapped on an
+  item of those boards with no owner and no project coordinator that runs
+  go to a job of the companion (one per item at a time), which acts on
+  them under its usual policy and answers in the item's threads with its
+  `life_reply` tool, as Companion; comments that waited for an owner go to
+  it once it runs. Every other
   board is work: the companion leaves code, repositories, merge requests,
   CI and the agent sessions' work to the coding sessions, and the brief
   only counts what waits there. Older `sources.sessions` and `sources.ci`

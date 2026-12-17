@@ -13,7 +13,8 @@ import { toolState } from "./voiceRoute";
 
 export type ProactiveEntry = {
   id: string;
-  kind: "brief" | "sweep" | "board";
+  /** comment: the user's comments on an item of its boards. */
+  kind: "brief" | "sweep" | "board" | "comment";
   /** The tool job, while the server keeps it. */
   job: string;
   label: string;

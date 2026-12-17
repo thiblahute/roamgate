@@ -1055,7 +1055,11 @@ Inspector state is scoped to each checkout; see
   did), a look around every hour outside 22:00 to 7:00 that stays quiet
   when nothing is new, and a look, at most once an hour by default, at the
   items of its own board and of the personal boards you name that come to
-  For you. It leaves code, repositories, merge requests, CI and the
+  For you. Your comments on those items, and the answers you tap on
+  them, come to it when nobody else runs for the item: it does what you
+  say (asking first for anything that goes out, as always) and answers in
+  the item's thread, and the item names **Companion** as who handles it.
+  It leaves code, repositories, merge requests, CI and the
   agent sessions' work to the coding sessions. It says what was
   done or what is needed, never which session it asked: how it went is one
   tap away, the **How** line folded under its words and under each work's

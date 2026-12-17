@@ -319,6 +319,28 @@ impl VoiceWorkBoard for ReverseBoard {
         .boxed()
     }
 
+    fn reply(
+        &self,
+        item: &str,
+        comment: &str,
+        text: &str,
+        projects: &[String],
+    ) -> FutureBox<'static, Result<String, String>> {
+        let cx = self.cx.clone();
+        let args = json!({"item": item, "comment_id": comment, "text": text, "projects": projects});
+        async move {
+            let answer = cx
+                .reverse("voice.work_reply", args)
+                .await
+                .map_err(|error| error.message)?;
+            Ok(format!(
+                "Answered in thread {}.",
+                answer["thread"].as_str().unwrap_or_default()
+            ))
+        }
+        .boxed()
+    }
+
     fn items(&self) -> FutureBox<'static, Option<Vec<Value>>> {
         let cx = self.cx.clone();
         async move {
@@ -520,6 +542,7 @@ impl VoiceServer {
             file: Some(proactive_file(&data)),
             conversation: Some(conversation.clone()),
         });
+        *COMPANION.lock().unwrap() = Some(proactive.clone());
         let jobs = {
             let (research, tools, clock) = (research.clone(), tools.clone(), clock.clone());
             Arc::new(move || {
@@ -1167,6 +1190,28 @@ pub(crate) fn note_turn_cause(connection_id: &str, pane_id: &str, cause: &Value)
     if let Some(causes) = CAUSES.lock().unwrap().upgrade() {
         causes.note(connection_id, pane_id, cause);
     }
+}
+
+/// The voice companion's loop, while the family runs here: it takes the
+/// comments on the items of its boards that nobody else runs for.
+static COMPANION: std::sync::Mutex<Option<Proactive>> = std::sync::Mutex::new(None);
+
+/// Whether the companion takes the comments on `project`'s items nobody
+/// else runs for (its own board and the personal boards it follows).
+pub(crate) fn companion_takes(project: &str) -> bool {
+    let companion = COMPANION.lock().unwrap().clone();
+    companion.is_some_and(|companion| companion.takes(project))
+}
+
+/// The user's comments on `item`, as the review delivers them, given to a
+/// companion job; why not otherwise ("busy" ones are tried again).
+pub(crate) async fn companion_comment(item: &str, comments: &str) -> Result<(), String> {
+    let companion = COMPANION
+        .lock()
+        .unwrap()
+        .clone()
+        .ok_or("the voice companion does not run here")?;
+    companion.comment(item, comments).await.map(|_| ())
 }
 
 /// voice/turn-causes.ts `noteUser`: the user did something in the

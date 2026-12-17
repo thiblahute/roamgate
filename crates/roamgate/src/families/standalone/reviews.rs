@@ -858,6 +858,14 @@ fn ranger_chat(key: &str) -> Option<&str> {
     key.strip_prefix("ranger:").filter(|id| !id.is_empty())
 }
 
+/// The voice companion's pane for an item's comments: `companion:<item>`.
+pub(crate) const COMPANION_PANE_PREFIX: &str = "companion:";
+
+fn companion_item(pane: &str) -> Option<&str> {
+    pane.strip_prefix(COMPANION_PANE_PREFIX)
+        .filter(|id| !id.is_empty())
+}
+
 const EFFORT_SESSION_PREFIX: &str = "effort:";
 const WORK_SESSION_PREFIX: &str = "work:";
 
@@ -1255,6 +1263,14 @@ async fn host(layer: &Arc<Layer>, cx: &FamilyContext, args: &Value) -> Result<Va
         }
         "promptAgent" => {
             let text = arg(args, "text");
+            // An item of the companion's boards: a job of the companion's
+            // takes its comments.
+            if let Some(item) = companion_item(&pane_id) {
+                super::super::voice::companion_comment(item, &text)
+                    .await
+                    .map_err(RpcError::new)?;
+                return Ok(json!({}));
+            }
             // A Ranger chat's threads go to Ranger, as a message in that chat.
             if let Some(chat) = ranger_chat(&pane_id) {
                 call(
@@ -1298,15 +1314,26 @@ async fn host(layer: &Arc<Layer>, cx: &FamilyContext, args: &Value) -> Result<Va
         }
         // Where a work item's comments go, on whichever connection.
         "workRoute" => {
-            call(
-                cx,
-                "internal.work.owner_route",
-                json!({"item": arg(args, "item")}),
-            )
-            .await
+            let item = arg(args, "item");
+            let route = call(cx, "internal.work.owner_route", json!({"item": item})).await?;
+            // Nobody runs for an item of the companion's boards: it takes
+            // the comments.
+            let waits = route.get("pane_id").is_none_or(Value::is_null);
+            let project = route["project"].as_str().unwrap_or_default();
+            if waits
+                && !route.is_null()
+                && !project.is_empty()
+                && super::super::voice::companion_takes(project)
+            {
+                return Ok(json!({
+                    "connection_id": "companion",
+                    "pane_id": format!("{COMPANION_PANE_PREFIX}{item}"),
+                }));
+            }
+            Ok(route)
         }
         "paneSession" => {
-            if ranger_chat(&pane_id).is_some() {
+            if ranger_chat(&pane_id).is_some() || companion_item(&pane_id).is_some() {
                 return Ok(Value::Null);
             }
             runtime_of(layer, &connection_id)?;
@@ -1320,7 +1347,7 @@ async fn host(layer: &Arc<Layer>, cx: &FamilyContext, args: &Value) -> Result<Va
             ))
         }
         "agentCompactedSince" => {
-            if ranger_chat(&pane_id).is_some() {
+            if ranger_chat(&pane_id).is_some() || companion_item(&pane_id).is_some() {
                 return Ok(json!(false));
             }
             match layer.ready(&connection_id).ok().flatten() {
@@ -1337,6 +1364,9 @@ async fn host(layer: &Arc<Layer>, cx: &FamilyContext, args: &Value) -> Result<Va
             ))
         }
         "noteCause" => {
+            if companion_item(&pane_id).is_some() {
+                return Ok(json!({}));
+            }
             // All an agent is sent by a review is the user's doing.
             super::super::voice::note_turn_cause(
                 &connection_id,

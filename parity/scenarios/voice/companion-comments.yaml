@@ -1,0 +1,141 @@
+name: the user's comments on an item of the companion's board go to a companion job, which answers in the thread
+family: voice
+description: >
+  An item of the companion's own board (life) nobody owns, in a project
+  with no coordinator: the user's comment does not wait for an owner. It
+  goes to a job of the companion's full agent (here on maki), told to
+  answer with its life_reply tool, which answers in the comment's thread
+  as Companion; the review is delivered, with no error. The description
+  the companion wrote itself reaches nobody.
+platforms: [linux, macos]
+server:
+  env: { HTTPS_PROXY: "http://127.0.0.1:9", https_proxy: "http://127.0.0.1:9" }
+  files:
+    .config/roamgate/voice.json:
+      json:
+        helper: "${BIN}/roamgate-voice"
+        whisper_model: "${BIN}/roamgate-voice"
+        kokoro_model: "${BIN}/roamgate-voice"
+        kokoro_voices: "${BIN}/roamgate-voice"
+        front_model: parity-model
+        companion_mcp: { allow: [mcp__files] }
+        companion_agent:
+          {
+            harness: maki,
+            model: team/kimi-k3,
+            language: French,
+            proactive: { brief: false, sweep_minutes: 0 },
+          }
+  fakes:
+    maki:
+      default: { stdout: "team/kimi-k3\n" }
+      model: team/kimi-k3
+      models: [team/kimi-k3]
+      modes: [build, plan]
+      turns:
+        - - {
+              $mcp_call:
+                {
+                  tool: life_reply,
+                  arguments:
+                    {
+                      comment_id: 0f0f0f0f0f0f0f01,
+                      text: "Compris : je prépare l'annulation, elle attend ton accord.",
+                    },
+                },
+            }
+          - {
+              jsonrpc: "2.0",
+              method: session/update,
+              params:
+                {
+                  sessionId: "{{session_id}}",
+                  update:
+                    {
+                      sessionUpdate: agent_message_chunk,
+                      content:
+                        {
+                          type: text,
+                          text: '{"spoken":"Réponse donnée : {{mcp_result}}","answer":"","sources":[]}',
+                        },
+                    },
+                },
+            }
+steps:
+  - login: {}
+  - connect: {}
+  - call: bridge.work.project.set
+    params: { name: life }
+    reply: { project: { id: life } }
+  - call: bridge.work.add
+    params: { project: life, title: Rendez-vous psy de Simon, state: open }
+    save: { item: /result/item/id }
+  - call: bridge.work.threads
+    params: { item: "${item}", open: true }
+    save: { review: /result/snapshot/session/id }
+  - call: review.thread.add
+    params:
+      {
+        session_id: "${review}",
+        new_thread_id: 0f0f0f0f0f0f0f01,
+        text: Au final ce ne sera pas possible,
+        anchor: { work: { item: "${item}" } },
+        kind: discussion,
+      }
+  # Comments go out 2.5 s after the last one, on the server's clock.
+  - advance: 1000
+    repeat: 5
+  - http: GET /api/voice/companion/proactive
+    retry: 15000
+    expect:
+      {
+        status: 200,
+        json:
+          {
+            entries:
+              [
+                {
+                  kind: comment,
+                  subject: "item ${item}",
+                  how: "Your comments on Rendez-vous psy de Simon (life)",
+                },
+              ],
+          },
+      }
+    save: { job: /json/entries/0/job }
+  - http: GET /api/voice/tools?job=${job}
+    retry: 15000
+    expect:
+      {
+        status: 200,
+        json:
+          {
+            status: done,
+            spoken: "Réponse donnée : Answered in thread 0f0f0f0f0f0f0f01.",
+          },
+      }
+  # The job answered in the thread, as Companion.
+  - advance: 2000
+  - call: review.get
+    params: { session_id: "${review}" }
+    retry: 15000
+    reply:
+      threads:
+        [
+          {
+            id: 0f0f0f0f0f0f0f01,
+            comments:
+              [
+                { author: you, body: Au final ce ne sera pas possible },
+                {
+                  author: Companion,
+                  body: "Compris : je prépare l'annulation, elle attend ton accord.",
+                },
+              ],
+          },
+        ]
+  - call: review.get
+    params: { session_id: "${review}" }
+    reply: { session: { deliveryError: "{{absent}}" } }
+  - fake_calls:
+      { program: maki, argv_match: "^--append-system-prompt ", count: 1 }

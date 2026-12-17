@@ -108,6 +108,10 @@ impl ReviewHost for Panes {
         let compacted = self.options.compacted.as_ref()?(pane_id, since);
         Some(Box::pin(async move { Ok(compacted) }))
     }
+
+    fn companion_pane(&self, pane_id: &str) -> bool {
+        pane_id.starts_with("companion:")
+    }
 }
 
 struct Delivery {
@@ -1298,4 +1302,57 @@ async fn a_work_item_nobody_owns_in_a_project_without_a_coordinator_says_so() {
         delivery.session(&session.id).delivery_error.as_deref(),
         Some(crate::model::WORK_NO_OWNER)
     );
+}
+
+#[tokio::test]
+async fn the_companion_gets_the_users_comments_on_its_items_never_its_own_descriptions() {
+    // An item of the companion's board: nobody owns it, its project has no
+    // coordinator, and the companion takes its comments.
+    let delivery = Delivery::new(Options {
+        work_route: Some(Arc::new(Mutex::new(Some(WorkRoute {
+            connection_id: Some("companion".into()),
+            pane_id: Some("companion:fe5c7365".into()),
+            waiting: None,
+            note: None,
+        })))),
+        ..Options::default()
+    });
+    let session = delivery
+        .service
+        .open(&json!({
+            "connectionId": "local", "root": "/",
+            "target": {"kind": "work", "item": "fe5c7365"},
+            "agent": "Claude", "raise": false,
+        }))
+        .unwrap()
+        .session;
+    // The description it wrote (in the user's name, by its board tools)
+    // reaches nobody: the review counts as delivered.
+    add(
+        &delivery.service,
+        json!({"sessionId": session.id, "author": crate::model::REVIEW_USER,
+            "text": "Rendez-vous vendredi 13 h",
+            "anchor": {"work": {"item": "fe5c7365", "description": true}}, "kind": "discussion"}),
+    )
+    .await;
+    until(|| delivery.session(&session.id).delivered_at.is_some()).await;
+    assert!(delivery.prompts().is_empty());
+    assert!(delivery.session(&session.id).delivery_error.is_none());
+    // The user's comment goes to the companion, told its own tools.
+    add(
+        &delivery.service,
+        json!({"sessionId": session.id, "author": crate::model::REVIEW_USER,
+            "text": "Au final ce ne sera pas possible",
+            "anchor": {"work": {"item": "fe5c7365"}}, "kind": "discussion"}),
+    )
+    .await;
+    until(|| !delivery.prompts().is_empty()).await;
+    assert_eq!(delivery.panes(), vec!["companion:fe5c7365"]);
+    let prompt = &delivery.prompts()[0];
+    assert!(prompt.contains("Au final ce ne sera pas possible"));
+    assert!(!prompt.contains("Rendez-vous vendredi"));
+    assert!(prompt.contains("life_reply"));
+    assert!(!prompt.contains("review_reply"));
+    assert!(!prompt.contains(super::delivery::REVIEW_CLIENT));
+    until(|| delivery.session(&session.id).delivery_error.is_none()).await;
 }

@@ -2367,6 +2367,67 @@ impl WorkService {
             .await
     }
 
+    /// An answer in one of an item's threads (`comment`: the thread's id or
+    /// one of its comments'), by `author`: the voice companion answering
+    /// the user on the items of its boards. `reference` names the item,
+    /// else the comment's review does; `projects`, when not empty, are the
+    /// only ones whose items may be answered.
+    pub async fn reply_on_item(
+        &self,
+        reference: &str,
+        comment: &str,
+        author: &str,
+        text: &str,
+        projects: &[String],
+    ) -> WorkResult<ReviewThread> {
+        let text = js_trim(text);
+        if text.is_empty() {
+            return Err(WorkError::invalid("text is empty"));
+        }
+        let comment = js_trim(comment);
+        if comment.is_empty() {
+            return Err(WorkError::invalid("comment_id is required"));
+        }
+        let reviews = self.reviews()?;
+        let reference = match js_trim(reference) {
+            "" => reviews
+                .session_of_comment(comment)
+                .await?
+                .and_then(|session| session.target_item().map(str::to_owned))
+                .ok_or_else(|| {
+                    WorkError::not_found(format!("no item's thread or comment {comment}"))
+                })?,
+            named => named.to_owned(),
+        };
+        let item = self.item_of(Some(&Value::String(reference)))?;
+        if !projects.is_empty() && !projects.contains(&item.project) {
+            return Err(WorkError::invalid(format!(
+                "item {} is on the board {}, which is not one of yours",
+                one_line(&item.id, 8),
+                item.project
+            )));
+        }
+        let snapshot = self
+            .threads(&item.id, false)
+            .await?
+            .ok_or_else(|| WorkError::not_found("the item has no comments"))?;
+        let found = snapshot.threads.iter().any(|thread| {
+            thread.id.starts_with(comment)
+                || thread
+                    .comments
+                    .iter()
+                    .any(|each| each.id.starts_with(comment))
+        });
+        if !found {
+            return Err(WorkError::not_found(format!(
+                "no thread or comment {comment} on this item"
+            )));
+        }
+        reviews
+            .reply(&snapshot.session.id, comment, author, text)
+            .await
+    }
+
     /// A thread on a part of an item's description (the words `quote`
     /// reads), as `review_add` with `on_comment` makes one; None when the
     /// item has no description, or a thread on those words is there.

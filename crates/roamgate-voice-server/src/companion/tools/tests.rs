@@ -2237,6 +2237,46 @@ impl VoiceWorkBoard for LifeBoard {
         self.declared.store(true, Ordering::SeqCst);
         async { Ok(()) }.boxed()
     }
+
+    fn reply(
+        &self,
+        item: &str,
+        comment: &str,
+        text: &str,
+        projects: &[String],
+    ) -> BoxFuture<'static, Result<String, String>> {
+        self.calls.lock().unwrap().push((
+            "reply".to_owned(),
+            json!({"item": item, "comment_id": comment, "text": text, "projects": projects}),
+        ));
+        async { Ok("Answered in thread d79e89cb.".to_owned()) }.boxed()
+    }
+}
+
+#[tokio::test]
+async fn the_agent_answers_in_the_threads_of_its_boards_items_only() {
+    let board = Arc::new(LifeBoard::default());
+    let shared = board.clone();
+    let source: WorkBoardSource = Arc::new(move || shared.clone() as Arc<dyn VoiceWorkBoard>);
+    let tools = life_voice_tools(source, "life".into(), vec!["home".into()]);
+    let reply = tools.iter().find(|t| t.name == "life_reply").unwrap();
+    // The board answers as Companion, only on its own board's and the
+    // personal boards' items: the item may come from the thread.
+    (reply.call)(
+        json!({"comment_id": "d79e89cb", "text": "Déjà fait."}),
+        CancellationToken::new(),
+    )
+    .await
+    .unwrap();
+    let calls = std::mem::take(&mut *board.calls.lock().unwrap());
+    assert_eq!(
+        calls,
+        vec![(
+            "reply".to_owned(),
+            json!({"item": "", "comment_id": "d79e89cb", "text": "Déjà fait.", "projects": ["life", "home"]})
+        )]
+    );
+    assert!(checks_itself("mcp__roamgate_work__life_reply"));
 }
 
 #[tokio::test]
@@ -2244,7 +2284,7 @@ async fn the_agents_own_board_tools_change_only_its_project() {
     let board = Arc::new(LifeBoard::default());
     let shared = board.clone();
     let source: WorkBoardSource = Arc::new(move || shared.clone() as Arc<dyn VoiceWorkBoard>);
-    let tools = life_voice_tools(source, "life".into());
+    let tools = life_voice_tools(source, "life".into(), Vec::new());
     let names: Vec<&str> = tools.iter().map(|t| t.name.as_str()).collect();
     assert_eq!(
         names,
@@ -2253,7 +2293,8 @@ async fn the_agents_own_board_tools_change_only_its_project() {
             "life_add",
             "life_update",
             "life_done",
-            "life_reopen"
+            "life_reopen",
+            "life_reply"
         ]
     );
     let call = |name: &str, params: Value| {

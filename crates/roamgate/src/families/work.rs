@@ -895,9 +895,38 @@ async fn internal(board: &Board, op: &str, params: &Value) -> Result<Value, RpcE
                     }
                     route
                 }
-                Some(OwnerRoute::Waiting(reason)) => json!({"waiting": reason}),
+                // Its project, for the companion, which takes the items of
+                // its boards nobody else runs for.
+                Some(OwnerRoute::Waiting(reason)) => json!({
+                    "waiting": reason,
+                    "project": service.read(|store| store.item(item).map(|i| i.project.clone())),
+                }),
                 None => Value::Null,
             })
+        }
+        // The voice companion's answer in a thread of an item of its boards.
+        "reply" => {
+            let text = |name: &str| params[name].as_str().unwrap_or_default().to_owned();
+            let projects: Vec<String> = params["projects"]
+                .as_array()
+                .map(|list| {
+                    list.iter()
+                        .filter_map(Value::as_str)
+                        .map(str::to_owned)
+                        .collect()
+                })
+                .unwrap_or_default();
+            let thread = service
+                .reply_on_item(
+                    &text("item"),
+                    &text("comment_id"),
+                    &text("author"),
+                    &text("text"),
+                    &projects,
+                )
+                .await
+                .map_err(tool_error)?;
+            Ok(json!({"thread": thread.id}))
         }
         "owner_pane" => {
             let item = params["item"].as_str().unwrap_or_default();

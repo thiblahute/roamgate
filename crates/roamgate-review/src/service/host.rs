@@ -172,6 +172,12 @@ pub trait ReviewHost: Send + Sync + 'static {
     fn chat_reply_how(&self, session: &ReviewSession) -> Option<String> {
         None
     }
+    /// Whether `pane` is the voice companion's, which takes the comments
+    /// on the items of its boards nobody else runs for: a job of its own
+    /// answers them with its board tools, never a pane.
+    fn companion_pane(&self, pane_id: &str) -> bool {
+        false
+    }
     fn on_delivery_error(&self, session: &ReviewSession, reason: &str) {}
     /// The turn a prompt starts is the user's doing (voice/turn-causes.ts).
     fn note_cause(&self, connection_id: &str, pane_id: &str) {}
