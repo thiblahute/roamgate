@@ -6,6 +6,23 @@ version with the inventory digest the check computes (`inventory: <sha256>`,
 also in `contract.json`), what changed, and the family it concerns, so the
 Rust owner of that family can take it over.
 
+## 1.147
+
+inventory: 13585b1fffb71653ad8f6794db246b454657c031549014fa32e083a4fd61b5c2
+
+Roamgate's rules and skill put new tasks on the Work board first.
+Families: work, agents.
+
+- The "# Roamgate" rules every agent session receives (the Claude mod's
+  system prompt, maki's, AGY's) gain a first Work bullet before "Work
+  items you own": every task the agent starts or delegates (a request, a
+  subagent, a bug it fixes, a follow-up) gets its item with `work_add`
+  before or as the work starts, in Doing, owned by it (and the subagent's
+  task id), one per task, then Verify with an ask, For you with an ask, or
+  Done. Vector `mod-tool-requests.json` holds the text.
+- The installed skill (`contract/assets/skill/SKILL.md`) opens with the
+  same rule, in its own section.
+
 ## 1.146
 
 inventory: 13585b1fffb71653ad8f6794db246b454657c031549014fa32e083a4fd61b5c2
