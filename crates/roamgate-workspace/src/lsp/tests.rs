@@ -282,9 +282,14 @@ async fn a_review_asks_in_its_repository_and_only_where_its_line_is_the_files() 
     let stranger = apart.path().join("stranger").to_str().unwrap().to_owned();
     repository(apart.path(), "stranger");
     let spawner = Arc::new(FakeSpawner::default());
+    // The review's repository is trusted on its own, as the checkout is.
     let env: std::collections::HashMap<String, String> = [
         (LSP_PATH_ENV.to_owned(), format!("{root}/bin")),
         ("PATH".to_owned(), String::new()),
+        (
+            LSP_TRUSTED_CHECKOUTS_ENV.to_owned(),
+            format!("{root}:{other}:{stranger}"),
+        ),
     ]
     .into();
     let home = format!("{root}/home");

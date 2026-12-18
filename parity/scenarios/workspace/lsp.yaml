@@ -18,7 +18,8 @@ platforms: [linux, macos]
 server:
   env:
     ROAMGATE_LSP_PATH: "${ROOT}/lspbin"
-    ROAMGATE_LSP_TRUSTED_CHECKOUTS: "${ROOT}/repo"
+    # The review's other repository is trusted on its own.
+    ROAMGATE_LSP_TRUSTED_CHECKOUTS: "${ROOT}/repo:${ROOT}/other"
   herdr:
     workspaces: [{ workspace_id: w1, label: repo }]
     panes:
