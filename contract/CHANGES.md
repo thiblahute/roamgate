@@ -8,7 +8,7 @@ Rust owner of that family can take it over.
 
 ## 1.148
 
-inventory: 13585b1fffb71653ad8f6794db246b454657c031549014fa32e083a4fd61b5c2
+inventory: 42669f21f088cb0c1ec94564e0547ca2a295b1c0653a54bbddce7f78c719f94a
 
 The review's diff asks the language servers. Family: lsp.
 
