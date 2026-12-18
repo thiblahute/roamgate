@@ -843,8 +843,15 @@ async fn live_swap(
         return Err("the accounts start differently".into());
     }
     if !host.remote().await {
+        // It may wait for Claude Code's refresh in progress: off the
+        // runtime's workers.
         let keychain = Keychain::of_env(&|name| std::env::var(name).ok());
-        return session_dir::switch(session_id, &was_dir, &next_dir, keychain.as_ref());
+        let session_id = session_id.to_owned();
+        return tokio::task::spawn_blocking(move || {
+            session_dir::switch(&session_id, &was_dir, &next_dir, keychain.as_ref())
+        })
+        .await
+        .unwrap_or_else(|error| Err(error.to_string()));
     }
     let id = |dir: &std::path::Path| {
         dir.file_name()

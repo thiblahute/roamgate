@@ -390,6 +390,7 @@ fn a_running_session_moves_to_another_account_in_its_own_item_and_its_refresh_go
     let session = crate::session_dir::session_dir_of(&perso_dir, "s1").unwrap();
     crate::session_dir::prepare(&session, &perso_dir, Some(&keychain)).unwrap();
     crate::session_dir::mark_holder(&session, std::process::id()).unwrap();
+    crate::session_dir::mark_claude_code(&session, crate::session_dir::MIN_CLAUDE_CODE).unwrap();
     let mut running = std::process::Command::new("sleep")
         .arg("30")
         .env("CLAUDE_CONFIG_DIR", &session)

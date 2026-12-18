@@ -927,6 +927,7 @@ async fn a_running_claude_moves_to_another_account_in_place() {
     let perso = accounts.join("perso");
     let session = session_dir::session_dir_of(&perso, "s-1").unwrap();
     session_dir::prepare(&session, &perso, None).unwrap();
+    session_dir::mark_claude_code(&session, session_dir::MIN_CLAUDE_CODE).unwrap();
     let mut running = std::process::Command::new("sleep")
         .arg("30")
         .env("CLAUDE_CONFIG_DIR", &session)

@@ -25,10 +25,29 @@
 //! item again after its cache (about 30 s), with no restart. The watchdog
 //! keeps the session's item and its account's in step both ways: the newer
 //! sign-in (by `expiresAt`) wins.
+//!
+//! A running Claude Code saving a sign-in it refreshed for the account it
+//! leaves, over the new one: Claude Code (since 2.1.223,
+//! [`MIN_CLAUDE_CODE`]) refreshes under its refresh locks
+//! (`<config dir>/.oauth_refresh.lock` and `<real path of it>.lock`),
+//! reading the sign-in it spends under them, and saves the new one by
+//! compare-and-swap under its store's lock (`.storage-write.lock`): the
+//! store read again, written only when it still holds the refresh token
+//! it spent, else the sign-in found there taken (in the file, the save is
+//! a new file renamed over the path, never a write through the link). A
+//! swap, and the watchdog, hold those same locks ([`StoreLocks`]), so a
+//! refresh is wholly before a swap (its first step gives the sign-in to
+//! the account it was made for) or wholly after it (it reads the new
+//! account's sign-in and refreshes that one, if at all); a save that
+//! lost its lock still writes nothing over another refresh token. A
+//! session runs on its own directory only with such a Claude Code
+//! ([`claude_code_version`]); any other is restarted on a switch.
 
+use std::collections::BTreeMap;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
+use std::sync::mpsc;
+use std::time::{Duration, Instant, SystemTime};
 
 use roamgate_base::private::create_private_dir;
 use serde_json::Value;
@@ -51,6 +70,233 @@ const IDENTITY_KEYS: [&str; 1] = ["oauthAccount"];
 /// directory: what tells it is in use where processes' environments
 /// cannot be read (macOS).
 const HOLDER_MARK: &str = ".roamgate-holder";
+
+/// The Claude Code a session runs on a directory of its own with: the
+/// version it was started on (a file, `2.1.223`).
+const CLAUDE_CODE_MARK: &str = ".roamgate-claude-code";
+
+/// The first Claude Code that saves a refreshed sign-in by compare-and-swap
+/// under its store's lock: before it, a refresh in flight during a swap was
+/// saved whatever the store held by then.
+pub const MIN_CLAUDE_CODE: [u32; 3] = [2, 1, 223];
+
+/// Claude Code's locks on a configuration directory's sign-in, each a
+/// directory (proper-lockfile's), in the order it takes them: while it
+/// refreshes, the lock inside the directory and the one beside it
+/// (`<real path>.lock`, its older versions' only one), from before it
+/// reads the sign-in it spends to after it saved the new one; and while
+/// it reads, changes and writes its store (`secureStorage.mutate`), the
+/// store's. Each with the age past which Claude Code takes it over.
+const REFRESH_LOCK: &str = ".oauth_refresh.lock";
+const STORAGE_LOCK: &str = ".storage-write.lock";
+const REFRESH_STALE: Duration = Duration::from_secs(60);
+const LEGACY_STALE: Duration = Duration::from_secs(10);
+const STORAGE_STALE: Duration = Duration::from_secs(15);
+/// How often a held lock's mtime moves, well within the shortest of those.
+const LOCK_UPDATE: Duration = Duration::from_secs(2);
+/// How long a swap waits for Claude Code's refresh or save in progress.
+const LOCK_WAIT: Duration = Duration::from_secs(10);
+/// How long `claude --version` may take.
+const VERSION_DEADLINE: Duration = Duration::from_secs(10);
+
+/// Claude Code's locks on a configuration directory's sign-in, held: no
+/// refresh of it and no save to its store runs meanwhile. Released when
+/// dropped, the last taken first.
+pub struct StoreLocks {
+    held: Vec<LockDir>,
+}
+
+impl StoreLocks {
+    /// Takes them for `config_dir`, waiting for a refresh or a save in
+    /// progress.
+    pub fn acquire(config_dir: &Path) -> io::Result<Self> {
+        Self::acquire_within(config_dir, LOCK_WAIT)
+    }
+
+    fn acquire_within(config_dir: &Path, wait: Duration) -> io::Result<Self> {
+        let until = Instant::now() + wait;
+        let real = std::fs::canonicalize(config_dir).unwrap_or_else(|_| config_dir.to_path_buf());
+        let mut legacy = real.into_os_string();
+        legacy.push(".lock");
+        let mut held = Vec::new();
+        for (path, stale) in [
+            (config_dir.join(REFRESH_LOCK), REFRESH_STALE),
+            (PathBuf::from(legacy), LEGACY_STALE),
+            (config_dir.join(STORAGE_LOCK), STORAGE_STALE),
+        ] {
+            held.push(LockDir::acquire(path, stale, until)?);
+        }
+        Ok(Self { held })
+    }
+}
+
+impl Drop for StoreLocks {
+    fn drop(&mut self) {
+        while let Some(lock) = self.held.pop() {
+            drop(lock);
+        }
+    }
+}
+
+/// One lock directory, held; its mtime kept moving so that it never
+/// looks stale, removed when dropped.
+struct LockDir {
+    path: PathBuf,
+    stop: Option<mpsc::Sender<()>>,
+    keeper: Option<std::thread::JoinHandle<()>>,
+}
+
+impl LockDir {
+    fn acquire(path: PathBuf, stale: Duration, until: Instant) -> io::Result<Self> {
+        loop {
+            match std::fs::create_dir(&path) {
+                Ok(()) => break,
+                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+                    let meta = std::fs::symlink_metadata(&path)?;
+                    if !meta.is_dir() {
+                        // Not a lock of this directory's (a link made
+                        // before locks were left out of the links).
+                        std::fs::remove_file(&path)?;
+                        continue;
+                    }
+                    let abandoned = meta
+                        .modified()
+                        .ok()
+                        .and_then(|at| SystemTime::now().duration_since(at).ok())
+                        .is_some_and(|age| age > stale);
+                    if abandoned {
+                        let _ = std::fs::remove_dir(&path);
+                        continue;
+                    }
+                    if Instant::now() >= until {
+                        return Err(io::Error::new(
+                            io::ErrorKind::WouldBlock,
+                            "Claude Code is refreshing or saving its sign-in there",
+                        ));
+                    }
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+                Err(error) => return Err(error),
+            }
+        }
+        let (stop, stopped) = mpsc::channel::<()>();
+        let kept = path.clone();
+        let keeper = std::thread::spawn(move || {
+            while let Err(mpsc::RecvTimeoutError::Timeout) = stopped.recv_timeout(LOCK_UPDATE) {
+                let _ = touch(&kept);
+            }
+        });
+        Ok(Self {
+            path,
+            stop: Some(stop),
+            keeper: Some(keeper),
+        })
+    }
+}
+
+impl Drop for LockDir {
+    fn drop(&mut self) {
+        drop(self.stop.take());
+        if let Some(keeper) = self.keeper.take() {
+            let _ = keeper.join();
+        }
+        let _ = std::fs::remove_dir(&self.path);
+    }
+}
+
+fn touch(path: &Path) -> io::Result<()> {
+    std::fs::File::open(path)?.set_modified(SystemTime::now())
+}
+
+/// The version of the Claude Code `program` is, run with `env`: a native
+/// install's file (`.../versions/2.1.348`) says it, else `--version`
+/// (`2.1.348 (Claude Code)`). None for another program, or when it cannot
+/// tell.
+pub fn claude_code_version(program: &str, env: &BTreeMap<String, String>) -> Option<[u32; 3]> {
+    let path = program_path(program, env.get("PATH").map(String::as_str))?;
+    let real = std::fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
+    if real
+        .parent()
+        .and_then(Path::file_name)
+        .is_some_and(|name| name == "versions")
+        && let Some(version) = real
+            .file_name()
+            .and_then(|name| name.to_str())
+            .and_then(parse_version)
+    {
+        return Some(version);
+    }
+    let ran = crate::keychain::run(
+        std::process::Command::new(&path)
+            .arg("--version")
+            .env_clear()
+            .envs(env),
+        None,
+        VERSION_DEADLINE,
+    )
+    .ok()?;
+    if ran.code != Some(0) {
+        return None;
+    }
+    claude_code_of_output(&String::from_utf8_lossy(&ran.stdout))
+}
+
+/// `2.1.348 (Claude Code)` as `claude --version` prints it.
+fn claude_code_of_output(output: &str) -> Option<[u32; 3]> {
+    let line = output.lines().next()?.trim();
+    let version = line.strip_suffix("(Claude Code)")?.trim();
+    parse_version(version)
+}
+
+fn parse_version(text: &str) -> Option<[u32; 3]> {
+    let mut parts = text.split('.').map(|part| part.parse::<u32>().ok());
+    let version = [parts.next()??, parts.next()??, parts.next()??];
+    parts.next().is_none().then_some(version)
+}
+
+/// `program`'s file: itself when it names a path, else its first match on
+/// `path`.
+fn program_path(program: &str, path: Option<&str>) -> Option<PathBuf> {
+    let named = Path::new(program);
+    if named.components().count() > 1 {
+        return named.is_file().then(|| named.to_path_buf());
+    }
+    let extensions: &[&str] = if cfg!(windows) {
+        &["", ".exe", ".cmd"]
+    } else {
+        &[""]
+    };
+    std::env::split_paths(path?).find_map(|dir| {
+        extensions.iter().find_map(|extension| {
+            let candidate = dir.join(format!("{program}{extension}"));
+            candidate.is_file().then_some(candidate)
+        })
+    })
+}
+
+/// Notes the Claude Code a session runs on the directory with.
+pub fn mark_claude_code(session_dir: &Path, version: [u32; 3]) -> io::Result<()> {
+    let [major, minor, patch] = version;
+    std::fs::write(
+        session_dir.join(CLAUDE_CODE_MARK),
+        format!("{major}.{minor}.{patch}"),
+    )
+}
+
+/// The Claude Code noted on the directory.
+pub fn claude_code_of(session_dir: &Path) -> Option<[u32; 3]> {
+    std::fs::read_to_string(session_dir.join(CLAUDE_CODE_MARK))
+        .ok()
+        .and_then(|text| parse_version(text.trim()))
+}
+
+/// The session no longer runs on its directory (its process started on
+/// the account's): the notes that said it did go.
+pub fn leave(session_dir: &Path) {
+    for mark in [HOLDER_MARK, CLAUDE_CODE_MARK] {
+        let _ = std::fs::remove_file(session_dir.join(mark));
+    }
+}
 
 /// Whether a session can run on a directory of its own here: on Linux
 /// (its sign-in a link), and where the Keychain holds Claude Code's
@@ -91,6 +337,9 @@ pub fn switch(
     let dir = session_dir_of(to, session).ok_or("not an account's session")?;
     if account_of(&dir).as_deref() != Some(from) {
         return Err("the session does not run on its own directory on that account".into());
+    }
+    if claude_code_of(&dir).is_none_or(|version| version < MIN_CLAUDE_CODE) {
+        return Err("its Claude Code is not known to be 2.1.223 or later, which saves a refresh only over the sign-in it spent".into());
     }
     if !crate::live::session_in_use(&dir) {
         return Err("no process runs on the session's directory".into());
@@ -185,10 +434,11 @@ pub fn prepare(
 ) -> io::Result<()> {
     let login = match keychain {
         Some(keychain) => item_login(keychain, account_dir)?,
-        None => account_dir
-            .join(CREDENTIALS)
-            .exists()
-            .then(serde_json::Map::new),
+        None => {
+            let file = account_dir.join(CREDENTIALS);
+            file.exists()
+                .then(|| read_object(&file).unwrap_or_default())
+        }
     };
     let Some(login) = login else {
         return Err(io::Error::new(
@@ -196,14 +446,25 @@ pub fn prepare(
             format!("{} has no sign-in", account_dir.display()),
         ));
     };
-    let before = account_of(session_dir);
     create_private_dir(session_dir)?;
-    // A sign-in Claude Code saved here goes back to the account it was on
-    // before the links move.
-    reconcile(session_dir, keychain)?;
+    // No refresh or save of Claude Code's runs until the session is on
+    // the account.
+    let _locks = StoreLocks::acquire(session_dir)?;
+    let before = account_of(session_dir);
     let switched = before
         .as_deref()
         .is_some_and(|before| before != account_dir);
+    // Claude Code saves a refresh over a store whose refresh token is
+    // empty: never move a running session onto one.
+    if switched && refresh_of(&login).is_none_or(str::is_empty) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("{}'s sign-in has no refresh token", account_dir.display()),
+        ));
+    }
+    // A sign-in Claude Code saved here goes back to the account it was on
+    // before the links move.
+    reconcile_locked(session_dir, keychain)?;
     link_entries(session_dir, account_dir)?;
     let own = session_dir.join(CLAUDE_JSON);
     if std::fs::symlink_metadata(&own).is_err() {
@@ -316,6 +577,8 @@ fn link_entries(session_dir: &Path, account_dir: &Path) -> io::Result<()> {
         let text = name.to_string_lossy();
         if text == CLAUDE_JSON
             || text == ".roamgate"
+            || text == STORAGE_LOCK
+            || text == REFRESH_LOCK
             || text.starts_with(".credentials.json.")
             || text.ends_with(".roamgate-tmp")
         {
@@ -419,6 +682,14 @@ pub enum Reconciled {
 /// With the Keychain, the session's item and its account's: the newer
 /// sign-in goes to the other (`kept`: the session's went to the account).
 pub fn reconcile(session_dir: &Path, keychain: Option<&Keychain>) -> io::Result<Reconciled> {
+    if !session_dir.is_dir() {
+        return Ok(Reconciled::Linked);
+    }
+    let _locks = StoreLocks::acquire(session_dir)?;
+    reconcile_locked(session_dir, keychain)
+}
+
+fn reconcile_locked(session_dir: &Path, keychain: Option<&Keychain>) -> io::Result<Reconciled> {
     if let Some(keychain) = keychain {
         return reconcile_items(session_dir, keychain);
     }
@@ -552,7 +823,10 @@ mod tests {
         std::fs::create_dir_all(dir.join("todos")).unwrap();
         std::fs::write(
             dir.join(CREDENTIALS),
-            json!({"claudeAiOauth": {"accessToken": id, "expiresAt": expires}}).to_string(),
+            json!({"claudeAiOauth": {
+                "accessToken": id, "refreshToken": format!("{id}-r"), "expiresAt": expires,
+            }})
+            .to_string(),
         )
         .unwrap();
         std::fs::write(
@@ -868,13 +1142,366 @@ mod tests {
         let session = session_dir_of(&perso, "s1").unwrap();
         prepare(&session, &perso, keychain).unwrap();
         // Its holder runs (this process): in use where environments cannot
-        // be read.
+        // be read; on Linux, a process runs on the directory.
         mark_holder(&session, std::process::id()).unwrap();
         assert_eq!(holder_alive(&session), Some(true));
+        let mut running = std::process::Command::new("sleep")
+            .arg("30")
+            .env("CLAUDE_CONFIG_DIR", &session)
+            .spawn()
+            .unwrap();
         assert!(switch("s1", &work, &perso, keychain).is_err());
-        if cfg!(not(target_os = "linux")) {
-            switch("s1", &perso, &work, keychain).unwrap();
+        // A Claude Code that does not save a refresh by compare-and-swap,
+        // or one nobody noted: restarted.
+        assert!(switch("s1", &perso, &work, keychain).is_err());
+        mark_claude_code(&session, [2, 1, 222]).unwrap();
+        assert!(switch("s1", &perso, &work, keychain).is_err());
+        assert_eq!(account_of(&session).unwrap(), perso);
+        mark_claude_code(&session, MIN_CLAUDE_CODE).unwrap();
+        let switched = switch("s1", &perso, &work, keychain);
+        running.kill().unwrap();
+        running.wait().unwrap();
+        switched.unwrap();
+        assert_eq!(account_of(&session).unwrap(), work);
+        // A start on the account's own directory leaves it.
+        leave(&session);
+        assert_eq!(claude_code_of(&session), None);
+        assert_eq!(holder_alive(&session), None);
+    }
+
+    // Claude Code's refresh and save as it does them since 2.1.223 (its
+    // native build's code), on the stores of both platforms: the file
+    // (Linux) and the Keychain items (macOS, through the fake `security`).
+
+    /// Takes a lock directory as proper-lockfile does: mkdir, again until it
+    /// is free.
+    fn claude_lock(path: &Path) {
+        while std::fs::create_dir(path).is_err() {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    }
+
+    fn claude_unlock(path: &Path) {
+        std::fs::remove_dir(path).unwrap();
+    }
+
+    /// A Claude Code running on the session directory `dir`.
+    struct ClaudeCode {
+        dir: PathBuf,
+        keychain: Option<Keychain>,
+    }
+
+    impl ClaudeCode {
+        /// Its refresh locks: in the directory, and beside its real path.
+        fn refresh_locks(&self) -> [PathBuf; 2] {
+            let mut legacy = std::fs::canonicalize(&self.dir).unwrap().into_os_string();
+            legacy.push(".lock");
+            [self.dir.join(REFRESH_LOCK), PathBuf::from(legacy)]
+        }
+
+        /// Its store as it reads it: the file through the link, or the
+        /// directory's Keychain item.
+        fn store(&self) -> serde_json::Map<String, Value> {
+            match &self.keychain {
+                Some(keychain) => match keychain.read(&namespaced_service(&self.dir)).unwrap() {
+                    Item::Object(object) => object,
+                    _ => serde_json::Map::new(),
+                },
+                None => read_object(&self.dir.join(CREDENTIALS)).unwrap_or_default(),
+            }
+        }
+
+        /// The refresh token it spends: the store's, read under its
+        /// refresh locks.
+        fn spends(&self) -> String {
+            refresh_of(&self.store()).unwrap().to_owned()
+        }
+
+        /// Saves a refreshed sign-in, its store's lock held: written only
+        /// when the store still holds the refresh token it spent (or none),
+        /// in the file as a new file renamed over the path. Whether it
+        /// wrote (else it takes the sign-in found there).
+        fn save(&self, spent: &str, refreshed: &Value) -> bool {
+            let lock = self.dir.join(STORAGE_LOCK);
+            claude_lock(&lock);
+            let saved = self.save_unlocked(spent, refreshed);
+            claude_unlock(&lock);
+            saved
+        }
+
+        /// The same, without the lock: what the compare-and-swap does alone.
+        fn save_unlocked(&self, spent: &str, refreshed: &Value) -> bool {
+            let mut store = self.store();
+            if !refresh_of(&store).is_some_and(|held| held == spent || held.is_empty()) {
+                return false;
+            }
+            store.insert("claudeAiOauth".into(), refreshed.clone());
+            match &self.keychain {
+                Some(keychain) => {
+                    keychain
+                        .put(
+                            &namespaced_service(&self.dir),
+                            &store,
+                            &self.dir.join("kept"),
+                            0,
+                        )
+                        .unwrap();
+                }
+                None => {
+                    let staged = self.dir.join(".credentials.json.tmp.1");
+                    std::fs::write(&staged, Value::Object(store).to_string()).unwrap();
+                    std::fs::rename(&staged, self.dir.join(CREDENTIALS)).unwrap();
+                }
+            }
+            true
+        }
+
+        /// A whole refresh: its locks taken, the sign-in it spends read,
+        /// the new one saved.
+        fn refresh(&self, refreshed: &Value) -> bool {
+            let locks = self.refresh_locks();
+            locks.iter().for_each(|lock| claude_lock(lock));
+            let spent = self.spends();
+            let saved = self.save(&spent, refreshed);
+            locks.iter().rev().for_each(|lock| claude_unlock(lock));
+            saved
+        }
+    }
+
+    fn stores(temp: &Path) -> [Option<Keychain>; 2] {
+        [
+            None,
+            Some(Keychain::new(
+                crate::keychain::tests::fake_security(&temp.join("fake")),
+                "me",
+            )),
+        ]
+    }
+
+    fn signed_in(root: &Path, keychain: Option<&Keychain>, id: &str, expires: i64) -> PathBuf {
+        match keychain {
+            Some(keychain) => item_account(root, keychain, id, expires),
+            None => account(root, id, expires),
+        }
+    }
+
+    /// The account's own store's sign-in.
+    fn login_of(keychain: Option<&Keychain>, account: &Path) -> Value {
+        let store = match keychain {
+            Some(keychain) => item_of(keychain, account),
+            None => read_object(&account.join(CREDENTIALS)).unwrap(),
+        };
+        store["claudeAiOauth"].clone()
+    }
+
+    fn refreshed(token: &str, expires: i64) -> Value {
+        json!({"accessToken": token, "refreshToken": format!("{token}-r"), "expiresAt": expires})
+    }
+
+    #[test]
+    fn a_refresh_claude_code_saves_before_a_swap_goes_to_the_account_it_was_made_for() {
+        let temp = tempfile::tempdir().unwrap();
+        for keychain in stores(temp.path()) {
+            let root = tempfile::tempdir().unwrap();
+            let keychain = keychain.as_ref();
+            let perso = signed_in(root.path(), keychain, "perso", 1_000);
+            let work = signed_in(root.path(), keychain, "work", 2_000);
+            let session = session_dir_of(&perso, "s1").unwrap();
+            prepare(&session, &perso, keychain).unwrap();
+            let claude = ClaudeCode {
+                dir: session.clone(),
+                keychain: keychain.cloned(),
+            };
+            assert!(claude.refresh(&refreshed("perso2", 5_000)));
+            swap(&session, &work, keychain).unwrap();
+            assert_eq!(login_of(keychain, &perso)["accessToken"], "perso2");
+            assert_eq!(login_of(keychain, &work)["accessToken"], "work");
+            assert_eq!(claude.store()["claudeAiOauth"]["accessToken"], "work");
+        }
+    }
+
+    #[test]
+    fn a_swap_waits_for_a_refresh_claude_code_has_in_flight() {
+        let temp = tempfile::tempdir().unwrap();
+        for keychain in stores(temp.path()) {
+            let root = tempfile::tempdir().unwrap();
+            let perso = signed_in(root.path(), keychain.as_ref(), "perso", 1_000);
+            let work = signed_in(root.path(), keychain.as_ref(), "work", 2_000);
+            let session = session_dir_of(&perso, "s1").unwrap();
+            prepare(&session, &perso, keychain.as_ref()).unwrap();
+            let claude = ClaudeCode {
+                dir: session.clone(),
+                keychain: keychain.clone(),
+            };
+            // Claude Code took its refresh locks, read the sign-in it
+            // spends and posted it; the switch comes now.
+            let locks = claude.refresh_locks();
+            locks.iter().for_each(|lock| claude_lock(lock));
+            let spent = claude.spends();
+            assert_eq!(spent, "perso-r");
+            let swapping = {
+                let (session, work, keychain) = (session.clone(), work.clone(), keychain.clone());
+                std::thread::spawn(move || swap(&session, &work, keychain.as_ref()))
+            };
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            assert!(!swapping.is_finished(), "the swap waits");
+            assert_eq!(account_of(&session).unwrap(), perso);
+            // Its refresh comes back and is saved, then it lets go.
+            assert!(claude.save(&spent, &refreshed("perso2", 5_000)));
+            locks.iter().rev().for_each(|lock| claude_unlock(lock));
+            swapping.join().unwrap().unwrap();
+            let keychain = keychain.as_ref();
+            assert_eq!(login_of(keychain, &perso)["accessToken"], "perso2");
+            assert_eq!(login_of(keychain, &work)["accessToken"], "work");
+            assert_eq!(claude.store()["claudeAiOauth"]["accessToken"], "work");
             assert_eq!(account_of(&session).unwrap(), work);
         }
+    }
+
+    #[test]
+    fn after_a_swap_claude_code_refreshes_the_new_account_s_sign_in_never_the_old_one() {
+        let temp = tempfile::tempdir().unwrap();
+        for keychain in stores(temp.path()) {
+            let root = tempfile::tempdir().unwrap();
+            let keychain = keychain.as_ref();
+            let perso = signed_in(root.path(), keychain, "perso", 1_000);
+            let work = signed_in(root.path(), keychain, "work", 2_000);
+            let session = session_dir_of(&perso, "s1").unwrap();
+            prepare(&session, &perso, keychain).unwrap();
+            let claude = ClaudeCode {
+                dir: session.clone(),
+                keychain: keychain.cloned(),
+            };
+            swap(&session, &work, keychain).unwrap();
+            // A save of perso's refresh that lost its locks writes nothing:
+            // the store holds another refresh token.
+            assert!(!claude.save_unlocked("perso-r", &refreshed("perso2", 5_000)));
+            assert_eq!(claude.store()["claudeAiOauth"]["accessToken"], "work");
+            // Its next refresh spends work's, and goes to work.
+            assert!(claude.refresh(&refreshed("work2", 6_000)));
+            reconcile(&session, keychain).unwrap();
+            assert_eq!(login_of(keychain, &work)["accessToken"], "work2");
+            assert_eq!(login_of(keychain, &perso)["accessToken"], "perso");
+        }
+    }
+
+    #[test]
+    fn a_running_session_never_moves_onto_a_sign_in_without_a_refresh_token() {
+        let temp = tempfile::tempdir().unwrap();
+        for keychain in stores(temp.path()) {
+            let root = tempfile::tempdir().unwrap();
+            let keychain = keychain.as_ref();
+            let perso = signed_in(root.path(), keychain, "perso", 1_000);
+            let dead = signed_in(root.path(), keychain, "dead", 2_000);
+            let mut login = serde_json::Map::new();
+            login.insert(
+                "claudeAiOauth".into(),
+                json!({"accessToken": "", "refreshToken": "", "expiresAt": 0}),
+            );
+            match keychain {
+                Some(keychain) => {
+                    keychain
+                        .put(
+                            &namespaced_service(&dead),
+                            &login,
+                            &root.path().join("k"),
+                            0,
+                        )
+                        .unwrap();
+                }
+                None => std::fs::write(dead.join(CREDENTIALS), Value::Object(login).to_string())
+                    .unwrap(),
+            }
+            let session = session_dir_of(&perso, "s1").unwrap();
+            prepare(&session, &perso, keychain).unwrap();
+            // Claude Code saves a refresh over an empty refresh token.
+            assert!(swap(&session, &dead, keychain).is_err());
+            assert_eq!(account_of(&session).unwrap(), perso);
+        }
+    }
+
+    #[test]
+    fn a_swap_takes_over_an_abandoned_lock_and_gives_up_on_a_held_one() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path().join("s1");
+        std::fs::create_dir_all(&dir).unwrap();
+        // A lock a Claude Code left when it died: older than it keeps one.
+        let storage = dir.join(STORAGE_LOCK);
+        std::fs::create_dir(&storage).unwrap();
+        std::fs::File::open(&storage)
+            .unwrap()
+            .set_modified(SystemTime::now() - STORAGE_STALE - std::time::Duration::from_secs(1))
+            .unwrap();
+        let locks = StoreLocks::acquire_within(&dir, std::time::Duration::ZERO).unwrap();
+        assert!(storage.is_dir());
+        drop(locks);
+        assert!(!storage.exists() && !dir.join(REFRESH_LOCK).exists());
+        // One it holds: the swap gives up (the session restarts).
+        claude_lock(&dir.join(REFRESH_LOCK));
+        assert_eq!(
+            StoreLocks::acquire_within(&dir, std::time::Duration::from_millis(200))
+                .err()
+                .map(|error| error.kind()),
+            Some(io::ErrorKind::WouldBlock)
+        );
+        assert!(!storage.exists(), "nothing else left held");
+    }
+
+    #[test]
+    fn claude_code_s_version_is_read_from_its_install_or_its_answer() {
+        assert_eq!(
+            claude_code_of_output("2.1.348 (Claude Code)\n"),
+            Some([2, 1, 348])
+        );
+        assert_eq!(claude_code_of_output("2.1.348\n"), None);
+        assert_eq!(claude_code_of_output("2.1 (Claude Code)"), None);
+        let temp = tempfile::tempdir().unwrap();
+        let bin = temp.path().join("bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        let env = |dir: &Path| BTreeMap::from([("PATH".to_owned(), dir.display().to_string())]);
+        assert_eq!(claude_code_version("claude", &env(&bin)), None);
+        // A native install: its file says it.
+        let versions = temp.path().join("share/claude/versions");
+        std::fs::create_dir_all(&versions).unwrap();
+        std::fs::write(versions.join("2.1.348"), "").unwrap();
+        std::os::unix::fs::symlink(versions.join("2.1.348"), bin.join("claude")).unwrap();
+        assert_eq!(claude_code_version("claude", &env(&bin)), Some([2, 1, 348]));
+        // Another install answers --version; another program is not one.
+        let script = |dir: &Path, answer: &str| {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::create_dir_all(dir).unwrap();
+            let path = dir.join("claude");
+            std::fs::write(&path, format!("#!/bin/sh\necho '{answer}'\n")).unwrap();
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+            path
+        };
+        let npm = script(&temp.path().join("npm"), "2.1.222 (Claude Code)");
+        assert_eq!(
+            claude_code_version("claude", &env(npm.parent().unwrap())),
+            Some([2, 1, 222])
+        );
+        let other = script(&temp.path().join("other"), "1.2.3");
+        assert_eq!(
+            claude_code_version(&other.display().to_string(), &env(&bin)),
+            None
+        );
+        assert!([2, 1, 222] < MIN_CLAUDE_CODE && [2, 1, 348] >= MIN_CLAUDE_CODE);
+    }
+}
+
+#[cfg(all(test, windows))]
+mod windows_tests {
+    use super::*;
+
+    #[test]
+    fn on_windows_a_running_session_is_restarted_never_moved_in_place() {
+        // No links for its sign-in, and no Keychain: a session runs on its
+        // account's directory, and a switch restarts it.
+        assert!(!supported(None));
+        let temp = tempfile::tempdir().unwrap();
+        let accounts = temp.path().join("accounts/claude");
+        let (perso, work) = (accounts.join("perso"), accounts.join("work"));
+        assert!(switch("s1", &perso, &work, None).is_err());
+        assert!(!temp.path().join("accounts").join(SESSIONS).exists());
     }
 }

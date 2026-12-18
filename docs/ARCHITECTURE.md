@@ -3742,7 +3742,10 @@ account is started with `account_session` in its holder command; the
 holder points it at the session's own directory instead
 (roamgate-accounts `session_dir`, adapted from clauth's session swap):
 `<data>/accounts/claude-sessions/<session>`, every entry a link to the
-account's but `.claude.json`, a copy, and a `.roamgate-account` mark.
+account's but `.claude.json`, a copy, and a `.roamgate-account` mark;
+only when the Claude Code it starts is 2.1.223 or later (the version its
+native install's file name says, else `claude --version`, noted in
+`.roamgate-claude-code`), else on the account's directory.
 `agent_profile.switch` between two Claude accounts whose start is the same
 otherwise (program, env, unset, model), for a conversation whose process
 runs on that directory (`session_dir::switch`; on another machine through
@@ -3756,7 +3759,25 @@ a sign-in Claude Code refreshed there goes back to the account's item
 first, then the new account's is written there, its MCP logins kept;
 Claude Code reads the item again after its cache (about 30 s). The
 process goes on with the new account, no restart; anything else restarts
-it. The watchdog (`logins::maintain` on this machine, each `node
+it: Windows, a Claude Code older than 2.1.223 or of no known version, an
+account with no sign-in or with an empty refresh token, a switch that
+changes more than the account, a node too old for `swaps`, or Claude
+Code's locks held more than 10 s.
+
+The case a restart would avoid, a running Claude Code saving a sign-in it
+refreshed for the account it leaves into the new one's store, cannot
+happen: Claude Code 2.1.223 and later refreshes under its locks on the
+configuration directory (`.oauth_refresh.lock` in it and
+`<its real path>.lock` beside it), reading the sign-in it spends under
+them, and saves by compare-and-swap under `.storage-write.lock`: the
+store read again, written only when it still holds the refresh token
+spent (the file as a new one renamed over the path, never through the
+link). A swap and the watchdog hold those three locks (proper-lockfile's
+mkdir directories, their mtime kept moving), so a refresh is wholly
+before a swap (whose first step gives it to the account it was made for)
+or wholly after it (it spends the new account's sign-in). A swap never
+moves a session onto a sign-in whose refresh token is empty, which a
+compare-and-swap would write over. The watchdog (`logins::maintain` on this machine, each `node
 accounts` pass on another) writes a login Claude Code refreshed in the
 directory back to the account when newer (on macOS the newer of the two
 items goes to the other), keeps the copies in the `.claude.json` sync,

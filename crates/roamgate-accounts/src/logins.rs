@@ -265,18 +265,27 @@ pub async fn maintain(
         // The sessions' own directories (crate::session_dir): a sign-in
         // Claude Code saved over a session's link goes back to its account,
         // and the directories nothing runs on any more go.
+        // Each waits for Claude Code's refresh in progress there: off the
+        // runtime's workers.
         let accounts = crate::accounts_root(data_root);
-        for session in crate::session_dir::session_dirs(&accounts) {
-            if let Err(error) = crate::session_dir::reconcile(&session, None) {
-                said.push(format!("{}: {error}", session.display()));
+        let sessions_root = accounts.clone();
+        let reconciled = tokio::task::spawn_blocking(move || {
+            let mut said = Vec::new();
+            for session in crate::session_dir::session_dirs(&sessions_root) {
+                if let Err(error) = crate::session_dir::reconcile(&session, None) {
+                    said.push(format!("{}: {error}", session.display()));
+                }
             }
-        }
-        crate::session_dir::collect(
-            &accounts,
-            &crate::live::session_in_use,
-            std::time::SystemTime::now(),
-            None,
-        );
+            crate::session_dir::collect(
+                &sessions_root,
+                &crate::live::session_in_use,
+                std::time::SystemTime::now(),
+                None,
+            );
+            said
+        })
+        .await;
+        said.extend(reconciled.unwrap_or_default());
         let members: Vec<PathBuf> = std::iter::once(user.claude_json.clone())
             .chain(claude_dirs.iter().map(|dir| dir.join(".claude.json")))
             .chain(crate::session_dir::claude_jsons(&accounts))

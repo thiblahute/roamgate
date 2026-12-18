@@ -1338,7 +1338,11 @@ did not choose it.
   busy or not, with no restart, as clauth does: on Linux at once; on a
   Mac, where the sign-in is the directory's own Keychain item, Claude
   Code takes the new one within about 30 s. A session on another
-  machine is swapped there by its node. Any other conversation's process
+  machine is swapped there by its node. This needs Claude Code 2.1.223
+  or later, which saves a refreshed sign-in only over the one it spent;
+  on Windows, with an older Claude Code, or when Claude Code is in the
+  middle of a refresh for more than 10 s, the process restarts instead.
+  Any other conversation's process
   restarts on the new account once idle, a terminal's Claude exits and
   resumes when idle
   (a busy one is left, and tried again at the next minute). A move to
