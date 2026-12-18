@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import {
   descriptionLinkRoots,
+  isFileStat,
   openDescriptionLink,
   remoteLinkRoots,
 } from "./workDescriptionLinks";
@@ -95,4 +96,11 @@ test("a file no root holds says so, and opens nothing", async () => {
 test("an absolute link, or one resolved elsewhere, opens as it is", async () => {
   const { opened } = await opening({ root: "/", path: "etc/hosts" }, []);
   expect(opened).toEqual([{ root: "/", path: "etc/hosts" }]);
+});
+
+test("file.stat's answer is a file by its type", () => {
+  expect(isFileStat({ type: "file", size: 3, mtime_ms: 1 })).toBe(true);
+  expect(isFileStat({ type: "directory", size: 0, mtime_ms: 1 })).toBe(false);
+  expect(isFileStat({ kind: "file" })).toBe(false);
+  expect(isFileStat(null)).toBe(false);
 });

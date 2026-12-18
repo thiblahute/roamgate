@@ -15,6 +15,15 @@ function trimmed(root: string): string {
   return root.length > 1 ? root.replace(/[\\/]+$/, "") : root;
 }
 
+/** Whether a `file.stat` answer (`{ type, size, mtime_ms }`) is a file. */
+export function isFileStat(stat: unknown): boolean {
+  return (
+    !!stat &&
+    typeof stat === "object" &&
+    (stat as { type?: unknown }).type === "file"
+  );
+}
+
 /** The roots a relative link is looked for in, in order, each once. */
 export function descriptionLinkRoots(
   viewRoot: string | undefined,

@@ -94,7 +94,7 @@ import { nextColumn, nextRow } from "../boardNavigation";
 import { roamgateLocalStorage } from "../browserStorage";
 import { requestFileLinkOpen } from "../fileLinkOpen";
 import { FileLinksContext, type FileLinks } from "./ReviewNoteBody";
-import { openDescriptionLink } from "../workDescriptionLinks";
+import { isFileStat, openDescriptionLink } from "../workDescriptionLinks";
 import { bridge } from "../api";
 import {
   requestReviewShown,
@@ -1608,10 +1608,7 @@ export function useWorkMode({
                     { workspace_id: workspaceId, path: absolute },
                     15_000,
                   ),
-                ).then(
-                  (stat: { kind?: string } | null) => stat?.kind === "file",
-                  () => false,
-                )
+                ).then(isFileStat, () => false)
               : Promise.resolve(false),
           open: (found) => viewLinks.open(found, how),
           openElsewhere: (path, line) =>
