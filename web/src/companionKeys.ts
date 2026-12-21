@@ -7,8 +7,12 @@ import type { ShortcutRow } from "./components/ShortcutHelp";
  * box, Esc leaves the box first).
  */
 export const COMPANION_KEYS: readonly ShortcutRow[] = [
-  ["] gt", "the next tab: Chat, Tasks, Make", "]"],
-  ["[ gT", "the previous tab", "["],
+  [
+    "] gt",
+    "the next view: Chat, Tasks, Make, Everything, Boards, Routines",
+    "]",
+  ],
+  ["[ gT", "the previous view", "["],
   ["j ↓", "the next message, task or file (a count repeats: 3j)", "j"],
   ["k ↑", "the previous one", "k"],
   ["gg Home", "the first", "gg"],
@@ -20,6 +24,8 @@ export const COMPANION_KEYS: readonly ShortcutRow[] = [
     "Enter",
     "open the one selected: a task's page, a folded line, a file; on a button, press it",
   ],
+  ["l", "into the chosen task's detail, beside the list (a wide window)"],
+  ["h", "back to the chosen task in the list"],
   ["i a", "write in the message box, on the Chat tab (/ too)", "i"],
   ["m", "the menu: Today, Memories, Start over, Close (j k to move in it)"],
   ["?", "this list", false],

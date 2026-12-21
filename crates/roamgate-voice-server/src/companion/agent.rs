@@ -1254,6 +1254,43 @@ fn is_redirect(op: &str) -> bool {
 struct Policy<'a> {
     config: &'a CompanionAgentConfig,
     free: Vec<PathBuf>,
+    /// The shell variables the command line being judged sets itself
+    /// (`f=day/x.json`, `for f in proactive/*.md`): a path built from one
+    /// of them lands where its values do.
+    bindings: std::cell::RefCell<Vec<(String, Vec<String>)>>,
+}
+
+/// A shell variable the line sets: `NAME=value` or `for NAME in values`.
+static ASSIGNMENT: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"(?:^|[;&|(\s])([A-Za-z_][A-Za-z0-9_]*)=("[^"$`]*"|'[^']*'|[^\s;&|$`()]+)"#)
+        .unwrap()
+});
+static FOR_IN: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"(?:^|[;&|(\s])for\s+([A-Za-z_][A-Za-z0-9_]*)\s+in\s+([^;&|$`()]*?)\s*;"#).unwrap()
+});
+/// A path that starts with a shell variable: `$f.new`, `${f}/out`.
+static LEADING_VAR: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))(.*)$").unwrap()
+});
+
+/// The variables `line` sets itself, each with the values it may take.
+fn line_bindings(line: &str) -> Vec<(String, Vec<String>)> {
+    let mut out: Vec<(String, Vec<String>)> = Vec::new();
+    for caps in ASSIGNMENT.captures_iter(line) {
+        let value = caps[2].trim_matches(['"', '\'']).to_owned();
+        out.push((caps[1].to_owned(), vec![value]));
+    }
+    for caps in FOR_IN.captures_iter(line) {
+        let values = caps[2]
+            .split_whitespace()
+            .map(|v| v.trim_matches(['"', '\'']).to_owned())
+            .filter(|v| !v.is_empty())
+            .collect::<Vec<_>>();
+        if !values.is_empty() {
+            out.push((caps[1].to_owned(), values));
+        }
+    }
+    out
 }
 
 /// The longest existing part of `path` with its links resolved, then the
@@ -1340,7 +1377,41 @@ impl<'a> Policy<'a> {
             .chain(output.iter())
             .map(|dir| resolved(dir))
             .collect();
-        Self { config, free }
+        Self {
+            config,
+            free,
+            bindings: Default::default(),
+        }
+    }
+
+    /// The paths a word built at run time may land on, when it starts with
+    /// a variable the line set itself and the rest adds no other one
+    /// (`$f.new` after `for f in proactive/*.md`); None otherwise.
+    fn bound_paths(&self, text: &str) -> Option<Vec<String>> {
+        let caps = LEADING_VAR.captures(text)?;
+        let name = caps.get(1).or(caps.get(2))?.as_str();
+        let rest = caps.get(3).map_or("", |m| m.as_str());
+        if rest.contains('$') || rest.contains('`') || rest.contains("..") {
+            return None;
+        }
+        let bindings = self.bindings.borrow();
+        let (_, values) = bindings.iter().rev().find(|(n, _)| n == name)?;
+        let paths = values
+            .iter()
+            .map(|value| {
+                // A glob's folder is where its matches are.
+                let base = match value.find(['*', '?', '[']) {
+                    Some(at) => match value[..at].rfind('/') {
+                        Some(slash) => value[..=slash].to_owned() + "x",
+                        None => "x".to_owned(),
+                    },
+                    None => value.clone(),
+                };
+                format!("{base}{rest}")
+            })
+            .collect::<Vec<_>>();
+        (!paths.is_empty() && paths.iter().all(|p| !p.contains('$') && !p.contains("..")))
+            .then_some(paths)
     }
 
     fn absolute(&self, text: &str, cwd: &Path) -> PathBuf {
@@ -1369,10 +1440,19 @@ impl<'a> Policy<'a> {
     /// asked, as a change in another repository when one holds it.
     fn write_verdict(&self, target: &Target, cwd: &Path, what: &str) -> Verdict {
         match target {
-            Target::Unknown(text) => Verdict::Ask(format!(
-                "{what} a path only known when it runs: {}",
-                short(text)
-            )),
+            Target::Unknown(text) => {
+                // Built from a variable the line set itself: where its
+                // values land, its own folder writing alone.
+                if let Some(paths) = self.bound_paths(text)
+                    && paths.iter().all(|p| self.is_free(&self.absolute(p, cwd)))
+                {
+                    return Verdict::Allow;
+                }
+                Verdict::Ask(format!(
+                    "{what} a path only known when it runs: {}",
+                    short(text)
+                ))
+            }
             Target::Path(text) => {
                 // A glob's folder is where it writes.
                 let text = match text.find(['*', '?', '[']) {
@@ -1418,6 +1498,7 @@ impl<'a> Policy<'a> {
                     .into(),
             );
         }
+        self.bindings.borrow_mut().extend(line_bindings(line));
         let (words, inner) = tokenize(line);
         for sub in &inner {
             verdict = verdict.and(self.command(sub, cwd));

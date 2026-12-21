@@ -967,3 +967,90 @@
 .companion-panel:focus {
   outline: none;
 }
+
+/* A wide window is laid out as Duet's app: its nav on the left, the view
+   (a task list and the chosen task's detail, the conversation...) beside
+   it. A phone keeps the tab bar at the foot. */
+.companion-panel.is-wide {
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  width: min(1180px, 100%);
+  height: min(860px, calc(100dvh - 36px));
+  column-gap: 12px;
+}
+
+.companion-panel.is-wide > .companion-panel-top {
+  grid-column: 1 / -1;
+}
+
+.companion-panel.is-wide > .companion-panel-nav {
+  grid-column: 1;
+  grid-row: 2 / span 2;
+}
+
+.companion-panel.is-wide
+  > :not(.companion-panel-top):not(.companion-panel-nav) {
+  grid-column: 2;
+}
+
+.companion-panel.is-wide > .companion-panel-body {
+  grid-row: 2;
+  min-height: 0;
+}
+
+.companion-panel-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 0;
+  border-right: 1px solid var(--border-soft);
+  padding-right: 8px;
+  overflow-y: auto;
+}
+
+.companion-panel-nav-section {
+  display: block;
+  margin: 12px 8px 4px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.companion-panel-nav button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+
+.companion-panel-nav button:hover {
+  background: var(--panel-2);
+}
+
+.companion-panel-nav button[aria-pressed="true"] {
+  background: var(--panel-2);
+  font-weight: 600;
+}
+
+.companion-panel-nav-count {
+  margin-left: auto;
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-contrast, #000);
+  font-size: 11px;
+  text-align: center;
+}
+
+.companion-panel-nav-entry.is-apart {
+  margin-top: 14px;
+}

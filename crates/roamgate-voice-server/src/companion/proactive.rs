@@ -756,7 +756,11 @@ pub fn comment_request(item: &BoardItem, comments: &str) -> String {
 /// `companion_agent.language`, else the one the user last used), quiet
 /// failures and advertising.
 pub fn with_rules(task: &str, language: &str) -> String {
-    format!("{task}\n\n{}", super::rules::own_job_rules(language))
+    format!(
+        "{task}\n\n{}\n\n{}",
+        super::rules::own_job_rules(language),
+        super::rules::TRIAGE
+    )
 }
 
 /// A job the loop started, and how it went: kept in `proactive.json`.
@@ -794,6 +798,12 @@ pub struct ProactiveEntry {
     /// A later run about a card's subject: the card it updated (or found
     /// unchanged); it is not a card itself.
     pub into: Option<String>,
+    /// What its card says of itself: source, why, plan, the rules that
+    /// make it important, its due day, proposed ([`super::rules::Card`]).
+    pub card: Option<super::rules::Card>,
+    /// It was spoken or notified (its card met the rules, within the
+    /// day's cap); a suggestion stays quiet in the list.
+    pub told: bool,
 }
 
 impl ProactiveEntry {
@@ -832,6 +842,13 @@ impl ProactiveEntry {
         if let Some(into) = &self.into {
             out.insert("into".into(), json!(into));
         }
+        if let Some(card) = &self.card {
+            out.insert("card".into(), card.to_json());
+            out.insert("important".into(), json!(card.important()));
+        }
+        if self.told {
+            out.insert("told".into(), json!(true));
+        }
         Value::Object(out)
     }
 
@@ -861,6 +878,8 @@ impl ProactiveEntry {
                 .map_or(0, |n| n as u32),
             updated: value.get("updated").and_then(Value::as_i64),
             into: text("into"),
+            card: super::rules::Card::from_json(value.get("card")),
+            told: value.get("told").and_then(Value::as_bool).unwrap_or(false),
         })
     }
 }
@@ -1062,9 +1081,40 @@ pub struct Kept {
     /// The subject index: each subject's card (its entry's id), so a
     /// restart does not make a second card for it.
     pub subjects: std::collections::BTreeMap<String, String>,
+    /// The interruptions told today outside the brief: the day
+    /// (`YYYY-MM-DD`) and how many ([`super::rules::NOTIFY_CAP`] a day).
+    pub told: Option<(String, u32)>,
 }
 
 impl Kept {
+    /// Whether a card of `entry` interrupts the user now, `today`, and
+    /// counts it: the brief always does (the day's digest); a card only
+    /// when it meets the rules, within the day's cap; an entry with no
+    /// card only when it holds a call for the user's yes.
+    pub fn take_interruption(&mut self, entry: &ProactiveEntry, today: &str) -> bool {
+        use super::rules::{Interrupt, NOTIFY_CAP, interrupt};
+        if entry.kind == "brief" {
+            return true;
+        }
+        let wanted = match &entry.card {
+            Some(card) => interrupt(card, today),
+            None if entry.held.is_some() => Interrupt::Capped,
+            None => Interrupt::No,
+        };
+        let count = match &self.told {
+            Some((day, count)) if day == today => *count,
+            _ => 0,
+        };
+        let tell = match wanted {
+            Interrupt::No => false,
+            Interrupt::Always => true,
+            Interrupt::Capped => count < NOTIFY_CAP,
+        };
+        if tell {
+            self.told = Some((today.to_owned(), count + 1));
+        }
+        tell
+    }
     pub fn to_json(&self) -> Value {
         let s = &self.schedule;
         json!({
@@ -1078,6 +1128,7 @@ impl Kept {
             "entries": self.entries.iter().map(ProactiveEntry::to_json).collect::<Vec<_>>(),
             "brief": self.brief.as_ref().map(Brief::to_json),
             "subjects": self.subjects,
+            "told": self.told.as_ref().map(|(day, count)| json!({"day": day, "count": count})),
         })
     }
 
@@ -1141,6 +1192,12 @@ impl Kept {
                         .collect()
                 })
                 .unwrap_or_default(),
+            told: value.get("told").and_then(|t| {
+                Some((
+                    t.get("day")?.as_str()?.to_owned(),
+                    t.get("count")?.as_u64()? as u32,
+                ))
+            }),
         }
     }
 
@@ -1548,6 +1605,8 @@ impl Proactive {
             updates: 0,
             updated: None,
             into: None,
+            card: None,
+            told: false,
         };
         let mut entry = entry;
         // Two in the same millisecond keep their own ids.
@@ -1611,9 +1670,13 @@ impl Proactive {
         facts: Option<Value>,
     ) {
         let now = self.0.deps.clock.now();
+        let today = day_key(local(now, &self.0.deps.zone).date());
         let ended = self.change(|kept| {
             let entry = kept.entries.iter_mut().find(|e| e.id == id)?;
             entry.held = state.held.as_ref().map(|held| held.label());
+            if state.card.is_some() {
+                entry.card = state.card.clone();
+            }
             // The brief keeps its name; the others say what they are about.
             if entry.kind != "brief"
                 && let Some(title) = state
@@ -1682,6 +1745,9 @@ impl Proactive {
                             old.spoken = entry.spoken.clone();
                             old.answer = entry.answer.clone();
                             old.held = entry.held.clone();
+                            if entry.card.is_some() {
+                                old.card = entry.card.clone();
+                            }
                             if entry.label != old.label && !entry.label.is_empty() {
                                 old.label = entry.label.clone();
                             }
@@ -1717,14 +1783,23 @@ impl Proactive {
                     facts,
                 });
             }
-            Some(entry)
+            // Only what really matters interrupts the user (the rules of
+            // super::rules, within the day's cap); the rest waits in the
+            // list and the next brief.
+            let tell = entry.status != "quiet" && kept.take_interruption(&entry, &today);
+            if tell && let Some(stored) = kept.entries.iter_mut().find(|e| e.id == entry.id) {
+                stored.told = true;
+            }
+            Some((entry, tell))
         });
-        let Some(entry) = ended else {
+        let Some((entry, tell)) = ended else {
             return;
         };
-        // A run that only found its card unchanged tells nothing.
+        // A run that only found its card unchanged, or a quiet
+        // suggestion, tells nothing.
         if let Some(conversation) = &self.0.deps.conversation
             && entry.status != "quiet"
+            && tell
         {
             let text = [&entry.answer, &entry.spoken, &entry.error, &entry.held]
                 .into_iter()
@@ -1742,7 +1817,7 @@ impl Proactive {
                 });
             }
         }
-        if let Some((title, body)) = notice(&entry) {
+        if tell && let Some((title, body)) = notice(&entry) {
             (self.0.deps.notify)(&title, &body);
         }
     }

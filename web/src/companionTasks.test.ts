@@ -1,8 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import type { CompanionLogEntry } from "./companionCall";
 import type { ProactiveEntry, ProactiveState } from "./companionProactive";
+import type { WorkItem } from "../../shared/work";
 import {
+  companionList,
   groupOutputs,
+  heldSends,
   logTasks,
   oneLine,
   proactiveTasks,
@@ -165,6 +168,7 @@ describe("the companion's tasks", () => {
       at,
       steps: [],
       source: "job" as const,
+      important: false,
     });
     const { open, resolved } = sortTasks([
       task("a", "review", 1),
@@ -223,5 +227,118 @@ describe("the companion's tasks", () => {
   test("a summary is the first line of the first text, without Markdown marks", () => {
     expect(oneLine(undefined, "", "## Rebased\nok")).toBe("Rebased");
     expect(oneLine("x".repeat(200))).toBe(`${"x".repeat(140)}...`);
+  });
+});
+
+describe("the companion's list", () => {
+  const card = (rules: string[], more: Record<string, unknown> = {}) => ({
+    source: "mail",
+    why: "Le cabinet dentaire n'a rien mercredi",
+    plan: ["Préparer la réponse"],
+    rules,
+    ...more,
+  });
+  const item = (id: string, more: Partial<WorkItem> = {}): WorkItem =>
+    ({
+      id,
+      project: "life",
+      title: `Item ${id}`,
+      state: "open",
+      tags: [],
+      links: [],
+      createdAt: "2026-12-20T10:00:00Z",
+      updatedAt: "2026-12-20T10:00:00Z",
+      by: "agent",
+      ...more,
+    }) as WorkItem;
+  const tasks = () =>
+    sortTasks(
+      proactiveTasks(
+        state([
+          run({
+            id: "dec",
+            kind: "sweep",
+            at: 5,
+            card: card(["decision"]) as never,
+            important: true,
+          }),
+          run({ id: "sug", kind: "sweep", at: 4, card: card([]) as never }),
+          run({
+            id: "due",
+            kind: "sweep",
+            at: 3,
+            card: card([], { due: "2026-12-23" }) as never,
+          }),
+          run({
+            id: "prop",
+            kind: "sweep",
+            at: 2,
+            card: card(["obligation"], { proposed: true }) as never,
+            important: true,
+          }),
+          run({
+            id: "bye",
+            kind: "sweep",
+            at: 1,
+            resolved: true,
+            card: card(["decision"]) as never,
+          }),
+        ]),
+        [],
+      ),
+    );
+  const keys = (rows: { key: string }[]) => rows.map((row) => row.key);
+
+  test("Important takes the cards that meet a rule and the items waiting on the user", () => {
+    const list = companionList(
+      tasks(),
+      [item("1", { state: "you", ask: "Quelle heure ?" }), item("2")],
+      {
+        scope: "all",
+        tab: "all",
+        query: "",
+      },
+    );
+    // Newest first: the item was updated after the runs.
+    expect(keys(list.important)).toEqual(["w:1", "p:dec", "p:prop"]);
+    expect(keys(list.suggested)).toEqual(["p:sug", "p:due"]);
+    expect(keys(list.ready)).toEqual(["w:2"]);
+    expect(keys(list.done)).toEqual(["p:bye"]);
+  });
+
+  test("the tabs and the scope narrow it, and the search matches title and why", () => {
+    const all = { scope: "all" as const, query: "" };
+    expect(
+      keys(companionList(tasks(), [], { ...all, tab: "scheduled" }).suggested),
+    ).toEqual(["p:due"]);
+    expect(
+      keys(companionList(tasks(), [], { ...all, tab: "suggested" }).important),
+    ).toEqual(["p:prop"]);
+    const boards = companionList(tasks(), [item("1", { state: "you" })], {
+      scope: "boards",
+      tab: "all",
+      query: "",
+    });
+    expect(keys(boards.important)).toEqual(["w:1"]);
+    expect(boards.done).toEqual([]);
+    const found = companionList(tasks(), [], {
+      scope: "tasks",
+      tab: "all",
+      query: "dentaire mercredi",
+    });
+    expect(found.important.length + found.suggested.length).toBe(4);
+    expect(
+      companionList(tasks(), [], {
+        scope: "tasks",
+        tab: "all",
+        query: "dentiste",
+      }).important,
+    ).toEqual([]);
+  });
+
+  test("a held call that sends a message gets Envoyer, Modifier, Ne pas envoyer", () => {
+    expect(heldSends("Send a mail to Florencia")).toBe(true);
+    expect(heldSends("Envoyer le message à Alex")).toBe(true);
+    expect(heldSends("Pay the water bill")).toBe(false);
   });
 });

@@ -1873,6 +1873,74 @@ paths:
                                           "updates": { "type": "integer" },
                                           "updated": { "type": "integer" },
                                           "into": { "type": "string" },
+                                          "card":
+                                            {
+                                              "type": "object",
+                                              "description": "What the task card says of itself (companion/rules.rs Card): its source, why it is there, its plan, the rules that make it important, its due day, whether it waits for the user's Commencer",
+                                              "required":
+                                                [
+                                                  "source",
+                                                  "why",
+                                                  "plan",
+                                                  "rules",
+                                                ],
+                                              "properties":
+                                                {
+                                                  "source":
+                                                    {
+                                                      "type": "string",
+                                                      "enum":
+                                                        [
+                                                          "mail",
+                                                          "messages",
+                                                          "school",
+                                                          "calendar",
+                                                          "board",
+                                                          "web",
+                                                          "files",
+                                                          "suggested",
+                                                          "other",
+                                                        ],
+                                                    },
+                                                  "why": { "type": "string" },
+                                                  "plan":
+                                                    {
+                                                      "type": "array",
+                                                      "items":
+                                                        { "type": "string" },
+                                                    },
+                                                  "rules":
+                                                    {
+                                                      "type": "array",
+                                                      "items":
+                                                        {
+                                                          "type": "string",
+                                                          "enum":
+                                                            [
+                                                              "decision",
+                                                              "deadline",
+                                                              "close",
+                                                              "obligation",
+                                                              "action",
+                                                            ],
+                                                        },
+                                                    },
+                                                  "due": { "type": "string" },
+                                                  "proposed":
+                                                    { "type": "boolean" },
+                                                },
+                                              "additionalProperties": false,
+                                            },
+                                          "important":
+                                            {
+                                              "type": "boolean",
+                                              "description": "Its card meets one of the rules: it goes in Important",
+                                            },
+                                          "told":
+                                            {
+                                              "type": "boolean",
+                                              "description": "It was spoken or notified (a decision, or a deadline today, within 3 a day outside the brief)",
+                                            },
                                         },
                                       "additionalProperties": false,
                                     },
@@ -2174,6 +2242,13 @@ paths:
                                       "updates": { "type": "integer" },
                                       "updated": { "type": "integer" },
                                       "into": { "type": "string" },
+                                      "card":
+                                        {
+                                          "type": "object",
+                                          "description": "What the task card says of itself (see the entries of GET /api/voice/companion/proactive)",
+                                        },
+                                      "important": { "type": "boolean" },
+                                      "told": { "type": "boolean" },
                                     },
                                   "additionalProperties": false,
                                 },
@@ -3712,6 +3787,11 @@ paths:
                                     "spoken": { "type": "string" },
                                     "title": { "type": "string" },
                                     "subject": { "type": "string" },
+                                    "card":
+                                      {
+                                        "type": "object",
+                                        "description": "The task card the job gave of itself (companion/rules.rs Card): source, why, plan, rules, due, proposed",
+                                      },
                                     "answer": { "type": "string" },
                                     "sources": { "type": "array" },
                                     "error": { "type": "string" },

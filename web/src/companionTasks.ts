@@ -1,6 +1,11 @@
 import type { CompanionLogEntry } from "./companionCall";
 import type { ConversationEntry } from "./companionConversation";
-import type { ProactiveEntry, ProactiveState } from "./companionProactive";
+import type {
+  ProactiveCard,
+  ProactiveEntry,
+  ProactiveState,
+} from "./companionProactive";
+import type { WorkItem } from "../../shared/work";
 
 /**
  * The companion's work as tasks, as Duet lists them: everything it runs in
@@ -41,6 +46,10 @@ export type CompanionTask = {
   steps: readonly string[];
   source: "proactive" | "job" | "search";
   proactive?: ProactiveEntry;
+  /** What its card says of itself: source, why, plan, rules, due day. */
+  card?: ProactiveCard;
+  /** It goes in Important: its card meets a rule, or it waits on the user. */
+  important: boolean;
 };
 
 /** A summary line: the first line of the first text, cut short. */
@@ -74,6 +83,7 @@ export function proactiveTasks(
         !entry.into &&
         (entry.kind === "board" ||
           entry.status === "running" ||
+          (!!entry.card && entry.status === "done") ||
           (!!entry.held && !answered.has(entry.id))),
     )
     .map((entry) => {
@@ -91,7 +101,7 @@ export function proactiveTasks(
       const summary =
         entry.status === "running"
           ? "Working on it"
-          : oneLine(entry.held, entry.spoken, entry.answer, entry.error);
+          : oneLine(entry.spoken, entry.held, entry.answer, entry.error);
       return {
         key: `p:${entry.id}`,
         name: entry.label,
@@ -109,6 +119,11 @@ export function proactiveTasks(
         steps: [],
         source: "proactive",
         proactive: entry,
+        card: entry.card,
+        important:
+          status === "input" ||
+          (status !== "done" &&
+            (entry.important ?? !!entry.card?.rules.length)),
       } satisfies CompanionTask;
     });
 }
@@ -145,6 +160,7 @@ export function logTasks(
         how: entry.how,
         steps: [],
         source: "job",
+        important: false,
       });
     } else if (entry.kind === "web") {
       if (known.has(entry.job)) continue;
@@ -173,6 +189,7 @@ export function logTasks(
         how: entry.how,
         steps: entry.steps,
         source: entry.tool ? "job" : "search",
+        important: status === "input",
       });
     }
   }
@@ -276,4 +293,133 @@ export function groupOutputs(files: readonly CompanionOutput[]): {
     days: made.filter(day).sort((a, b) => b.path.localeCompare(a.path)),
     others: made.filter((file) => !day(file)),
   };
+}
+
+/**
+ * A row of the companion's list: one of its tasks, or an item of a board
+ * it follows (its own, the personal ones), shown as an ordinary row.
+ */
+export type CompanionRow =
+  | { kind: "task"; key: string; task: CompanionTask }
+  | { kind: "item"; key: string; item: WorkItem };
+
+/** Which rows a list tab shows: all, the suggestions, or the dated ones. */
+export type CompanionListTab = "all" | "suggested" | "scheduled";
+
+/** What the nav shows: everything, the tasks only, or the boards' items. */
+export type CompanionScope = "all" | "tasks" | "boards";
+
+/** A row's title, for search and the detail pane. */
+export function rowTitle(row: CompanionRow): string {
+  return row.kind === "task" ? row.task.name : row.item.title;
+}
+
+/** Its why line: the card's, else the summary, else the item's ask. */
+export function rowWhy(row: CompanionRow): string {
+  if (row.kind === "item") return row.item.ask ?? row.item.project;
+  return row.task.card?.why || row.task.summary;
+}
+
+/** Its source, for its icon: the card's, a board's, or the web's. */
+export function rowSource(row: CompanionRow): string {
+  if (row.kind === "item") return "board";
+  if (row.task.card?.source) return row.task.card.source;
+  return row.task.source === "search" ? "web" : "other";
+}
+
+/** It goes in Important: a decision, a deadline, someone close... */
+export function rowImportant(row: CompanionRow): boolean {
+  return row.kind === "item" ? row.item.state === "you" : row.task.important;
+}
+
+/** A suggestion: nothing makes it important, nobody waits on it yet. */
+function rowSuggested(row: CompanionRow): boolean {
+  if (row.kind === "item") return false;
+  const { task } = row;
+  return (
+    !task.important &&
+    task.status !== "working" &&
+    (task.card ? !task.card.rules.length || !!task.card.proposed : false)
+  );
+}
+
+function rowDue(row: CompanionRow): string | undefined {
+  return row.kind === "task" ? row.task.card?.due : undefined;
+}
+
+function rowAt(row: CompanionRow): number {
+  return row.kind === "task"
+    ? row.task.at
+    : Date.parse(row.item.updatedAt) || 0;
+}
+
+/**
+ * The rows the list shows, for its scope, its tab and what is searched:
+ * Important first (newest first), then in progress, ready to review and
+ * the rest; done ones under Fait récemment.
+ */
+export function companionList(
+  tasks: { open: CompanionTask[]; resolved: CompanionTask[] },
+  items: readonly WorkItem[],
+  {
+    scope,
+    tab,
+    query,
+  }: { scope: CompanionScope; tab: CompanionListTab; query: string },
+): {
+  important: CompanionRow[];
+  working: CompanionRow[];
+  ready: CompanionRow[];
+  suggested: CompanionRow[];
+  done: CompanionRow[];
+} {
+  const taskRows = (list: CompanionTask[]): CompanionRow[] =>
+    scope === "boards"
+      ? []
+      : list.map((task) => ({ kind: "task", key: task.key, task }));
+  const itemRows: CompanionRow[] =
+    scope === "tasks"
+      ? []
+      : items.map((item) => ({ kind: "item", key: `w:${item.id}`, item }));
+  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const matches = (row: CompanionRow) => {
+    if (!words.length) return true;
+    const text = `${rowTitle(row)} ${rowWhy(row)}`.toLowerCase();
+    return words.every((word) => text.includes(word));
+  };
+  const proposed = (row: CompanionRow) =>
+    row.kind === "task" && !!row.task.card?.proposed;
+  const inTab = (row: CompanionRow) =>
+    tab === "all"
+      ? true
+      : tab === "suggested"
+        ? rowSuggested(row) || proposed(row)
+        : !!rowDue(row);
+  const newest = (a: CompanionRow, b: CompanionRow) => rowAt(b) - rowAt(a);
+  const open = [...taskRows(tasks.open), ...itemRows]
+    .filter(matches)
+    .filter(inTab)
+    .sort(newest);
+  const status = (row: CompanionRow) =>
+    row.kind === "task" ? row.task.status : "item";
+  const important = open.filter(rowImportant);
+  const rest = open.filter((row) => !rowImportant(row));
+  return {
+    important,
+    working: rest.filter((row) => status(row) === "working"),
+    ready: rest.filter(
+      (row) =>
+        (status(row) === "review" || status(row) === "item") &&
+        !rowSuggested(row),
+    ),
+    suggested: rest.filter(rowSuggested),
+    done: taskRows(tasks.resolved).filter(matches).filter(inTab).sort(newest),
+  };
+}
+
+/** Whether a held call sends a message: Envoyer, Modifier, Ne pas envoyer. */
+export function heldSends(held: string): boolean {
+  return /\b(send|sends|envoy|mail|message|r[ée]pon|reply|whatsapp|matrix)/i.test(
+    held,
+  );
 }

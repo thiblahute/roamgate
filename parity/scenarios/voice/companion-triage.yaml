@@ -1,0 +1,92 @@
+name: the companion's cards say why they matter, and only those that do interrupt
+family: voice
+description: >
+  A look around gives its card: the source, why it is there, the plan, the
+  rules that make it important and its due day. A card that needs the
+  user's decision is important and told (within 3 a day outside the brief),
+  and the day's count is kept in the state file. Jobs of the loop are told
+  the triage rules.
+server:
+  env: { HTTPS_PROXY: "http://127.0.0.1:9", https_proxy: "http://127.0.0.1:9" }
+  files:
+    .config/roamgate/voice.json:
+      json:
+        helper: "${BIN}/roamgate-voice"
+        whisper_model: "${BIN}/roamgate-voice"
+        kokoro_model: "${BIN}/roamgate-voice"
+        kokoro_voices: "${BIN}/roamgate-voice"
+        front_model: parity-model
+        companion_mcp: { allow: [mcp__files] }
+        companion_agent:
+          {
+            proactive:
+              {
+                brief: false,
+                sweep_minutes: 0,
+                sources: { ci: true, sessions: true },
+                personal_boards: [home],
+              },
+          }
+  fakes:
+    claude:
+      answers:
+        - match: "Only what really matters reaches the user"
+          turn:
+            - {
+                type: result,
+                subtype: success,
+                is_error: false,
+                result: '{"spoken":"Le cabinet dentaire n''a rien mercredi matin : quelle heure leur proposer ?","answer":"","title":"Proposer une autre heure chez le dentiste","subject":"mail dentiste: rendez-vous","card":{"source":"mail","why":"Le cabinet dentaire n''a rien mercredi 23 au matin","plan":["Préparer la réponse","Te la montrer","L''envoyer"],"rules":["decision","deadline"],"due":"2026-12-23"},"sources":[]}',
+                session_id: "{{session_id}}",
+              }
+steps:
+  - login: {}
+  - http: POST /api/voice/companion/proactive/run
+    headers: { x-roamgate-voice: "1" }
+    body: { kind: sweep }
+    expect: { status: 200 }
+    save: { run: /json/entry/id, job: /json/entry/job }
+  - http: GET /api/voice/tools?job=${job}
+    retry: 15000
+    expect:
+      {
+        status: 200,
+        json:
+          {
+            status: done,
+            card:
+              { source: mail, rules: [decision, deadline], due: "2026-12-23" },
+          },
+      }
+  - advance: 2000
+  - http: GET /api/voice/companion/proactive
+    retry: 15000
+    expect:
+      {
+        status: 200,
+        json:
+          {
+            entries:
+              [
+                {
+                  id: "${run}",
+                  status: done,
+                  label: Proposer une autre heure chez le dentiste,
+                  important: true,
+                  told: true,
+                  card:
+                    {
+                      source: mail,
+                      why: Le cabinet dentaire n'a rien mercredi 23 au matin,
+                      plan:
+                        ["Préparer la réponse", "Te la montrer", "L'envoyer"],
+                      rules: [decision, deadline],
+                      due: "2026-12-23",
+                    },
+                },
+              ],
+          },
+      }
+  - assert_file:
+      path: .config/roamgate/companion-proactive.json
+      json: { told: { count: 1 } }

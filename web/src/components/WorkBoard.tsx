@@ -3022,12 +3022,31 @@ function answerWords(text: string): string {
  * posts it the same way, Esc or Cancel puts it away, the card stays
  * closed. Nothing in the other states or without an ask.
  */
+/** The words a WorkAsk shows, for a view in another language. */
+export type WorkAskWords = {
+  forYou: string;
+  toVerify: string;
+  other: string;
+  reply: string;
+  placeholder: string;
+};
+
+const WORK_ASK_WORDS: WorkAskWords = {
+  forYou: "For you: ",
+  toVerify: "To verify: ",
+  other: "Something else",
+  reply: "Reply",
+  placeholder: "Your answer, in your own words...",
+};
+
 export function WorkAsk({
   item,
   className = "",
+  words = WORK_ASK_WORDS,
 }: {
   item: Pick<WorkItem, "id" | "state" | "ask" | "answers">;
   className?: string;
+  words?: WorkAskWords;
 }) {
   const asked = workAskOf(item);
   const key = asked ? workAnswerKey(item.id, asked.ask) : "";
@@ -3057,7 +3076,7 @@ export function WorkAsk({
     <AskCard
       ask={asked.ask}
       answers={asked.answers}
-      label={item.state === "you" ? "For you: " : "To verify: "}
+      label={item.state === "you" ? words.forYou : words.toVerify}
       chosen={said?.text ?? null}
       sending={sending}
       answered={answered}
@@ -3067,7 +3086,7 @@ export function WorkAsk({
         replying
           ? null
           : {
-              label: asked.answers.length ? "Something else" : "Reply",
+              label: asked.answers.length ? words.other : words.reply,
               title: "Answer in your own words: a comment for the owner",
               onClick: openReply,
             }
@@ -3086,7 +3105,7 @@ export function WorkAsk({
           onKeyDown={(event) => event.stopPropagation()}
         >
           <ThreadEditor
-            placeholder="Your answer, in your own words..."
+            placeholder={words.placeholder}
             kept={workReplyBoxes.get(item.id) ?? { text: "" }}
             draft={workItemDraft(item.id, WORK_ASK_DRAFT)}
             onLeave={() => {}}
