@@ -6,6 +6,22 @@ version with the inventory digest the check computes (`inventory: <sha256>`,
 also in `contract.json`), what changed, and the family it concerns, so the
 Rust owner of that family can take it over.
 
+## 1.148
+
+inventory: c686af66ccfa70a1fd1551732a46f360bb372ecd35d7f417d02c519fcf82f8ac
+
+The account chain spreads the sessions it moves.
+
+- The chain's moves (past an account's line, and at a usage limit): a
+  session goes to the first account of the walk with room for it, at
+  least 5 points under its lines on every live window once the sessions the
+  same walk already sent there took 2 points each; when none has that room,
+  the first of the walk as before. A window an account has no reading of
+  is no data, not full. Family: agent_profiles.
+- A usage limit the chain has nowhere to move from says so on the pane:
+  `Not moved to another account: no account of the chain has room. It
+  resumes at the limit's reset.` Family: limit_resume.
+
 ## 1.147
 
 inventory: c686af66ccfa70a1fd1551732a46f360bb372ecd35d7f417d02c519fcf82f8ac
