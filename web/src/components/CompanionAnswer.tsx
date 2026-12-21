@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { MarkdownPreview } from "./markdown";
+import { ChatMarkdown } from "./ChatMarkdown";
 
 /** Past this many characters or lines, an answer starts folded. */
 const FOLD_CHARS = 480;
@@ -29,7 +29,7 @@ export function CompanionAnswer({
       <div
         className={`companion-answer-body${folds && !open ? " is-folded" : ""}`}
       >
-        <MarkdownPreview text={text} />
+        <ChatMarkdown text={text} />
       </div>
       {folds ? (
         <button
