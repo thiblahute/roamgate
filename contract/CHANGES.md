@@ -6,6 +6,24 @@ version with the inventory digest the check computes (`inventory: <sha256>`,
 also in `contract.json`), what changed, and the family it concerns, so the
 Rust owner of that family can take it over.
 
+## 1.155
+
+inventory: 42669f21f088cb0c1ec94564e0547ca2a295b1c0653a54bbddce7f78c719f94a
+
+A handover to conversation mode takes over a session another conversation
+holds in the background instead of refusing it.
+
+- `agent_chat.handover` (and the automatic hand-over of a Claude started in
+  a pane, and `fg` of a suspended conversation): when another pane's lease
+  holds the session but no holder shows it there (or that pane now runs
+  another session), that conversation is let go once it is idle (its
+  process stops, its lease goes) and the handover goes on. While it works,
+  the refusal is `The session's background conversation is working; it is
+  taken over once it is idle` (the automatic hand-over tries again). A pane
+  that shows it still refuses, now naming it: `Conversation mode already
+  owns this session in pane <pane>; switch it back to the terminal there
+  first`. Family: conversation.
+
 ## 1.154
 
 inventory: 42669f21f088cb0c1ec94564e0547ca2a295b1c0653a54bbddce7f78c719f94a
