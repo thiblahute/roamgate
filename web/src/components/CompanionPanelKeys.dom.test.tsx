@@ -12,7 +12,9 @@ if (
   /** A browser for React to render in, as the page's globals. */
   async function installBrowser() {
     const { Window } = await import("happy-dom");
-    const browser = new Window({ url: "http://localhost/" });
+    // A phone-sized window: the tab bar at its foot (a wide one shows the
+    // nav and the three panes, CompanionTasks.dom.test.tsx).
+    const browser = new Window({ url: "http://localhost/", width: 600 });
     for (const [key, value] of Object.entries({
       window: browser,
       document: browser.document,
@@ -210,7 +212,7 @@ if (
 
     // ? lists the keys.
     await press("?", { shiftKey: true });
-    expect(document.body.textContent).toContain("the next tab");
+    expect(document.body.textContent).toContain("the next view");
 
     root.unmount();
   });

@@ -299,6 +299,9 @@ pub struct ResearchResult {
     /// What it is about, as a stable key ("item <id>", "mail <thread>",
     /// "event <id>"), when the job gave one: one task card per subject.
     pub subject: Option<String>,
+    /// What its task card says of itself ([`super::rules::Card`]), when
+    /// the job gave one.
+    pub card: Option<super::rules::Card>,
 }
 
 static HTTP: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^https?://").unwrap());
@@ -362,9 +365,11 @@ pub fn parse_research_result(text: &str) -> ResearchResult {
         .map(js::trim)
         .filter(|t| !t.is_empty())
         .map(|t| js::slice16(t, 0, Some(120)));
+    let card = super::rules::Card::from_json(parsed.as_ref().and_then(|o| o.get("card")));
     ResearchResult {
         title,
         subject,
+        card,
         answer: if answer.is_empty() {
             spoken.clone()
         } else {
@@ -418,7 +423,7 @@ struct Inner {
 pub struct VoiceResearch(Arc<Inner>);
 
 enum Ending {
-    Done(ResearchResult),
+    Done(Box<ResearchResult>),
     Failed(String),
     Cancelled,
 }
@@ -582,7 +587,11 @@ impl VoiceResearch {
             return;
         }
         match result.filter(|r| !js::trim(r).is_empty()) {
-            Some(result) => self.end(&mut state, id, Ending::Done(parse_research_result(&result))),
+            Some(result) => self.end(
+                &mut state,
+                id,
+                Ending::Done(Box::new(parse_research_result(&result))),
+            ),
             None => {
                 let error = failed.unwrap_or_else(|| "No answer came back.".into());
                 self.end(

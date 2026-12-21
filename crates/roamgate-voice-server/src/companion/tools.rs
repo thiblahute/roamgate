@@ -425,6 +425,8 @@ pub struct ToolJob {
     pub title: Option<String>,
     /// What it is about, as a stable key, when its result gave one.
     pub subject: Option<String>,
+    /// What its task card says of itself, when its result gave one.
+    pub card: Option<super::rules::Card>,
     pub sources: Option<Vec<ResearchSource>>,
     pub error: Option<String>,
     /// A call it held for the user's yes, not made.
@@ -473,6 +475,9 @@ impl ToolJob {
         }
         if let Some(subject) = &self.subject {
             out.insert("subject".into(), json!(subject));
+        }
+        if let Some(card) = &self.card {
+            out.insert("card".into(), card.to_json());
         }
         if let Some(sources) = &self.sources {
             out.insert(
@@ -1676,6 +1681,7 @@ enum Ending {
         sources: Vec<ResearchSource>,
         title: Option<String>,
         subject: Option<String>,
+        card: Option<Box<super::rules::Card>>,
     },
     Failed(String),
     Cancelled,
@@ -1997,6 +2003,7 @@ impl VoiceTools {
                     answer: None,
                     title: None,
                     subject: None,
+                    card: None,
                     sources: None,
                     error: None,
                     held: None,
@@ -2519,6 +2526,7 @@ impl VoiceTools {
                         sources: parsed.sources,
                         title: parsed.title,
                         subject: parsed.subject,
+                        card: parsed.card.map(Box::new),
                     },
                 );
             }
@@ -2693,6 +2701,7 @@ impl VoiceTools {
                     sources,
                     title,
                     subject,
+                    card,
                 } => {
                     job.status = ResearchStatus::Done;
                     job.spoken = Some(spoken);
@@ -2700,6 +2709,7 @@ impl VoiceTools {
                     job.sources = Some(sources);
                     job.title = title;
                     job.subject = subject;
+                    job.card = card.map(|card| *card);
                 }
                 Ending::Failed(error) => {
                     job.status = ResearchStatus::Failed;

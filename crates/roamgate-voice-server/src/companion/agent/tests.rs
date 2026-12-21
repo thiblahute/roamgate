@@ -483,3 +483,36 @@ fn a_saved_tool_result_of_its_own_is_read_alone() {
     );
     assert!(!is_allow(&bash(&s, &elsewhere)));
 }
+
+#[test]
+fn a_path_built_from_a_variable_the_line_sets_writes_where_its_values_land() {
+    let s = setup();
+    // The "$f.new" card of 2026-12-19: a loop over its own notes.
+    assert!(is_allow(&bash(
+        &s,
+        "for f in proactive/*.md; do sed 's/a/b/' \"$f\" > \"$f.new\"; done"
+    )));
+    assert!(is_allow(&bash(
+        &s,
+        "f=day/2026-12-21.json; echo '{}' > \"$f.tmp\""
+    )));
+    let home = s.home.to_string_lossy().to_string();
+    assert!(is_allow(&bash(
+        &s,
+        &format!("out={home}/notes; echo x > ${{out}}/a.md")
+    )));
+    // Values outside its folders, or a variable it did not set: asked.
+    let elsewhere = s.elsewhere.to_string_lossy().to_string();
+    assert!(asks(
+        &bash(&s, &format!("f={elsewhere}/x; echo x > \"$f.new\"")),
+        "only known when it runs"
+    ));
+    assert!(asks(
+        &bash(&s, "echo x > \"$TARGET.new\""),
+        "only known when it runs"
+    ));
+    assert!(asks(
+        &bash(&s, "f=notes; echo x > \"$f/../../$g\""),
+        "only known when it runs"
+    ));
+}

@@ -13,8 +13,16 @@ import { placeOffset, scrollerOf } from "../scrollPlace";
  * reader all start from it.
  */
 
-/** The tabs ] and [ go through, in the tab bar's order. */
-export const COMPANION_TAB_ORDER = ["chat", "tasks", "make"] as const;
+/** The views ] and [ go through, in the nav's order (the phone's tab
+ * bar shows the first three of them). */
+export const COMPANION_TAB_ORDER = [
+  "chat",
+  "tasks",
+  "make",
+  "all",
+  "boards",
+  "routines",
+] as const;
 export type CompanionTab = (typeof COMPANION_TAB_ORDER)[number];
 
 /** A field typed in: its keys are its own (Esc aside). */
@@ -70,6 +78,9 @@ export function companionStops(dialog: HTMLElement): HTMLElement[] {
     ].filter((each) => !folded(each, body));
   return [...body.querySelectorAll<HTMLElement>("li")].filter((li) => {
     if ([...li.classList].some((name) => SKIPPED.has(name))) return false;
+    // A wide window's detail pane is beside the list, not in it: l goes
+    // there, h comes back.
+    if (li.closest(".companion-task-detail")) return false;
     const outer = li.parentElement?.closest("li");
     if (outer && body.contains(outer)) return false;
     return !folded(li, body);
@@ -295,6 +306,27 @@ export function companionKey(
           : (at + (forward ? count : size - (count % size))) % size;
       host.setView(COMPANION_TAB_ORDER[next]);
       dialog.focus({ preventScroll: true });
+      return true;
+    }
+    case "l": {
+      // Into the chosen task's detail, beside the list.
+      const detail = shownBody(dialog)?.querySelector<HTMLElement>(
+        ".companion-task-detail:not(.companion-task-page)",
+      );
+      const first = detail?.querySelector<HTMLElement>(
+        "button:not([disabled]), summary, input, a[href]",
+      );
+      if (!first) return false;
+      first.focus();
+      return true;
+    }
+    case "h": {
+      // Back to the chosen row of the list.
+      const row = shownBody(dialog)?.querySelector<HTMLElement>(
+        ".companion-row-item.is-selected .companion-row",
+      );
+      if (!row) return false;
+      row.focus();
       return true;
     }
     case "i":

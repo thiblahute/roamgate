@@ -4,7 +4,10 @@ import {
   Brain,
   CalendarDays,
   Check,
+  ClipboardList,
+  Clock,
   FolderOpen,
+  Layers,
   Globe,
   ListChecks,
   type LucideIcon,
@@ -72,10 +75,13 @@ import { CompanionAnswer } from "./CompanionAnswer";
 import { CompanionMemories } from "./CompanionMemories";
 import { CompanionMake } from "./CompanionMake";
 import {
+  CompanionRoutines,
   CompanionTasks,
   needsInputCount,
+  useCompanionSettings,
   useCompanionTaskList,
 } from "./CompanionTasks";
+import { type CompanionLabels, companionLabels } from "../companionLabels";
 import { CompanionToday } from "./CompanionToday";
 import { ShortcutHelp } from "./ShortcutHelp";
 import { COMPANION_KEYS } from "../companionKeys";
@@ -629,11 +635,13 @@ function CompanionMenu({
   onView,
   inCall,
   onClose,
+  words,
 }: {
   view: CompanionView;
   onView: (view: CompanionView) => void;
   inCall: boolean;
   onClose: () => void;
+  words: CompanionLabels;
 }) {
   const [open, setOpen] = useState(false);
   const boxRef = useRef<HTMLDivElement | null>(null);
@@ -683,6 +691,20 @@ function CompanionMenu({
           onClick={() => pick("memories")}
         >
           <Brain size={15} aria-hidden="true" /> Memories
+        </button>
+        <button
+          type="button"
+          aria-pressed={view === "boards"}
+          onClick={() => pick("boards")}
+        >
+          <ClipboardList size={15} aria-hidden="true" /> {words.boards}
+        </button>
+        <button
+          type="button"
+          aria-pressed={view === "routines"}
+          onClick={() => pick("routines")}
+        >
+          <Clock size={15} aria-hidden="true" /> {words.routines}
         </button>
         {inCall ? (
           <CallAppButton className="companion-panel-menu-item" withLabel />
@@ -755,33 +777,106 @@ function StartOverButton() {
  * The companion's window, laid out as Duet's app: the conversation first,
  * what it runs in the background, and what it made; its day one tap away.
  */
-type CompanionView = "chat" | "tasks" | "make" | "today" | "memories";
+type CompanionView =
+  | "chat"
+  | "all"
+  | "tasks"
+  | "make"
+  | "boards"
+  | "routines"
+  | "today"
+  | "memories";
 
+/** The views a list of tasks shows, and what it lists. */
+const TASK_SCOPES = { all: "all", tasks: "tasks", boards: "boards" } as const;
+
+/** The phone's tab bar: the conversation, the tasks, what it made. */
 const COMPANION_TABS: ReadonlyArray<{
   view: CompanionView;
-  label: string;
-  title: string;
+  label: (words: CompanionLabels) => string;
   Icon: LucideIcon;
 }> = [
-  {
-    view: "chat",
-    label: "Chat",
-    title: "Chat: your conversation",
-    Icon: MessageCircle,
-  },
-  {
-    view: "tasks",
-    label: "Tasks",
-    title: "Tasks: what it does for you in the background",
-    Icon: ListChecks,
-  },
-  {
-    view: "make",
-    label: "Make",
-    title: "Make: the files it made for you",
-    Icon: FolderOpen,
-  },
+  { view: "chat", label: (w) => w.chat, Icon: MessageCircle },
+  { view: "tasks", label: (w) => w.tasks, Icon: ListChecks },
+  { view: "make", label: (w) => w.make, Icon: FolderOpen },
 ];
+
+/** The wide window's nav, as Duet's: everything, the tasks, what it made,
+ * the conversation, then its boards and its routines. */
+const COMPANION_NAV: ReadonlyArray<{
+  view: CompanionView;
+  label: (words: CompanionLabels) => string;
+  Icon: LucideIcon;
+  /** A space before it: its boards and routines, apart from the views. */
+  gap?: boolean;
+}> = [
+  { view: "all", label: (w) => w.all, Icon: Layers },
+  { view: "tasks", label: (w) => w.tasks, Icon: ListChecks },
+  { view: "make", label: (w) => w.make, Icon: FolderOpen },
+  { view: "chat", label: (w) => w.chat, Icon: MessageCircle },
+  { view: "boards", label: (w) => w.boards, Icon: ClipboardList, gap: true },
+  { view: "routines", label: (w) => w.routines, Icon: Clock },
+];
+
+function CompanionNav({
+  name,
+  view,
+  important,
+  words,
+  onView,
+}: {
+  name: string;
+  view: CompanionView;
+  important: number;
+  words: CompanionLabels;
+  onView: (view: CompanionView) => void;
+}) {
+  return (
+    <nav className="companion-panel-nav" aria-label={`${name}'s views`}>
+      {COMPANION_NAV.map(({ view: each, label, Icon, gap }) => (
+        <div
+          key={each}
+          className={`companion-panel-nav-entry${gap ? " is-apart" : ""}`}
+        >
+          <button
+            type="button"
+            aria-pressed={view === each}
+            onClick={() => onView(each)}
+          >
+            <Icon size={15} aria-hidden="true" />
+            <span>{label(words)}</span>
+            {each === "tasks" && important > 0 ? (
+              <span className="companion-panel-nav-count">{important}</span>
+            ) : null}
+          </button>
+        </div>
+      ))}
+    </nav>
+  );
+}
+
+/** The window is wide enough for Duet's three panes. */
+function useWideCompanion(): boolean {
+  const read = () =>
+    typeof window !== "undefined" &&
+    document.documentElement.dataset.layout !== "mobile" &&
+    window.innerWidth >= 900;
+  const [wide, setWide] = useState(read);
+  useEffect(() => {
+    const update = () => setWide(read());
+    window.addEventListener("resize", update);
+    const observer = new MutationObserver(update);
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-layout"],
+    });
+    return () => {
+      window.removeEventListener("resize", update);
+      observer.disconnect();
+    };
+  }, []);
+  return wide;
+}
 
 /**
  * The window's views as a phone app's tab bar, at its foot: an icon each,
@@ -791,22 +886,28 @@ function CompanionTabBar({
   name,
   view,
   needsInput,
+  words,
   onView,
 }: {
   name: string;
   view: CompanionView;
   needsInput: number;
+  words: CompanionLabels;
   onView: (view: CompanionView) => void;
 }) {
   return (
     <nav className="companion-panel-tabs" aria-label={`${name}'s views`}>
-      {COMPANION_TABS.map(({ view: tab, label, title, Icon }) => {
+      {COMPANION_TABS.map(({ view: tab, label: labelOf, Icon }) => {
+        const label = labelOf(words);
+        const title = label;
         const badge = tab === "tasks" && needsInput > 0 ? needsInput : 0;
         return (
           <button
             type="button"
             key={tab}
-            aria-pressed={view === tab}
+            aria-pressed={
+              view === tab || (tab === "tasks" && view in TASK_SCOPES)
+            }
             aria-label={
               badge
                 ? `${label}, ${badge} need${badge === 1 ? "s" : ""} input`
@@ -853,6 +954,9 @@ export function CompanionPanel({
   const [view, setView] = useState<CompanionView>(shownView(askedView));
   // One list for the Tasks view and its tab's count, read while open.
   const taskList = useCompanionTaskList(true);
+  const settings = useCompanionSettings();
+  const words = companionLabels(settings?.language);
+  const wide = useWideCompanion();
   // The part of the conversation the next typed message answers.
   const [quote, setQuote] = useState<string | null>(null);
   const answerPart = (part: string) => {
@@ -1061,7 +1165,7 @@ export function CompanionPanel({
     >
       <div
         ref={dialogRef}
-        className="modal companion-panel"
+        className={`modal companion-panel${wide ? " is-wide" : ""}`}
         tabIndex={-1}
         role="dialog"
         aria-modal="true"
@@ -1073,6 +1177,7 @@ export function CompanionPanel({
             onView={setView}
             inCall={call.open}
             onClose={onClose}
+            words={words}
           />
           <div
             className={`companion-panel-mark is-${call.presence}${call.open ? " is-call" : ""}`}
@@ -1130,6 +1235,15 @@ export function CompanionPanel({
           </div>
           <CloseButton onClick={onClose} />
         </div>
+        {wide ? (
+          <CompanionNav
+            name={name}
+            view={view}
+            important={needsInputCount(taskList)}
+            words={words}
+            onView={setView}
+          />
+        ) : null}
         {view === "today" ? (
           <div className="companion-panel-body companion-panel-pane">
             <CompanionToday />
@@ -1138,9 +1252,20 @@ export function CompanionPanel({
           <div className="companion-panel-body companion-panel-pane">
             <CompanionMemories />
           </div>
-        ) : view === "tasks" ? (
+        ) : view === "all" || view === "tasks" || view === "boards" ? (
           <div className="companion-panel-body companion-panel-pane">
-            <CompanionTasks list={taskList} />
+            <CompanionTasks
+              key={view}
+              list={taskList}
+              name={name}
+              scope={TASK_SCOPES[view]}
+              narrow={!wide}
+              settings={settings}
+            />
+          </div>
+        ) : view === "routines" ? (
+          <div className="companion-panel-body companion-panel-pane">
+            <CompanionRoutines list={taskList} settings={settings} />
           </div>
         ) : view === "make" ? (
           <div className="companion-panel-body companion-panel-pane">
@@ -1338,12 +1463,15 @@ export function CompanionPanel({
             onQuoteDone={() => setQuote(null)}
           />
         ) : null}
-        <CompanionTabBar
-          name={name}
-          view={view}
-          needsInput={needsInputCount(taskList)}
-          onView={setView}
-        />
+        {wide ? null : (
+          <CompanionTabBar
+            name={name}
+            view={view}
+            needsInput={needsInputCount(taskList)}
+            words={words}
+            onView={setView}
+          />
+        )}
         {helpOpen ? (
           <ShortcutHelp
             title={`${name}'s keys`}

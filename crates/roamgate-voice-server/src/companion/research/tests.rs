@@ -322,6 +322,7 @@ fn a_prose_answer_is_kept_its_first_sentences_said() {
             sources: vec![],
             title: None,
             subject: None,
+            card: None,
         }
     );
     assert_eq!(research_step("not json"), None);

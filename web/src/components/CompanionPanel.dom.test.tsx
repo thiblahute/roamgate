@@ -12,7 +12,9 @@ if (
   /** A browser for React to render in, as the page's globals. */
   async function installBrowser() {
     const { Window } = await import("happy-dom");
-    const browser = new Window({ url: "http://localhost/" });
+    // A phone-sized window: the tab bar at its foot (a wide one shows the
+    // nav and the three panes, CompanionTasks.dom.test.tsx).
+    const browser = new Window({ url: "http://localhost/", width: 600 });
     for (const [key, value] of Object.entries({
       window: browser,
       document: browser.document,
@@ -876,7 +878,14 @@ if (
       expect(menu.hidden).toBe(false);
       expect(
         [...menu.querySelectorAll("button")].map((b) => b.textContent?.trim()),
-      ).toEqual(["Today", "Memories", "Start over", "Close"]);
+      ).toEqual([
+        "Today",
+        "Memories",
+        "Boards",
+        "Routines",
+        "Start over",
+        "Close",
+      ]);
       expect(log().hidden).toBe(false);
       expect(panel.querySelector(".companion-panel-composer")).not.toBeNull();
       await act(async () => tab("Tasks").click());

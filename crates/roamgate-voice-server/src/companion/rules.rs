@@ -6,6 +6,7 @@
 //! memory notes all take their lines from here. Dictation and the cleaner
 //! do not: they keep the user's own words in the language said.
 
+use crate::js;
 use serde_json::Value;
 
 /// `companion_agent.language`'s value that follows the language the user
@@ -143,6 +144,198 @@ pub fn asked_job_rules(language: Option<&str>) -> String {
         None => ADVERTISING.to_owned(),
     }
 }
+
+/// The sources a task card names (its icon): where it came from.
+pub const CARD_SOURCES: [&str; 9] = [
+    "mail",
+    "messages",
+    "school",
+    "calendar",
+    "board",
+    "web",
+    "files",
+    "suggested",
+    "other",
+];
+
+/// Why a card is worth the user's attention: the five rules of
+/// "Important" (decided with the user, 2026-12-21).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Rule {
+    /// It needs the user's decision or reply.
+    Decision,
+    /// It has a deadline within 48 hours.
+    Deadline,
+    /// It comes personally from someone close (the [`ADVERTISING`] criteria).
+    Close,
+    /// A real obligation about money, health, the kids or school.
+    Obligation,
+    /// A failure the user must act on (sign in again).
+    Action,
+}
+
+impl Rule {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Decision => "decision",
+            Self::Deadline => "deadline",
+            Self::Close => "close",
+            Self::Obligation => "obligation",
+            Self::Action => "action",
+        }
+    }
+
+    pub fn parse(text: &str) -> Option<Self> {
+        Some(match text.trim() {
+            "decision" => Self::Decision,
+            "deadline" => Self::Deadline,
+            "close" => Self::Close,
+            "obligation" => Self::Obligation,
+            "action" => Self::Action,
+            _ => return None,
+        })
+    }
+}
+
+/// What a task card says of itself, as its job gives it: its source, why
+/// it is there in one line, the plan, which rules make it important, its
+/// due day, and whether it is ready or waits for the user to start it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Card {
+    /// One of [`CARD_SOURCES`].
+    pub source: String,
+    /// Why it is there, in one short line ("Le centre USS n'a rien mercredi").
+    pub why: String,
+    /// The steps, done or to do, in a few words each.
+    pub plan: Vec<String>,
+    /// The rules it meets; none: it is a suggestion, never notified.
+    pub rules: Vec<Rule>,
+    /// Its deadline's day, `YYYY-MM-DD`, when it has one.
+    pub due: Option<String>,
+    /// It waits for the user's "Commencer": the job could not prepare it
+    /// alone (it would need the user's word to even begin).
+    pub proposed: bool,
+}
+
+impl Card {
+    /// From a job's `card` object; None when it gave none.
+    pub fn from_json(value: Option<&Value>) -> Option<Self> {
+        let value = value?.as_object()?;
+        let text = |key: &str, max: i64| {
+            value
+                .get(key)
+                .and_then(Value::as_str)
+                .map(|t| js::slice16(t.trim(), 0, Some(max)))
+                .filter(|t| !t.is_empty())
+        };
+        let source = text("source", 20)
+            .filter(|s| CARD_SOURCES.contains(&s.as_str()))
+            .unwrap_or_else(|| "other".into());
+        let mut rules: Vec<Rule> = value
+            .get("rules")
+            .and_then(Value::as_array)
+            .map(|rules| {
+                rules
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .filter_map(Rule::parse)
+                    .collect()
+            })
+            .unwrap_or_default();
+        rules.sort();
+        rules.dedup();
+        let due = text("due", 10).filter(|d| {
+            d.len() == 10
+                && d.as_bytes()[4] == b'-'
+                && d.as_bytes()[7] == b'-'
+                && d.chars()
+                    .enumerate()
+                    .all(|(i, c)| i == 4 || i == 7 || c.is_ascii_digit())
+        });
+        let plan = value
+            .get("plan")
+            .and_then(Value::as_array)
+            .map(|steps| {
+                steps
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .map(|s| js::slice16(s.trim(), 0, Some(160)))
+                    .filter(|s| !s.is_empty())
+                    .take(8)
+                    .collect()
+            })
+            .unwrap_or_default();
+        Some(Self {
+            source,
+            why: text("why", 200).unwrap_or_default(),
+            plan,
+            rules,
+            due,
+            proposed: value
+                .get("proposed")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+        })
+    }
+
+    pub fn to_json(&self) -> Value {
+        let mut out = serde_json::Map::new();
+        out.insert("source".into(), Value::String(self.source.clone()));
+        out.insert("why".into(), Value::String(self.why.clone()));
+        out.insert("plan".into(), serde_json::json!(self.plan));
+        out.insert(
+            "rules".into(),
+            serde_json::json!(self.rules.iter().map(|r| r.as_str()).collect::<Vec<_>>()),
+        );
+        if let Some(due) = &self.due {
+            out.insert("due".into(), Value::String(due.clone()));
+        }
+        if self.proposed {
+            out.insert("proposed".into(), Value::Bool(true));
+        }
+        Value::Object(out)
+    }
+
+    /// It goes in "Important" (and counts in the badge).
+    pub fn important(&self) -> bool {
+        !self.rules.is_empty()
+    }
+}
+
+/// Interruptions a day outside the morning brief (decided 2026-12-21).
+pub const NOTIFY_CAP: u32 = 3;
+
+/// Whether a card is spoken or notified, for `today` (`YYYY-MM-DD`): only
+/// a decision, or a deadline due today. A decision due today always gets
+/// through the cap.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Interrupt {
+    /// Stays quiet: in the list, in the next brief.
+    No,
+    /// Told, within the day's cap.
+    Capped,
+    /// Told whatever the cap.
+    Always,
+}
+
+pub fn interrupt(card: &Card, today: &str) -> Interrupt {
+    let due_today = card.due.as_deref() == Some(today);
+    let decision = card.rules.contains(&Rule::Decision);
+    if decision && due_today {
+        Interrupt::Always
+    } else if decision || (due_today && card.rules.contains(&Rule::Deadline)) {
+        Interrupt::Capped
+    } else {
+        Interrupt::No
+    }
+}
+
+/// What a job of the loop is told to give of its card, and the rules of
+/// what reaches the user (one shared block: the brief, the sweeps, the
+/// board runs and the comment jobs).
+pub const TRIAGE: &str = r#"Only what really matters reaches the user. Also give "card", a JSON object: {"source": "mail|messages|school|calendar|board|web|files|suggested|other", "why": "why it is here, one short line for the user (who wants what, the deadline)", "plan": ["the steps, a few words each"], "rules": [...], "due": "YYYY-MM-DD or omit", "proposed": false}.
+"rules" lists every one of these that holds, [] when none does: "decision" (it needs the user's decision or reply: an answer to pick, a message to approve, a payment to confirm), "deadline" (something is due within 48 hours: an appointment, a form, a payment), "close" (it comes personally from someone close, under the advertising rules above), "obligation" (a real obligation about money, health, the kids or school), "action" (a failure the user must fix themselves, like signing in again). With [] it is only a suggestion: it waits quietly in the user's list and is never spoken; then keep "spoken" to a few words.
+Prepare on your own what you may (read, look up, draft, write in your folder): never wait to be told to start. "proposed": true only when you could not even begin without the user's word. Anything sent as the user, published or paid waits for their yes, as your tools hold it."#;
 
 #[cfg(test)]
 mod tests;

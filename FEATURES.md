@@ -1108,45 +1108,63 @@ Inspector state is scoped to each checkout; see
   day's calendar, its board, what waits on you across the boards and the
   latest brief, with **Brief me now**. **Preferences > Companion** sets
   the times, the sources and the quiet hours.
-  Its panel is laid out as Duet's app, in three views picked with the icon
-  pill at its bottom: **Chat** (its one conversation, written or spoken),
-  **Tasks** (with a badge counting what needs input) and **Make**. It has
-  no header bar: its name and state sit in a small mark at the top (tap it
-  to call; in a call it shows mute and hang up), and **Today**,
-  **Memories**, **Start over** and **Close** are in its menu. Its message
-  box is one rounded field: attach on the left, dictation and a round call
-  button on the right, which becomes **Send** once you type. Your lines
+  Its panel is laid out as Duet's app. On a wide window it has three
+  panes: a nav on the left (**Tout**, **Tâches**, **Créations**,
+  **Discussion**, then **Tableaux** and **Routines**, named in the
+  companion's language, **Preferences > Companion > Language**), its task
+  list, and the chosen task's detail beside it. On a phone the icon pill at
+  its bottom picks the conversation, the tasks and what it made, a task opens
+  as its own page with **‹ Tâches**, and **Tableaux** and **Routines** are in
+  its menu. It has no header bar: its name and state sit in a small mark at
+  the top (tap it to call; in a call it shows mute and hang up), and
+  **Today**, **Memories**, **Start over** and **Close** are in its menu. Its
+  message box is one rounded field: attach on the left, dictation and a round
+  call button on the right, which becomes **Send** once you type. Your lines
   show on the right, its own on the left, spoken ones marked, long ones
   folded under **Show more**. On a phone, **Companion** is a tile of the
   **More options** grid, with the same badge, and Ranger a row of its list;
   `#roamgate-companion=chat` (or `tasks`, `make`, `today`) in the address
   opens it. It stays out of code: its tasks are about your life only, never
-  repositories, merge requests or the sessions' work. **Tasks** lists
-  everything it runs in the background: its looks at your personal boards,
-  anything waiting on you (**Needs input**, first and answered in one tap),
-  the work and searches you gave it, each with its status (**Working on
-  it**, **Needs input**, **Ready for review**), a one-line summary and how
-  many updates it gave. Each subject has one card: a later look at the
-  same thing updates it only when something changed, and a look with
-  nothing new makes none; its morning brief is the day's one summary, and
-  personal boards are looked at at most hourly (**Preferences >
-  Companion**). A task's page says what it is doing, its steps and
-  what came of it, and takes a message to steer it. Only you mark a task
-  complete; it then moves to **Resolved**. Its morning brief and its looks
-  around are under **Scheduled**, with **Pause**, **Run now** and **View
-  history**, and its own board below. **Make** lists what it made: the
-  briefs' days and the files its agent wrote in its folder, each read
-  there. Ranger's panel keeps to Ranger: its chat and its own tasks.
-  Asked what its brief or its updates look at, the companion answers from
-  its own settings: the brief's time, how often it looks around, the
-  boards and sources it follows and where to change them.
+  repositories, merge requests or the sessions' work.
+  The task list has **Tout**, **Suggérées** and **Programmées** tabs and a
+  search, and a line, **Ajoute une tâche, … s'y met**, that hands it a task.
+  **Important** comes first: only what needs your decision or reply, has a
+  deadline within 48 hours, comes personally from someone close, is a real
+  obligation (money, health, the kids, school), or is a failure only you can
+  fix. The rest follows: **En cours**, **Prêt à relire**, **Suggérées**
+  (what it noticed, never notified) and **Fait récemment**. Each row has its
+  source's icon (mail, message, school, calendar, board, web), a title that
+  says what is to get done and why in one line, and its state: **Choisir**
+  for a decision, **Commencer** for what it could not prepare alone, or its
+  age. It prepares on its own what it may (reading, looking up, drafting,
+  writing in its folder) and only waits for your yes to send as you, publish
+  or pay. Items of its boards (its own, the personal ones it follows) are
+  ordinary rows. A task's detail says who wants what and what it does, when
+  it was noticed, its plan as a checklist, what came of it and takes a
+  message to steer it, with **1 sur N** to go through them; a held call is a
+  plain sentence with **Approuver** and **Refuser** (**Envoyer**,
+  **Modifier** and **Ne pas envoyer** for a message). Only a decision, or a
+  deadline due today, is spoken or notified, at most 3 times a day outside
+  the morning brief (a decision due today always gets through); the brief is
+  the day's one summary. Each subject has one row: a later look at the same
+  thing updates it only when something changed, and a look with nothing new
+  makes none; personal boards are looked at at most hourly (**Preferences >
+  Companion**). Only you mark a task done; it then moves to **Fait
+  récemment**. **Routines** holds its morning brief and its looks around,
+  with **Mettre en pause**, **Lancer maintenant** and **Historique**.
+  **Créations** lists what it made: the briefs' days and the files its agent
+  wrote in its folder, each read there. Ranger's panel keeps to Ranger: its
+  chat and its own tasks. Asked what its brief or its updates look at, the
+  companion answers from its own settings: the brief's time, how often it
+  looks around, the boards and sources it follows and where to change them.
   `Option+C` (`Alt+C`) opens or closes its window from anywhere (also in the
   command menu), and the window goes by keys: `]`/`[` (or `gt`/`gT`) switch
-  Chat, Tasks and Make, `j`/`k` (or the arrows) move through its messages,
+  its views, `j`/`k` (or the arrows) move through its messages,
   tasks, files and items with a visible cursor (`gg`/`G` to the first and
   last, `zz`/`zt`/`zb` to show it in the middle, at the top or the bottom,
   a count repeats), Enter opens the one selected (a task's page, a
-  folded line, a file), `i`, `a` or `/` write in its message box, `m` opens
+  folded line, a file), `l` goes into the chosen task's detail beside the
+  list and `h` back, `i`, `a` or `/` write in its message box, `m` opens
   its menu (`j`/`k` in it), and `?` lists the keys. Esc leaves the message
   box, then closes the menu or a task's page, then the window.
   Its conversation also takes text, in a call or without one, for a quick

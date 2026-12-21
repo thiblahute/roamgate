@@ -349,6 +349,8 @@ fn nothing_to_tell_is_quiet_and_only_briefs_and_sweeps_notify() {
         updates: 0,
         updated: None,
         into: None,
+        card: None,
+        told: false,
     };
     assert_eq!(
         notice(&entry),
@@ -404,6 +406,8 @@ fn the_file_comes_back_and_a_job_running_there_ended_with_the_server() {
             updates: 0,
             updated: None,
             into: None,
+            card: None,
+            told: false,
         }],
         brief: Some(Brief {
             day: "2026-12-16".into(),
@@ -413,6 +417,7 @@ fn the_file_comes_back_and_a_job_running_there_ended_with_the_server() {
             facts: Some(json!({"calendar": []})),
         }),
         subjects: Default::default(),
+        told: None,
     };
     let back = Kept::from_json(&kept.to_json());
     assert_eq!(back.schedule, kept.schedule);
@@ -467,7 +472,15 @@ fn job(status: ResearchStatus, spoken: &str) -> ToolJob {
         confirms: None,
         picks: false,
         proactive: true,
+        card: None,
     }
+}
+
+/// A card that needs the user's decision (rule 1): it is told.
+fn decision() -> Option<crate::companion::rules::Card> {
+    crate::companion::rules::Card::from_json(Some(&json!({
+        "source": "mail", "why": "Ina waits for an answer", "rules": ["decision"]
+    })))
 }
 
 fn running(proactive: &Proactive, id: &str, kind: &str) {
@@ -495,6 +508,8 @@ fn running(proactive: &Proactive, id: &str, kind: &str) {
             updates: 0,
             updated: None,
             into: None,
+            card: None,
+            told: false,
         })
     });
 }
@@ -544,6 +559,7 @@ fn a_finished_job_takes_the_title_it_gave_but_the_brief_keeps_its_name() {
     running(&proactive, "p2", "sweep");
     let titled = ToolJob {
         title: Some("Answer Ina".into()),
+        card: decision(),
         ..job(ResearchStatus::Done, "Ina asked about Sunday.")
     };
     proactive.finish("p1", &titled, None, None);
@@ -606,15 +622,13 @@ fn a_sweep_with_nothing_to_tell_stays_quiet_unless_it_holds_a_call() {
     assert_eq!(proactive.entries()[1].status, "done");
     assert_eq!(told.lock().unwrap().len(), 1);
 
+    // A technical failure is not news: kept in the list, not told.
     running(&proactive, "p3", "sweep");
     let mut failed = job(ResearchStatus::Failed, "");
     failed.error = Some("It took too long.".into());
     proactive.finish("p3", &failed, None, None);
     assert_eq!(proactive.entries()[2].status, "failed");
-    assert_eq!(
-        told.lock().unwrap()[1].1,
-        "It did not work: It took too long."
-    );
+    assert_eq!(told.lock().unwrap().len(), 1);
 }
 
 #[test]
@@ -650,18 +664,62 @@ fn what_a_job_had_to_tell_goes_in_the_conversation_and_a_quiet_one_not() {
             )
         })
         .collect();
+    // The failed sweep is not news: only the brief is told.
     assert_eq!(
         kept,
-        [
-            ("proactive", "## The day", Some("Morning brief"), Some("p2")),
-            (
-                "proactive",
-                "It took too long.",
-                Some("Looked around"),
-                Some("p3")
-            ),
-        ]
+        [("proactive", "## The day", Some("Morning brief"), Some("p2"))]
     );
+}
+
+#[test]
+fn only_cards_that_meet_the_rules_interrupt_within_three_a_day() {
+    use crate::companion::rules::Card;
+    let told = Arc::new(Mutex::new(Vec::new()));
+    let proactive = loop_with(Arc::new(TestClock::new(at(11, 0))), told.clone());
+    let card = |rules: serde_json::Value, due: Option<&str>| {
+        let mut value = json!({"source": "mail", "why": "x", "rules": rules});
+        if let Some(due) = due {
+            value["due"] = json!(due);
+        }
+        Card::from_json(Some(&value))
+    };
+    let run = |id: &str, card: Option<Card>| {
+        running(&proactive, id, "sweep");
+        let finished = ToolJob {
+            card,
+            subject: Some(format!("subject {id}")),
+            ..job(ResearchStatus::Done, &format!("Told {id}."))
+        };
+        proactive.finish(id, &finished, None, None);
+    };
+    // A suggestion (no rule), an obligation and a far deadline: quiet.
+    run("s1", card(json!([]), None));
+    run("s2", card(json!(["obligation"]), None));
+    run("s3", card(json!(["deadline"]), Some("2026-12-18")));
+    assert!(told.lock().unwrap().is_empty());
+    let quiet = proactive.entries();
+    assert!(quiet.iter().all(|e| e.status == "done" && !e.told));
+    assert_eq!(quiet[1].to_json()["important"], json!(true));
+    assert_eq!(quiet[0].to_json()["important"], json!(false));
+    // A deadline today and decisions: told, three a day.
+    run("d1", card(json!(["deadline"]), Some("2026-12-16")));
+    run("d2", card(json!(["decision"]), None));
+    run("d3", card(json!(["decision"]), None));
+    run("d4", card(json!(["decision"]), None));
+    assert_eq!(told.lock().unwrap().len(), 3);
+    // A decision due today always gets through.
+    run(
+        "d5",
+        card(json!(["decision", "deadline"]), Some("2026-12-16")),
+    );
+    assert_eq!(told.lock().unwrap().len(), 4);
+    let told_ids: Vec<String> = proactive
+        .entries()
+        .into_iter()
+        .filter(|e| e.told)
+        .map(|e| e.id)
+        .collect();
+    assert_eq!(told_ids, ["d1", "d2", "d3", "d5"]);
 }
 
 #[test]
@@ -759,6 +817,8 @@ fn older_code_runs_are_kept_but_not_listed() {
         updates: 0,
         updated: None,
         into: None,
+        card: None,
+        told: false,
     };
     let personal = Some(("life", &config));
     assert!(!personal_entry(&entry("sessions", None), personal));
@@ -782,7 +842,8 @@ fn older_code_runs_are_kept_but_not_listed() {
 fn a_job_on_its_own_reports_with_the_companions_rules() {
     let asked = with_rules("Look around.", "French");
     assert!(asked.starts_with("Look around.\n\n"));
-    assert!(asked.ends_with(&crate::companion::rules::own_job_rules("French")));
+    assert!(asked.contains(&crate::companion::rules::own_job_rules("French")));
+    assert!(asked.ends_with(crate::companion::rules::TRIAGE));
     // The job's own prompt says this is the user's one exception to their
     // English rule, for the companion only, and takes the request's
     // Language line.
@@ -796,6 +857,7 @@ fn about(spoken: &str, subject: &str) -> ToolJob {
     ToolJob {
         title: Some("Answer Ina".into()),
         subject: Some(subject.into()),
+        card: decision(),
         ..job(ResearchStatus::Done, spoken)
     }
 }
@@ -905,6 +967,8 @@ fn the_subject_index_is_kept_and_trimmed_with_its_cards() {
         updates: 2,
         updated: Some(at(10, 0)),
         into: None,
+        card: None,
+        told: false,
     };
     kept.entries.push(card.clone());
     let back = Kept::from_json(&kept.to_json());
@@ -1010,6 +1074,8 @@ fn a_comment_job_notifies_only_what_it_holds_for_the_users_yes() {
         updates: 0,
         updated: None,
         into: None,
+        card: None,
+        told: false,
     };
     assert_eq!(notice(&entry), None);
     let held = ProactiveEntry {

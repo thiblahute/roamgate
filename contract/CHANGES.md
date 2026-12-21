@@ -6,6 +6,31 @@ version with the inventory digest the check computes (`inventory: <sha256>`,
 also in `contract.json`), what changed, and the family it concerns, so the
 Rust owner of that family can take it over.
 
+## 1.158
+
+inventory: 17460817b154e061e2a28c4a3fab4ddee74aba5b80d59fc4c7e3d26afb7e8763
+
+The companion's task cards say why they matter, and only those that do
+interrupt the user.
+
+- A job of the companion's own loop (brief, look around, board run,
+  comment) is told the triage rules (companion/rules.rs `TRIAGE`) and gives
+  `card`: `{source, why, plan, rules, due?, proposed?}`, `rules` among
+  `decision`, `deadline`, `close`, `obligation`, `action`. `GET
+  /api/voice/tools` shows it (`card`), and `GET
+  /api/voice/companion/proactive`'s entries keep it with `important` (its
+  card meets a rule) and `told` (it was spoken or notified). Family: voice.
+- Only a card with `decision`, or `deadline` due today, is told (the
+  companion's conversation and its notification), at most 3 a day outside
+  the morning brief; a decision due today always is. An entry without a card
+  is told only when it holds a call for the user's yes; a run that failed is
+  no longer told. The day's count is kept in companion-proactive.json
+  (`told: {day, count}`). Family: voice.
+- The companion agent's policy: a write to a path built from a shell
+  variable the same command line sets (`f=...`, `for f in ...`) is judged
+  where its values land: in its own folders it runs alone, elsewhere it is
+  held as before. Family: voice.
+
 ## 1.157
 
 inventory: 17460817b154e061e2a28c4a3fab4ddee74aba5b80d59fc4c7e3d26afb7e8763

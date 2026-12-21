@@ -38,6 +38,32 @@ export type ProactiveEntry = {
   updated?: number;
   /** A later run about a card's subject: the card it went into. */
   into?: string;
+  /** What its task card says of itself (companion/rules.rs Card). */
+  card?: ProactiveCard;
+  /** Its card meets one of the rules: it goes in Important. */
+  important?: boolean;
+  /** It was spoken or notified. */
+  told?: boolean;
+};
+
+/** Why a card matters: the five rules of Important. */
+export type CardRule =
+  | "decision"
+  | "deadline"
+  | "close"
+  | "obligation"
+  | "action";
+
+/** What a task card says of itself, as its job gave it. */
+export type ProactiveCard = {
+  source: string;
+  why: string;
+  plan: string[];
+  rules: CardRule[];
+  /** Its deadline's day, YYYY-MM-DD. */
+  due?: string;
+  /** It waits for the user's "Commencer". */
+  proposed?: boolean;
 };
 
 export type DayFacts = {

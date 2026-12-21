@@ -142,3 +142,68 @@ fn a_confirmed_call_of_a_job_on_its_own_keeps_its_rules() {
     assert!(follow.contains(QUIET_FAILURES) && follow.contains(ADVERTISING));
     assert!(!follow.contains("Language:"));
 }
+
+#[test]
+fn a_card_reads_its_source_rules_due_day_and_plan() {
+    let card = Card::from_json(Some(&json!({
+        "source": "mail",
+        "why": "  Le centre USS n'a rien mercredi  ",
+        "plan": ["Préparer la réponse", "", "L'envoyer"],
+        "rules": ["deadline", "decision", "decision", "bogus"],
+        "due": "2026-12-23",
+        "proposed": true
+    })))
+    .unwrap();
+    assert_eq!(card.source, "mail");
+    assert_eq!(card.why, "Le centre USS n'a rien mercredi");
+    assert_eq!(card.plan, ["Préparer la réponse", "L'envoyer"]);
+    assert_eq!(card.rules, [Rule::Decision, Rule::Deadline]);
+    assert_eq!(card.due.as_deref(), Some("2026-12-23"));
+    assert!(card.proposed && card.important());
+    assert_eq!(Card::from_json(Some(&card.to_json())), Some(card));
+    // Unknown sources and malformed days fall back.
+    let odd = Card::from_json(Some(&json!({"source": "fax", "due": "soon"}))).unwrap();
+    assert_eq!(odd.source, "other");
+    assert_eq!(odd.due, None);
+    assert!(!odd.important());
+    assert_eq!(Card::from_json(None), None);
+    assert_eq!(Card::from_json(Some(&json!("x"))), None);
+}
+
+#[test]
+fn only_a_decision_or_a_deadline_today_interrupts() {
+    let card = |rules: &[&str], due: Option<&str>| {
+        let mut value = json!({"rules": rules});
+        if let Some(due) = due {
+            value["due"] = json!(due);
+        }
+        Card::from_json(Some(&value)).unwrap()
+    };
+    let today = "2026-12-21";
+    assert_eq!(interrupt(&card(&[], None), today), Interrupt::No);
+    for rule in ["close", "obligation", "action"] {
+        assert_eq!(
+            interrupt(&card(&[rule], None), today),
+            Interrupt::No,
+            "{rule}"
+        );
+    }
+    assert_eq!(
+        interrupt(&card(&["deadline"], Some("2026-12-22")), today),
+        Interrupt::No
+    );
+    assert_eq!(
+        interrupt(&card(&["deadline"], Some(today)), today),
+        Interrupt::Capped
+    );
+    assert_eq!(
+        interrupt(&card(&["decision"], None), today),
+        Interrupt::Capped
+    );
+    assert_eq!(
+        interrupt(&card(&["decision"], Some(today)), today),
+        Interrupt::Always
+    );
+    assert_eq!(NOTIFY_CAP, 3);
+    assert!(TRIAGE.contains("\"decision\"") && TRIAGE.contains("\"proposed\""));
+}
