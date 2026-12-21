@@ -6,6 +6,18 @@ version with the inventory digest the check computes (`inventory: <sha256>`,
 also in `contract.json`), what changed, and the family it concerns, so the
 Rust owner of that family can take it over.
 
+## 1.160
+
+inventory: 0f21be2a0f39c9812e9c3b6661f4ecf6f8456525774dff7945b098cd47465117
+
+- New `terminal.history_rows` (`terminal_id`, optional `lines`, at most
+  1000): the last rows of an attached endpoint terminal's history, coloured
+  (`text`, rows separated by newlines), read through Herdr's `pane.read`
+  (source `recent`, format `ansi`) without moving anybody's view. The
+  browser keeps them and scrolls through them locally, while its
+  `terminal.scroll` still moves the pane's view. A legacy terminal is
+  refused. Family: terminal.
+
 ## 1.159
 
 inventory: 17460817b154e061e2a28c4a3fab4ddee74aba5b80d59fc4c7e3d26afb7e8763
