@@ -7,6 +7,7 @@ pub mod call_marker;
 pub mod companion;
 pub mod config;
 pub mod download;
+pub mod gpu_peers;
 pub mod hardware;
 pub mod helper;
 pub mod helper_release;

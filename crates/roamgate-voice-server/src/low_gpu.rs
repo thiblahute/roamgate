@@ -715,6 +715,32 @@ impl VoiceLowGpu {
         self.config_of((self.deps().read_config)())
     }
 
+    /// voice.json as it is, without the low-GPU set over it.
+    pub fn raw_config(&self) -> Option<Map<String, Value>> {
+        (self.deps().read_config)().ok().map(|config| config.raw)
+    }
+
+    /// Who holds the profile on, as the file has it.
+    pub fn holders(&self) -> Vec<String> {
+        self.file().holders.keys().cloned().collect()
+    }
+
+    /// `holder` lets the profile go, then it applies.
+    pub async fn let_go(&self, holder: &str) {
+        let _ = self
+            .hold(&HoldChange {
+                on: false,
+                holder: Some(holder.into()),
+                now: false,
+            })
+            .await;
+    }
+
+    /// A line for the voice's log.
+    pub fn note(&self, line: &str) {
+        (self.deps().errors)(line);
+    }
+
     /// The configuration source the helper starts with.
     pub fn config_source(&self) -> ConfigSource {
         let profile = self.clone();

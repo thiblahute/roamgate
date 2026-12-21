@@ -779,6 +779,13 @@ Inspector state is scoped to each checkout; see
   voice), the call bar says **Light voice**, and the
   companion knows why the voice changed
   ([low-GPU profile](docs/DEPLOYMENT.md#low-gpu-voice-profile)).
+  A local model server named in `gpu_peers` (llama.cpp's, which loads its
+  model only while used) takes the GPU the same way while it is awake, and
+  gives it back once it sleeps, so the voice stays up instead of stopping
+  for it, and never switches during a call
+  ([GPU peers](docs/DEPLOYMENT.md#gpu-peers)). `soak_record` keeps your own
+  turns, on this machine only, for the voice's soak test
+  ([recordings](docs/DEPLOYMENT.md#recordings-for-the-soak-test)).
   Both engines read the same text: code
   blocks, Mermaid diagrams, oversized tables, and long hashes/values are
   omitted or announced instead of read aloud, simple tables retain column

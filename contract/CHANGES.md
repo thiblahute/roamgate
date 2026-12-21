@@ -6,6 +6,25 @@ version with the inventory digest the check computes (`inventory: <sha256>`,
 also in `contract.json`), what changed, and the family it concerns, so the
 Rust owner of that family can take it over.
 
+## 1.157
+
+inventory: 17460817b154e061e2a28c4a3fab4ddee74aba5b80d59fc4c7e3d26afb7e8763
+
+The voice stays up instead of stopping for another GPU user, and keeps the
+speaker's own turns for the soak test.
+
+- voice.json `gpu_peers` ([{name, url}]): each peer's `url` is asked every
+  5 s; while it answers `"is_sleeping": false` (llama-server's `/props`), it
+  holds the low-GPU profile on under its name (low-gpu.json `holders`), and
+  lets go once it answers anything else or nothing. The helper switches
+  sets only between calls. Family: voice.
+- voice.json `soak_record` (a number of turns) and `soak_dir`: the helper's
+  `--soak-max` and `--soak-dir`; up to that many of the speaker's own turns
+  are kept as `<ms>-<n>.wav` and `<ms>-<n>.json` in `<voice data>/soak/`
+  (`file:soak`). Family: voice.
+- `helper_idle_exit_minutes` is documented as best left at 0 (the helper
+  keeps running); its behaviour is unchanged. Family: voice.
+
 ## 1.156
 
 inventory: 42669f21f088cb0c1ec94564e0547ca2a295b1c0653a54bbddce7f78c719f94a

@@ -273,6 +273,13 @@ impl Pending {
     }
 }
 
+/// Whether an utterance is the speaker's own turn, kept for the soak test:
+/// not cancelled, with words, and not a voice the gate doubts or has not
+/// heard to be theirs.
+fn keep_for_soak(pending: &Pending) -> bool {
+    !pending.cancelled && !pending.quiet() && !pending.text.trim().is_empty()
+}
+
 /// The final event of an utterance with its `text`: a doubtful one's is
 /// marked not for the agent (`for_agent` false) and not the speaker's, to be
 /// kept among what was skipped rather than sent or dropped.
@@ -652,10 +659,15 @@ impl Listener {
         give_up_ms: Option<u64>,
         reference: Option<Vec<u8>>,
         reread: Option<Arc<crate::reread::Reread>>,
+        soak: Option<Arc<crate::soak::Recorder>>,
         emit: Emit,
     ) -> Result<Self, String> {
         // Whisper reads again what Parakeet wrote in English.
         let reread = reread.filter(|_| matches!(model, Model::Parakeet(_)));
+        let model_name = match model {
+            Model::Whisper(_) => "whisper",
+            Model::Parakeet(_) => "parakeet",
+        };
         if std::env::var_os("ROAMGATE_VOICE_DEBUG").is_some() {
             // The gate's decisions, as the helper's other debug lines.
             gst::log::remove_default_log_function();
@@ -790,7 +802,11 @@ impl Listener {
                 );
         }
 
-        let heard: Option<Arc<Mutex<Heard>>> = reread.as_ref().map(|_| Arc::default());
+        // What the transcriber heard is kept for Whisper's second reading,
+        // and for the soak test's recordings.
+        let heard: Option<Arc<Mutex<Heard>>> = (reread.is_some()
+            || soak.as_ref().is_some_and(|soak| !soak.full()))
+        .then(Arc::default);
         if let Some(heard) = heard.clone() {
             pipeline
                 .by_name("transcriber")
@@ -856,6 +872,12 @@ impl Listener {
                                 eprintln!("[voice] session {}: {}", pending.id, voice.describe());
                                 pending.voice = Some(voice.to_json());
                             }
+                            // The speaker's own turn, for the soak test:
+                            // a copy, before Whisper takes the audio.
+                            let soaked = soak
+                                .as_ref()
+                                .filter(|_| keep_for_soak(&pending))
+                                .zip(audio.clone());
                             // Without the state: Whisper takes a second,
                             // reread::BUDGET at most.
                             if let (false, Some(reread), Some(audio)) =
@@ -869,6 +891,18 @@ impl Listener {
                                 {
                                     *reread.conversation.lock().unwrap() = Some(language);
                                 }
+                            }
+                            if let Some((soak, audio)) = soaked {
+                                soak.keep(
+                                    &audio,
+                                    json!({
+                                        "text": pending.text,
+                                        "model": model_name,
+                                        "speech_ms": pending.speech_ms,
+                                        "language": crate::language::detect_clearly(&pending.text),
+                                        "voice": pending.voice.clone().unwrap_or(Value::Null),
+                                    }),
+                                );
                             }
                             said.lock().unwrap().deliver(pending);
                         }

@@ -376,6 +376,17 @@ impl VoiceConfig {
             out.push("--cpu-threads".into());
             out.push(js::number_text(threads));
         }
+        if let Some(keep) = self
+            .f64("soak_record")
+            .filter(|keep| *keep >= 1.0 && keep.fract() == 0.0)
+        {
+            out.push("--soak-max".into());
+            out.push(js::number_text(keep));
+            if let Some(dir) = self.str("soak_dir").filter(|dir| !dir.is_empty()) {
+                out.push("--soak-dir".into());
+                out.push(dir.into());
+            }
+        }
         out
     }
 }
@@ -568,6 +579,31 @@ fn check(path: &str, config: Map<String, Value>) -> Result<VoiceConfig, String> 
         .is_some_and(|value| !value.as_f64().is_some_and(|n| n.is_finite() && n >= 0.0))
     {
         return bad("helper_idle_exit_minutes must be a number of minutes, 0 for never".into());
+    }
+    if get("gpu_peers").is_some_and(|value| {
+        !value.as_array().is_some_and(|items| {
+            items.iter().all(|item| {
+                item.get("name")
+                    .and_then(Value::as_str)
+                    .is_some_and(crate::low_gpu::is_holder_name)
+                    && item.get("url").and_then(Value::as_str).is_some_and(|url| {
+                        url.starts_with("http://") || url.starts_with("https://")
+                    })
+            })
+        })
+    }) {
+        return bad(
+            "gpu_peers must be a list of {\"name\": \"llm-brief\", \"url\": \"http://127.0.0.1:8080/props\"}"
+                .into(),
+        );
+    }
+    if get("soak_record")
+        .is_some_and(|value| !value.as_f64().is_some_and(|n| n.fract() == 0.0 && n >= 0.0))
+    {
+        return bad("soak_record must be a number of turns to keep, 0 for none".into());
+    }
+    if get("soak_dir").is_some() && !is_nonempty_string(get("soak_dir")) {
+        return bad("soak_dir must be a folder".into());
     }
     if get("gaming_cpu_threads")
         .is_some_and(|value| !value.as_f64().is_some_and(|n| n.fract() == 0.0 && n >= 0.0))

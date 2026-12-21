@@ -58,6 +58,7 @@ use roamgate_voice_server::companion::waiting::{NewAnswer, WaitingAnswers, waiti
 use roamgate_voice_server::config::{
     VoiceConfig, read_voice_config, voice_config_path, write_max_pause, write_speech_rate,
 };
+use roamgate_voice_server::gpu_peers::{self, PeersWatch};
 use roamgate_voice_server::helper::VoiceHelper;
 use roamgate_voice_server::http::companion::{
     CompanionOptions, CompanionRoutes, Errands, Front, Router,
@@ -371,6 +372,8 @@ struct VoiceServer {
     waiting: Arc<WaitingAnswers>,
     taste: VoiceTaste,
     watch: Mutex<Option<LowGpuWatch>>,
+    /// The GPU peers the voice makes room for (voice.json `gpu_peers`).
+    peers_watch: Mutex<Option<PeersWatch>>,
     /// The companion on its own, and its loop while the family serves.
     proactive: Proactive,
     proactive_watch: Mutex<Option<ProactiveWatch>>,
@@ -860,6 +863,7 @@ impl VoiceServer {
             waiting,
             taste,
             watch: Mutex::new(None),
+            peers_watch: Mutex::new(None),
             proactive,
             proactive_watch: Mutex::new(None),
             sockets,
@@ -899,12 +903,15 @@ impl VoiceServer {
 
     fn start(&self) {
         *self.watch.lock().unwrap() = Some(self.low_gpu.watch(LOW_GPU_WATCH_MS));
+        *self.peers_watch.lock().unwrap() =
+            Some(gpu_peers::watch(&self.low_gpu, gpu_peers::POLL_MS));
         *self.proactive_watch.lock().unwrap() = Some(self.proactive.watch());
     }
 
     fn stop(&self) {
         self.sockets.close_all();
         self.watch.lock().unwrap().take();
+        self.peers_watch.lock().unwrap().take();
         self.proactive_watch.lock().unwrap().take();
         self.helper.stop();
         self.tools.tools().stop();

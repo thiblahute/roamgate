@@ -141,6 +141,7 @@ mod pocket;
 mod processtap;
 mod reference;
 mod reread;
+mod soak;
 mod voices;
 
 /// With GStreamer's `GST_DEBUG_DUMP_DOT_DIR` set, writes `pipeline`'s graph
@@ -394,6 +395,9 @@ struct Config {
     /// JSON array of objects with a "model" name and anyttssynthesizer's
     /// fields for it ({"model": "qwen3-tts", "path": "...", ...}).
     tts_models: Option<String>,
+    /// Keeps the speaker's own turns for the soak test (soak.rs), this many
+    /// at most.
+    soak: Option<Arc<soak::Recorder>>,
 }
 
 /// The models any-tts loads on the CPU unless their entry names a
@@ -1289,6 +1293,15 @@ fn main() {
         kokoro_model: arg("--kokoro-model"),
         kokoro_voices: arg("--kokoro-voices"),
         tts_models: arg("--tts-models"),
+        soak: arg("--soak-max")
+            .and_then(|max| max.parse::<usize>().ok())
+            .filter(|max| *max > 0)
+            .and_then(|max| {
+                let dir = arg("--soak-dir")
+                    .map(std::path::PathBuf::from)
+                    .or_else(soak::default_dir)?;
+                Some(Arc::new(soak::Recorder::new(dir, max)))
+            }),
     });
     // From here on, only frames reach Roamgate's end of stdout: a call's
     // webrtcsink logs to stdout, and a log line there would be read as a
@@ -1469,6 +1482,7 @@ fn main() {
                         config.turn_give_up_ms,
                         reference,
                         reread.clone(),
+                        config.soak.clone(),
                         emit.clone(),
                     ) {
                         Ok(created) => {

@@ -662,6 +662,12 @@
       "description": "see data:voice.json",
       "status": "inventoried"
     },
+    "file:soak": {
+      "kind": "file",
+      "used_in": ["voice/helper/src/soak.rs"],
+      "description": "<voice data>/soak/ (voice.json soak_record): the speaker's own turns kept for the soak test, <ms>-<n>.wav (16 kHz mono PCM) with <ms>-<n>.json ({text, model, speech_ms, language, voice, at_ms, seconds, truth}), at most soak_record of them, never sent anywhere",
+      "status": "inventoried"
+    },
     "file:voices.json": {
       "kind": "file",
       "used_in": ["server/src/voice/voice-library.ts"],

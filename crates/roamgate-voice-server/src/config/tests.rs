@@ -709,3 +709,50 @@ fn without_a_configuration_voice_is_unavailable() {
         Err(format!("No voice configuration ({})", path.display()))
     );
 }
+
+#[test]
+fn soak_record_keeps_that_many_turns_in_the_folder_given() {
+    let base = own();
+    let mut expected = base.clone();
+    expected.extend(strings(&["--soak-max", "200"]));
+    assert_eq!(
+        config(json!({"soak_record": 200})).helper_command(),
+        expected
+    );
+    let mut with_dir = base.clone();
+    with_dir.extend(strings(&["--soak-max", "5", "--soak-dir", "/tmp/soak"]));
+    assert_eq!(
+        config(json!({"soak_record": 5, "soak_dir": "/tmp/soak"})).helper_command(),
+        with_dir
+    );
+    assert_eq!(config(json!({"soak_record": 0})).helper_command(), base);
+}
+
+#[test]
+fn voice_json_checks_gpu_peers_and_soak_record() {
+    let dir = Dir::new();
+    let peers = json!({"gpu_peers": [{"name": "llm-brief", "url": "http://127.0.0.1:8080/props"}]});
+    assert!(dir.read(&with(&real(), peers)).is_ok());
+    assert!(
+        dir.read(&with(
+            &real(),
+            json!({"gpu_peers": [{"name": "a b", "url": "http://x"}]})
+        ))
+        .is_err()
+    );
+    assert!(
+        dir.read(&with(
+            &real(),
+            json!({"gpu_peers": [{"name": "a", "url": "file:///x"}]})
+        ))
+        .is_err()
+    );
+    assert!(
+        dir.read(&with(&real(), json!({"soak_record": 200})))
+            .is_ok()
+    );
+    assert!(
+        dir.read(&with(&real(), json!({"soak_record": 1.5})))
+            .is_err()
+    );
+}

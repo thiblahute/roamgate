@@ -1755,6 +1755,39 @@ GameMode runs: `GAME_AWARE=nice`, the default, builds at nice 19 with idle
 I/O, 2 Cargo jobs and 2 test threads; `GAME_AWARE=wait` waits for the game
 to end; `GAME_AWARE=off` ignores it.
 
+#### GPU peers
+
+A local model server that loads its weights only while it is used, such as
+llama.cpp's server started with `--sleep-idle-seconds`, can share the GPU
+with the voice without either stopping the other: name it in
+`"gpu_peers"`, with the address where it says whether it sleeps.
+
+```json
+"gpu_peers": [{"name": "llm-brief", "url": "http://127.0.0.1:8080/props"}]
+```
+
+Roamgate asks each peer every 5 s. While it answers `"is_sleeping": false`
+(llama-server's `/props`, which answers while asleep without waking it),
+the peer holds the low-GPU profile on under its own name, so the helper
+drops its GPU models for the light set; once it answers anything else, or
+nothing, it lets go and the full set comes back. A call always wins: the
+helper switches only between calls, never during one, so a peer woken
+during a call shares the card until the call ends. With peers, keep the
+helper running (`helper_idle_exit_minutes` unset or 0) and drop the GPU
+unit of `helper_wrapper` below: the voice no longer stops when the peer
+starts, nor the peer when the voice does.
+
+#### Recordings for the soak test
+
+`"soak_record": 200` keeps up to that many of the speaker's own turns (not
+another voice's, not one the speaker check doubts) in the voice's data
+folder (`soak/` in it, or `"soak_dir"`): each as a 16 kHz mono WAV with a
+JSON sidecar giving when it was said, its transcript, the model that
+transcribed it, its length and language, and an empty `truth` to write
+what was really said. Recording stops once that many are kept, counting
+those already there; nothing leaves the machine. Unset or 0, nothing is
+kept.
+
 With `GST_DEBUG_DUMP_DOT_DIR` set in Roamgate's environment, the helper
 writes its pipelines' graphs there (`roamgate-voice-speak.dot`,
 `roamgate-voice-listen.dot`) when they start
@@ -1876,16 +1909,17 @@ GStreamer instead finds its plugins in `gst_prefix`, when given. The helper
 starts with the first voice request and stops with the server, or after
 `"helper_idle_exit_minutes"` minutes with no call, listening or speech,
 giving back the memory its models hold. The next voice request starts it
-again, its first sentence waiting for the models to load. Unset or 0, the
-default, the helper keeps running.
+again, its first sentence waiting for the models to load (20 s or more with
+a GPU voice). Unset or 0, the default and the recommended setting, the
+helper keeps running; to share the GPU, use `"gpu_peers"` (see GPU peers)
+rather than stopping the voice.
 
 `"helper_wrapper"` runs the helper through another program, to run it in a
 container, as a service of its own, or with a GPU the wrapper frees for it:
 a list of arguments put before the helper's command, empty by default.
 
 ```json
-"helper_wrapper": ["/path/to/wrapper", "--"],
-"helper_idle_exit_minutes": 10
+"helper_wrapper": ["/path/to/wrapper", "--"]
 ```
 
 The wrapper passes the helper's standard input and output through
