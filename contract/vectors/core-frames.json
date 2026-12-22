@@ -6,9 +6,7 @@
   "cases": [
     {
       "name": "encodes a JSON-RPC message on channel 0 and a credit",
-      "group": [
-        "frames"
-      ],
+      "group": ["frames"],
       "calls": [
         {
           "fn": "frame.encode",
@@ -21,29 +19,19 @@
         },
         {
           "fn": "frame.encode",
-          "args": [
-            5,
-            1,
-            "00000100"
-          ],
+          "args": [5, 1, "00000100"],
           "result": "05000000010400000000000100"
         },
         {
           "fn": "frame.encode",
-          "args": [
-            3,
-            2,
-            ""
-          ],
+          "args": [3, 2, ""],
           "result": "030000000200000000"
         }
       ]
     },
     {
       "name": "decodes frames whatever the splits",
-      "group": [
-        "frames"
-      ],
+      "group": ["frames"],
       "calls": [
         {
           "fn": "frame.decode",
@@ -90,145 +78,78 @@
         },
         {
           "fn": "frame.decode",
-          "args": [
-            [
-              "0000000000240000007b226a736f6e"
-            ]
-          ],
+          "args": [["0000000000240000007b226a736f6e"]],
           "result": []
         }
       ]
     },
     {
       "name": "refuses a payload over 16 MiB",
-      "group": [
-        "frames"
-      ],
+      "group": ["frames"],
       "calls": [
         {
           "fn": "frame.decode",
-          "args": [
-            [
-              "010000000001000001"
-            ]
-          ],
+          "args": [["010000000001000001"]],
           "throws": "a frame of 16777217 bytes, over 16 MiB"
         },
         {
           "fn": "frame.decode",
-          "args": [
-            [
-              "010000000000000001"
-            ]
-          ],
+          "args": [["010000000000000001"]],
           "result": []
         }
       ]
     },
     {
       "name": "reads sizes and the leader bit",
-      "group": [
-        "frames"
-      ],
+      "group": ["frames"],
       "calls": [
         {
           "fn": "frame.size",
-          "args": [
-            3,
-            "78002800"
-          ],
-          "result": [
-            120,
-            40
-          ]
+          "args": [3, "78002800"],
+          "result": [120, 40]
         },
         {
           "fn": "frame.size_control",
-          "args": [
-            "5000180001"
-          ],
-          "result": [
-            80,
-            24,
-            true
-          ]
+          "args": ["5000180001"],
+          "result": [80, 24, true]
         },
         {
           "fn": "frame.size_control",
-          "args": [
-            "5000180002"
-          ],
-          "result": [
-            80,
-            24,
-            false
-          ]
+          "args": ["5000180002"],
+          "result": [80, 24, false]
         },
         {
           "fn": "frame.size_control",
-          "args": [
-            "50001800"
-          ],
+          "args": ["50001800"],
           "result": null
         }
       ]
     },
     {
       "name": "credits back once a quarter of the window is consumed",
-      "group": [
-        "credit"
-      ],
+      "group": ["credit"],
       "calls": [
         {
           "fn": "frame.credit",
-          "args": [
-            262144,
-            [
-              10000,
-              60000,
-              1000
-            ]
-          ],
+          "args": [262144, [10000, 60000, 1000]],
           "result": {
-            "sent": [
-              null,
-              70000,
-              null
-            ],
+            "sent": [null, 70000, null],
             "flush": 1000
           }
         },
         {
           "fn": "frame.credit",
-          "args": [
-            262144,
-            [
-              65536
-            ]
-          ],
+          "args": [262144, [65536]],
           "result": {
-            "sent": [
-              65536
-            ],
+            "sent": [65536],
             "flush": null
           }
         },
         {
           "fn": "frame.credit",
-          "args": [
-            1048576,
-            [
-              100000,
-              100000,
-              100000
-            ]
-          ],
+          "args": [1048576, [100000, 100000, 100000]],
           "result": {
-            "sent": [
-              null,
-              null,
-              300000
-            ],
+            "sent": [null, null, 300000],
             "flush": null
           }
         }
@@ -236,20 +157,11 @@
     },
     {
       "name": "splits a stream into JSON lines across frame boundaries",
-      "group": [
-        "lines"
-      ],
+      "group": ["lines"],
       "calls": [
         {
           "fn": "frame.lines",
-          "args": [
-            [
-              "{\"a\":1}\n{\"b\"",
-              ":2}\n\n",
-              "x\n",
-              "{\"c\":"
-            ]
-          ],
+          "args": [["{\"a\":1}\n{\"b\"", ":2}\n\n", "x\n", "{\"c\":"]],
           "result": [
             [
               {
@@ -261,9 +173,7 @@
                 "b": 2
               }
             ],
-            [
-              null
-            ],
+            [null],
             []
           ]
         }

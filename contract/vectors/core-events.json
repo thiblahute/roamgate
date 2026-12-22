@@ -6,9 +6,7 @@
   "cases": [
     {
       "name": "drops events at or below the snapshot's seq",
-      "group": [
-        "events"
-      ],
+      "group": ["events"],
       "calls": [
         {
           "fn": "events.fold",
@@ -18,9 +16,7 @@
               "terminals": [
                 {
                   "address": "t1",
-                  "argv": [
-                    "sh"
-                  ],
+                  "argv": ["sh"],
                   "cwd": "/home/me",
                   "state": "live",
                   "created_ms": 1,
@@ -35,9 +31,7 @@
                 },
                 {
                   "address": "t2",
-                  "argv": [
-                    "sh"
-                  ],
+                  "argv": ["sh"],
                   "cwd": "/home/me",
                   "state": "live",
                   "created_ms": 1,
@@ -154,9 +148,7 @@
     },
     {
       "name": "adds created terminals, replaces restarted ones and drops removed ones",
-      "group": [
-        "events"
-      ],
+      "group": ["events"],
       "calls": [
         {
           "fn": "events.fold",
@@ -166,9 +158,7 @@
               "terminals": [
                 {
                   "address": "t1",
-                  "argv": [
-                    "sh"
-                  ],
+                  "argv": ["sh"],
                   "cwd": "/home/me",
                   "state": "live",
                   "created_ms": 1,
@@ -183,9 +173,7 @@
                 },
                 {
                   "address": "t2",
-                  "argv": [
-                    "sh"
-                  ],
+                  "argv": ["sh"],
                   "cwd": "/home/me",
                   "state": "live",
                   "created_ms": 1,
@@ -210,9 +198,7 @@
                   "type": "created",
                   "data": {
                     "address": "t3",
-                    "argv": [
-                      "sh"
-                    ],
+                    "argv": ["sh"],
                     "cwd": "/home/me",
                     "state": "live",
                     "created_ms": 1,
@@ -236,9 +222,7 @@
                   "type": "restarted",
                   "data": {
                     "address": "t1",
-                    "argv": [
-                      "sh"
-                    ],
+                    "argv": ["sh"],
                     "cwd": "/home/me",
                     "state": "live",
                     "created_ms": 1,
@@ -344,9 +328,7 @@
     },
     {
       "name": "keeps a lost kept terminal live without its pid and foreground",
-      "group": [
-        "events"
-      ],
+      "group": ["events"],
       "calls": [
         {
           "fn": "events.fold",
@@ -356,9 +338,7 @@
               "terminals": [
                 {
                   "address": "t1",
-                  "argv": [
-                    "sh"
-                  ],
+                  "argv": ["sh"],
                   "cwd": "/home/me",
                   "state": "live",
                   "created_ms": 1,
@@ -373,9 +353,7 @@
                   "foreground": {
                     "pid": 200,
                     "name": "vim",
-                    "argv": [
-                      "vim"
-                    ],
+                    "argv": ["vim"],
                     "cwd": "/home/me"
                   }
                 }
@@ -434,9 +412,7 @@
     },
     {
       "name": "finishes a terminal",
-      "group": [
-        "events"
-      ],
+      "group": ["events"],
       "calls": [
         {
           "fn": "events.fold",
@@ -446,9 +422,7 @@
               "terminals": [
                 {
                   "address": "t1",
-                  "argv": [
-                    "sh"
-                  ],
+                  "argv": ["sh"],
                   "cwd": "/home/me",
                   "state": "live",
                   "created_ms": 1,
@@ -463,9 +437,7 @@
                   "foreground": {
                     "pid": 200,
                     "name": "vim",
-                    "argv": [
-                      "vim"
-                    ],
+                    "argv": ["vim"],
                     "cwd": "/home/me"
                   }
                 }
@@ -524,9 +496,7 @@
     },
     {
       "name": "replaces the status fields present and keeps a time an older core omits",
-      "group": [
-        "events"
-      ],
+      "group": ["events"],
       "calls": [
         {
           "fn": "events.fold",
@@ -536,9 +506,7 @@
               "terminals": [
                 {
                   "address": "t1",
-                  "argv": [
-                    "sh"
-                  ],
+                  "argv": ["sh"],
                   "cwd": "/home/me",
                   "state": "live",
                   "created_ms": 1,
@@ -649,9 +617,7 @@
     },
     {
       "name": "sets keep, size, title and what runs in the foreground",
-      "group": [
-        "events"
-      ],
+      "group": ["events"],
       "calls": [
         {
           "fn": "events.fold",
@@ -661,9 +627,7 @@
               "terminals": [
                 {
                   "address": "t1",
-                  "argv": [
-                    "sh"
-                  ],
+                  "argv": ["sh"],
                   "cwd": "/home/me",
                   "state": "live",
                   "created_ms": 1,
@@ -714,9 +678,7 @@
                   "data": {
                     "pid": 200,
                     "name": "vim",
-                    "argv": [
-                      "vim"
-                    ],
+                    "argv": ["vim"],
                     "cwd": "/home/me"
                   },
                   "terminal": "t1"
@@ -786,10 +748,7 @@
     },
     {
       "name": "follows labels in and out of a label filter",
-      "group": [
-        "events",
-        "labels"
-      ],
+      "group": ["events", "labels"],
       "calls": [
         {
           "fn": "events.fold",
@@ -799,9 +758,7 @@
               "terminals": [
                 {
                   "address": "t1",
-                  "argv": [
-                    "sh"
-                  ],
+                  "argv": ["sh"],
                   "cwd": "/home/me",
                   "state": "live",
                   "created_ms": 1,
@@ -834,9 +791,7 @@
                     },
                     "record": {
                       "address": "t2",
-                      "argv": [
-                        "sh"
-                      ],
+                      "argv": ["sh"],
                       "cwd": "/home/me",
                       "state": "live",
                       "created_ms": 1,
@@ -950,10 +905,7 @@
     },
     {
       "name": "takes the missed snapshot and asks for the documents again",
-      "group": [
-        "events",
-        "missed"
-      ],
+      "group": ["events", "missed"],
       "calls": [
         {
           "fn": "events.fold",
@@ -963,9 +915,7 @@
               "terminals": [
                 {
                   "address": "t1",
-                  "argv": [
-                    "sh"
-                  ],
+                  "argv": ["sh"],
                   "cwd": "/home/me",
                   "state": "live",
                   "created_ms": 1,
@@ -980,9 +930,7 @@
                 },
                 {
                   "address": "t2",
-                  "argv": [
-                    "sh"
-                  ],
+                  "argv": ["sh"],
                   "cwd": "/home/me",
                   "state": "live",
                   "created_ms": 1,
@@ -1007,9 +955,7 @@
                   "terminals": [
                     {
                       "address": "t5",
-                      "argv": [
-                        "sh"
-                      ],
+                      "argv": ["sh"],
                       "cwd": "/home/me",
                       "state": "live",
                       "created_ms": 1,
@@ -1097,10 +1043,7 @@
     },
     {
       "name": "names the documents that changed, here and on added machines",
-      "group": [
-        "events",
-        "documents"
-      ],
+      "group": ["events", "documents"],
       "calls": [
         {
           "fn": "events.fold",
@@ -1110,9 +1053,7 @@
               "terminals": [
                 {
                   "address": "t1",
-                  "argv": [
-                    "sh"
-                  ],
+                  "argv": ["sh"],
                   "cwd": "/home/me",
                   "state": "live",
                   "created_ms": 1,
@@ -1127,9 +1068,7 @@
                 },
                 {
                   "address": "t2",
-                  "argv": [
-                    "sh"
-                  ],
+                  "argv": ["sh"],
                   "cwd": "/home/me",
                   "state": "live",
                   "created_ms": 1,
@@ -1179,17 +1118,13 @@
                 "terminals": false,
                 "docs": true,
                 "resynced": false,
-                "doc_names": [
-                  "herdr-app"
-                ]
+                "doc_names": ["herdr-app"]
               },
               {
                 "terminals": false,
                 "docs": true,
                 "resynced": false,
-                "doc_names": [
-                  "herdr-app"
-                ]
+                "doc_names": ["herdr-app"]
               }
             ],
             "seq": 12,
@@ -1233,9 +1168,7 @@
     },
     {
       "name": "lets heartbeats and unknown events by",
-      "group": [
-        "events"
-      ],
+      "group": ["events"],
       "calls": [
         {
           "fn": "events.fold",
@@ -1245,9 +1178,7 @@
               "terminals": [
                 {
                   "address": "t1",
-                  "argv": [
-                    "sh"
-                  ],
+                  "argv": ["sh"],
                   "cwd": "/home/me",
                   "state": "live",
                   "created_ms": 1,
@@ -1262,9 +1193,7 @@
                 },
                 {
                   "address": "t2",
-                  "argv": [
-                    "sh"
-                  ],
+                  "argv": ["sh"],
                   "cwd": "/home/me",
                   "state": "live",
                   "created_ms": 1,

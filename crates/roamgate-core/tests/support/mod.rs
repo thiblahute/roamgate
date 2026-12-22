@@ -118,35 +118,63 @@ impl ScratchCore {
             .tempdir_in("/tmp")
             .expect("temp dir");
         let socket = root.path().join("run/core.sock");
-        let mut command = std::process::Command::new(&bin);
-        command.arg("serve").env_clear();
-        for (key, value) in Self::env_for(root.path(), &socket) {
-            command.env(key, value);
-        }
-        command
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::fs::File::create(root.path().join("serve.log")).unwrap());
         for dir in ["home", "run", "state", "config"] {
             std::fs::create_dir_all(root.path().join(dir)).unwrap();
         }
-        let child = command.spawn().expect("herdr-core serve");
-        let core = Self {
+        let mut core = Self {
             root,
             bin,
             socket,
-            child: Some(child),
+            child: None,
         };
+        core.serve().await;
+        Some(core)
+    }
+
+    /// Runs `herdr-core serve` and waits for its socket.
+    async fn serve(&mut self) {
+        let mut command = std::process::Command::new(&self.bin);
+        command.arg("serve").env_clear();
+        for (key, value) in self.env() {
+            command.env(key, value);
+        }
+        let log = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(self.root.path().join("serve.log"))
+            .unwrap();
+        command
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(log);
+        self.child = Some(command.spawn().expect("herdr-core serve"));
         for _ in 0..200 {
-            if core.socket.exists() {
-                return Some(core);
+            if self.socket.exists() && std::os::unix::net::UnixStream::connect(&self.socket).is_ok()
+            {
+                return;
             }
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
         panic!(
             "the scratch core did not listen: {}",
-            std::fs::read_to_string(core.root.path().join("serve.log")).unwrap_or_default()
+            std::fs::read_to_string(self.root.path().join("serve.log")).unwrap_or_default()
         );
+    }
+
+    /// Kills the core (its terminals' holders stay) and starts a new one
+    /// on the same state and socket.
+    pub async fn restart(&mut self) {
+        self.kill_core();
+        let _ = std::fs::remove_file(&self.socket);
+        self.serve().await;
+    }
+
+    /// Kills the core process only.
+    pub fn kill_core(&mut self) {
+        if let Some(mut child) = self.child.take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
     }
 
     /// The environment of the core and of any `hc` the tests run against it.
@@ -192,10 +220,7 @@ impl ScratchCore {
 
 impl Drop for ScratchCore {
     fn drop(&mut self) {
-        if let Some(mut child) = self.child.take() {
-            let _ = child.kill();
-            let _ = child.wait();
-        }
+        self.kill_core();
         for pid in self.processes() {
             let _ = std::process::Command::new("kill")
                 .args(["-KILL", &pid.to_string()])

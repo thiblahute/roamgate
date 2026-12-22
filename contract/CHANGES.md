@@ -6,6 +6,19 @@ version with the inventory digest the check computes (`inventory: <sha256>`,
 also in `contract.json`), what changed, and the family it concerns, so the
 Rust owner of that family can take it over.
 
+## 1.168
+
+inventory: a8738e886959deaccea065ccf84d8e6bad6dc8c5848916290ef78d74718e318c
+
+- `wire/herdr-core.md`: what Roamgate takes of herdr-core's protocol and
+  the rules it adds: the hello check, framed mode (calls side by side on
+  channel 0, streams on their channels, CREDIT once a quarter of the
+  256 KiB window is consumed), the event stream folded into a snapshot
+  (`seq`, `missed`, a label filter), a subscription that reconnects with a
+  fresh snapshot, and documents with compare-and-set. Vectors in
+  `contract/vectors/core-frames.json` and `core-events.json`. The server
+  does not run a core yet. Family: core.
+
 ## 1.167
 
 inventory: a8738e886959deaccea065ccf84d8e6bad6dc8c5848916290ef78d74718e318c
