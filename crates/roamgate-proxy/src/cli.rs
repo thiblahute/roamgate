@@ -1,7 +1,5 @@
 //! The proxy's command line (`claude-code-proxy`, and `roamgate proxy`).
 
-use anyhow::Result;
-use clap::{ArgAction, Parser, Subcommand};
 use crate::{
     config, logging,
     monitor::MonitorHandle,
@@ -10,6 +8,8 @@ use crate::{
     server::{self, ServerConfig},
     tui::{self, MonitorExit, MonitorUiConfig},
 };
+use anyhow::Result;
+use clap::{ArgAction, Parser, Subcommand};
 use std::io::IsTerminal;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -216,9 +216,10 @@ where
                 .redirect(reqwest::redirect::Policy::none())
                 .timeout(std::time::Duration::from_secs(2))
                 .build()?;
-            let monitor = runtime.block_on(
-                crate::monitor::remote::RemoteMonitor::connect(client, url.clone()),
-            )?;
+            let monitor = runtime.block_on(crate::monitor::remote::RemoteMonitor::connect(
+                client,
+                url.clone(),
+            ))?;
             tui::run_attached_monitor(|| monitor.snapshot(), url.to_string())?;
             Ok(())
         }
@@ -238,10 +239,7 @@ where
                 AntigravityAuth::Device => handlers.device(),
                 AntigravityAuth::Logout => handlers.logout(),
                 AntigravityAuth::Status { json: true } => {
-                    println!(
-                        "{}",
-                        crate::providers::antigravity::status_json()
-                    );
+                    println!("{}", crate::providers::antigravity::status_json());
                     Ok(())
                 }
                 AntigravityAuth::Status { json: false } => handlers.status(),
