@@ -6,6 +6,37 @@ version with the inventory digest the check computes (`inventory: <sha256>`,
 also in `contract.json`), what changed, and the family it concerns, so the
 Rust owner of that family can take it over.
 
+## 1.162
+
+inventory: abec4c3e0390930d22f81a9a0a30e408703ff431eb7b9221826eb534d57c4611
+
+- New command `roamgate proxy` (`serve`, `models`, `codex|kimi|cursor|grok
+  auth`, `monitor`, `version`): the Claude API proxy, brought in as
+  crates/roamgate-proxy. Family: cli.
+- Roamgate supervises `roamgate proxy serve` while the default launch
+  profile's `ANTHROPIC_BASE_URL` is `http://127.0.0.1:18765` and
+  `profiles.proxy.enabled` is on: started detached (`CCP_ROAMGATE_POOL=1`,
+  its output in `<data>/proxy/proxy.log`, its state in
+  `<data>/proxy/state.json`), checked every 10 s, started again after two
+  failed checks, and replaced by a new binary's with a drain (the new one
+  shares the port, then the old one gets SIGTERM; `POST /control/drain`
+  first on Windows). While it is off or down, new Claude panes start
+  without the proxy's `ANTHROPIC_BASE_URL` (the direct path), and the
+  account chain stops moving Claude sessions the pool serves. New
+  `exec.md` rows: `program kill`, `program taskkill`,
+  `spawn families/agent_profiles/proxy.rs#start`. Family: agent_profiles.
+- `profiles.proxy` (`enabled`, default true; `hold_when_full_minutes`,
+  0 to 1440, default 15) is normalised, validated, taken by
+  `settings.profiles.update` and returned by `settings.profiles.get`
+  (vectors in `contract/vectors/agent-profiles.json`). Family: settings.
+- The proxy's pool: each Claude request goes to a member of the chain
+  (its Claude accounts and model steps, in order) with room, a
+  conversation stays on its member, a usage limit before the first byte
+  is replayed on the next member, a request waits while every member is
+  full. Answers name their member in `x-claude-code-proxy-account`;
+  `/healthz` says the proxy's `build`, `pid` and `pool`. Family:
+  agent_profiles.
+
 ## 1.161
 
 inventory: 0f21be2a0f39c9812e9c3b6661f4ecf6f8456525774dff7945b098cd47465117
