@@ -6,6 +6,14 @@ version with the inventory digest the check computes (`inventory: <sha256>`,
 also in `contract.json`), what changed, and the family it concerns, so the
 Rust owner of that family can take it over.
 
+## 1.166
+
+inventory: a8738e886959deaccea065ccf84d8e6bad6dc8c5848916290ef78d74718e318c
+
+- `env.md` lists `ROAMGATE_PROXY_HANDOVER`, which the proxy supervisor
+  sets on the `roamgate proxy serve` it starts to take over from a running
+  one (1.162 read it without its row). Family: agent_profiles.
+
 ## 1.165
 
 inventory: fa23bd766f9ab39e416555b27078ec16ed6ce250dc7be2e65c2323d9350aefab
