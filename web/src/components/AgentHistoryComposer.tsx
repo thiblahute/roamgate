@@ -296,6 +296,9 @@ export function AgentHistoryComposer({
   >([]);
   const [composing, setComposing] = useState(false);
   const composingRef = useRef(false);
+  const composingEndFallbackRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
   const compositionEndTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
     null,
   );
@@ -432,7 +435,12 @@ export function AgentHistoryComposer({
 
   const busy = submissionPending || uploadCount > 0;
   const sendDisabled =
-    !text.trim() || busy || composing || (shellMode && shellCommand === null);
+    !text.trim() || busy || (shellMode && shellCommand === null);
+  // A send pressed while the keyboard still composes a word: it waits for
+  // the composition's end, then sends the committed text.
+  const pendingSendRef = useRef<{ confirmed: boolean; queue: boolean } | null>(
+    null,
+  );
 
   const uploadImages = async (
     files: File[],
@@ -545,12 +553,28 @@ export function AgentHistoryComposer({
 
   const send = async (confirmed: boolean, queue = false) => {
     const draft = text;
-    if (
-      !draft.trim() ||
-      composingRef.current ||
-      terminalComposerUploadCount(draftKey) > 0
-    )
+    if (!draft.trim() || terminalComposerUploadCount(draftKey) > 0) return;
+    if (composingRef.current) {
+      // A phone keyboard keeps the last word in a composition until it is
+      // committed: commit it (a blur ends it), then send what it became.
+      pendingSendRef.current = { confirmed, queue };
+      const textarea = textareaRef.current;
+      if (textarea) {
+        textarea.blur();
+        textarea.focus({ preventScroll: true });
+      }
+      if (composingEndFallbackRef.current !== null)
+        clearTimeout(composingEndFallbackRef.current);
+      composingEndFallbackRef.current = setTimeout(() => {
+        composingEndFallbackRef.current = null;
+        if (!pendingSendRef.current) return;
+        // No compositionend came: the keyboard dropped it; send anyway.
+        composingRef.current = false;
+        setComposing(false);
+        flushPendingSend();
+      }, 400);
       return;
+    }
     if (warning !== null && !confirmed) {
       setConfirmation(context);
       return;
@@ -569,6 +593,20 @@ export function AgentHistoryComposer({
     }
   };
 
+  const sendRef = useRef(send);
+  sendRef.current = send;
+  /** Sends a send pressed during a composition, once React has its text. */
+  const flushPendingSend = () => {
+    const pending = pendingSendRef.current;
+    if (!pending) return;
+    pendingSendRef.current = null;
+    if (composingEndFallbackRef.current !== null) {
+      clearTimeout(composingEndFallbackRef.current);
+      composingEndFallbackRef.current = null;
+    }
+    setTimeout(() => void sendRef.current(pending.confirmed, pending.queue), 0);
+  };
+
   const keepTextareaFocus = (event: ReactMouseEvent<HTMLButtonElement>) => {
     event.preventDefault();
   };
@@ -577,7 +615,6 @@ export function AgentHistoryComposer({
     submitKey: draftKey,
     resetKey: JSON.stringify([draftKey, context]),
     canStart: () =>
-      !composingRef.current &&
       terminalComposerUploadCount(draftKey) === 0 &&
       !terminalComposerSubmissionPending(draftKey),
     canFinish: () => true,
@@ -900,8 +937,9 @@ export function AgentHistoryComposer({
         <PhoneCall size={17} aria-hidden="true" />
       </button>
     ) : null;
-  // Something to send: the round button is Send then.
-  const sendable = !sendDisabled;
+  // Something in the box, a word the keyboard still composes included:
+  // the round button is Send then, never the call.
+  const sendable = !!text.trim() || composing;
   const sendButton = (
     <button
       type="button"
@@ -1297,6 +1335,7 @@ export function AgentHistoryComposer({
                   if (composing) picker.hide();
                   else {
                     resumeUploads();
+                    flushPendingSend();
                     const at = vimHandleRef.current?.selection();
                     if (at && vimHandleRef.current?.insertMode())
                       picker.update(
@@ -1409,6 +1448,7 @@ export function AgentHistoryComposer({
                   composingRef.current = false;
                   setComposing(false);
                   resumeUploads();
+                  flushPendingSend();
                   picker.update(
                     textarea.value,
                     textarea.selectionStart,
