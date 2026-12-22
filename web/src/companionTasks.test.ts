@@ -302,8 +302,26 @@ describe("the companion's list", () => {
     // Newest first: the item was updated after the runs.
     expect(keys(list.important)).toEqual(["w:1", "p:dec", "p:prop"]);
     expect(keys(list.suggested)).toEqual(["p:sug", "p:due"]);
-    expect(keys(list.ready)).toEqual(["w:2"]);
+    // An open item is still to do, not ready for review.
+    expect(keys(list.ready)).toEqual([]);
+    expect(keys(list.todo)).toEqual(["w:2"]);
     expect(keys(list.done)).toEqual(["p:bye"]);
+  });
+
+  test("a board item goes by its state: doing in progress, verify to review, open to do", () => {
+    const list = companionList(
+      { open: [], resolved: [] },
+      [
+        item("doing", { state: "doing" }),
+        item("verify", { state: "verify", ask: "Ça marche ?" }),
+        item("open"),
+      ],
+      { scope: "boards", tab: "all", query: "" },
+    );
+    expect(keys(list.important)).toEqual([]);
+    expect(keys(list.working)).toEqual(["w:doing"]);
+    expect(keys(list.ready)).toEqual(["w:verify"]);
+    expect(keys(list.todo)).toEqual(["w:open"]);
   });
 
   test("the tabs and the scope narrow it, and the search matches title and why", () => {

@@ -576,15 +576,6 @@ export function WorkItemThreads({
     // A later change of compose opens the box again; the threads read
     // then are the current ones.
   }, [compose]);
-  const scope = workThreadsScope(api, item, description, onLeave, restored);
-  // A thread on a comment is drawn in it; one on a comment not drawn (one
-  // deleted), on its own.
-  const roots = api.threads.filter((thread) => {
-    if (scope.hidden?.has(thread.id)) return false;
-    const parent = thread.anchor.message?.comment;
-    return !parent || !drawnIn(api, parent);
-  });
-
   // Words selected in a comment (the description too) offer a thread on
   // it, quoting them.
   const [selection, clearSelection] = useSelectedWords((start) =>
@@ -606,16 +597,13 @@ export function WorkItemThreads({
           {api.error}
         </p>
       ) : null}
-      {roots.map((shown) => {
-        // The description's own thread: its answers, under the description.
-        const thread =
-          shown.id === description?.id
-            ? { ...shown, comments: shown.comments.slice(1) }
-            : shown;
-        return thread.comments.length ? (
-          <MessageThread key={thread.id} thread={thread} scope={scope} />
-        ) : null;
-      })}
+      <WorkThreadList
+        api={api}
+        item={item}
+        description={description}
+        onLeave={onLeave}
+        restored={restored}
+      />
       {composing ? (
         <div className="chat-thread is-draft">
           <ThreadEditor
@@ -672,6 +660,48 @@ export function WorkItemThreads({
         />
       ) : null}
     </div>
+  );
+}
+
+/**
+ * An item's threads as its detail draws them, the description's own
+ * thread from its answers on: the Work board's detail and the
+ * Companion's pane of a board item.
+ */
+export function WorkThreadList({
+  api,
+  item,
+  description,
+  onLeave,
+  restored,
+}: {
+  api: WorkItemThreadsApi;
+  item: string;
+  description?: ReviewThread | null;
+  onLeave: () => void;
+  restored?: ReadonlySet<string>;
+}) {
+  const scope = workThreadsScope(api, item, description, onLeave, restored);
+  // A thread on a comment is drawn in it; one on a comment not drawn (one
+  // deleted), on its own.
+  const roots = api.threads.filter((thread) => {
+    if (scope.hidden?.has(thread.id)) return false;
+    const parent = thread.anchor.message?.comment;
+    return !parent || !drawnIn(api, parent);
+  });
+  return (
+    <>
+      {roots.map((shown) => {
+        // The description's own thread: its answers, under the description.
+        const thread =
+          shown.id === description?.id
+            ? { ...shown, comments: shown.comments.slice(1) }
+            : shown;
+        return thread.comments.length ? (
+          <MessageThread key={thread.id} thread={thread} scope={scope} />
+        ) : null;
+      })}
+    </>
   );
 }
 

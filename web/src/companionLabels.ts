@@ -23,6 +23,7 @@ export type CompanionLabels = {
   important: string;
   inProgress: string;
   ready: string;
+  todo: string;
   suggested: string;
   doneRecently: string;
   nothing: string;
@@ -44,7 +45,16 @@ export type CompanionLabels = {
   send: string;
   edit: string;
   dontSend: string;
-  markDone: string;
+  /** An item's Done button. */
+  itemDone: string;
+  /** Closes it as nothing to do; its owner is told `ignored`. */
+  ignore: string;
+  ignored: string;
+  /** The button that opens the item on its Work board. */
+  openOnBoard: string;
+  /** An item's comment box, for its owner. */
+  comment: string;
+  commentSent: string;
   reopen: string;
   steer: string;
   steerSent: string;
@@ -92,6 +102,7 @@ const FR: CompanionLabels = {
   important: "Important",
   inProgress: "En cours",
   ready: "Prêt à relire",
+  todo: "À faire",
   suggested: "Suggérées",
   doneRecently: "Fait récemment",
   nothing: "Rien ne t'attend.",
@@ -113,7 +124,12 @@ const FR: CompanionLabels = {
   send: "Envoyer",
   edit: "Modifier",
   dontSend: "Ne pas envoyer",
-  markDone: "Marquer fait",
+  itemDone: "Fait",
+  ignore: "Ignorer",
+  ignored: "Ignoré : rien à faire.",
+  openOnBoard: "Ouvrir dans le tableau {project}",
+  comment: "Un mot pour {owner} sur cette tâche",
+  commentSent: "Envoyé à {owner}.",
   reopen: "Rouvrir",
   steer: "Dis à {name} quoi faire pour ça",
   steerSent: "Envoyé à {name} : sa réponse vient dans la discussion.",
@@ -176,6 +192,7 @@ const EN: CompanionLabels = {
   important: "Important",
   inProgress: "In progress",
   ready: "Ready for review",
+  todo: "To do",
   suggested: "Suggested",
   doneRecently: "Done recently",
   nothing: "Nothing waits for you.",
@@ -197,7 +214,12 @@ const EN: CompanionLabels = {
   send: "Send",
   edit: "Edit",
   dontSend: "Don't send",
-  markDone: "Mark done",
+  itemDone: "Done",
+  ignore: "Ignore",
+  ignored: "Ignored: nothing to do.",
+  openOnBoard: "Open on the {project} board",
+  comment: "A word to {owner} on this task",
+  commentSent: "Sent to {owner}.",
   reopen: "Reopen",
   steer: "Tell {name} what to do about this",
   steerSent: "Sent to {name}: its answer comes in the chat.",
