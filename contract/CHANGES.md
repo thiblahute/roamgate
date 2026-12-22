@@ -6,6 +6,28 @@ version with the inventory digest the check computes (`inventory: <sha256>`,
 also in `contract.json`), what changed, and the family it concerns, so the
 Rust owner of that family can take it over.
 
+## 1.165
+
+inventory: fa23bd766f9ab39e416555b27078ec16ed6ce250dc7be2e65c2323d9350aefab
+
+- herdr-core's place on the machine (crates/roamgate-core), found,
+  installed and kept as the Herdr app does: the configured core, PATH and
+  the usual install folders, then the login shell's PATH; only a binary
+  whose `--version` says `hc ...`; the core's own installer
+  (`<releases>/core/install.sh` piped to sh, `install.ps1` on Windows)
+  when there is none; `hc update --json --version <min>` for a core older
+  than the repository's `core-version` (0.1.23), never a downgrade, never a
+  core Homebrew, Nix or mise installed (or one in a folder Roamgate can't
+  write). New `env.md` rows: `HC_INSTALL_DIR`, `HERDR_CORE_DIRS`,
+  `HERDR_RELEASES_URL`, `LOCALAPPDATA`; `PATH` and `SHELL` are read for it
+  too. New `exec.md` row: `program herdr-core`; `sh`, `/bin/sh`, `curl` and
+  `powershell.exe` run for it. Vectors in `contract/vectors/core-bin.json`.
+  The server does not run it yet. Family: core.
+- `roamgate doctor` has a `herdr-core` check: the core's path, version and
+  owner, a warning when it is older than Roamgate needs (with `hc update`,
+  or the package manager's own command), a skip when there is none.
+  Family: cli.
+
 ## 1.164
 
 inventory: 254602eefb13830338e728da378c39d8d2425d53271a14572d4e63ca52a75c39

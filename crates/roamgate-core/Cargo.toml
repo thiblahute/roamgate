@@ -1,0 +1,28 @@
+[package]
+name = "roamgate-core"
+version = "0.0.0"
+description = "herdr-core for Roamgate, as the Herdr app runs it: finding, installing and updating the core (`hc`), its hello check, the client, and the layout document in the app's format"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+# src/bin.rs is the module that finds the core, not a binary target.
+autobins = false
+
+[lints]
+workspace = true
+
+[dependencies]
+roamgate-base = { path = "../roamgate-base" }
+roamgate-exec = { path = "../roamgate-exec" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+tokio = { version = "1", features = ["io-util", "macros", "net", "process", "rt", "sync", "time"] }
+tracing = "0.1"
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", features = ["fs", "process"] }
+
+[dev-dependencies]
+roamgate-protocol = { path = "../roamgate-protocol", features = ["vectors"] }
+tempfile = "3"
+tokio = { version = "1", features = ["full", "test-util"] }

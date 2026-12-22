@@ -21,6 +21,9 @@ fn healthy() -> DoctorDeps {
         herdr_service: Box::new(|_| Ok((false, false))),
         latest_version: Box::new(|_, _| Box::pin(async { Ok(Some("1.2.3".to_owned())) })),
         lan_ips: Box::new(|| vec!["192.168.1.20".into()]),
+        core: Box::new(|_| {
+            Box::pin(async { Check::new("herdr-core", Status::Skip, "not installed") })
+        }),
         ..DoctorDeps::default()
     }
 }
@@ -305,4 +308,27 @@ async fn a_loaded_but_crashed_launch_agent_is_not_reported_as_running() {
     let ran = doctor(&cli, &deps, &["--json"]).await;
     assert_eq!(ran.check("Service")["status"], "fail");
     assert_eq!(ran.check("Service")["detail"], "installed but not running");
+}
+
+#[test]
+fn reports_the_core_s_place_version_and_owner() {
+    let ready = core_report("~/.local/bin/herdr-core", "0.1.23", None, "0.1.23");
+    assert_eq!(ready.status, Status::Ok);
+    assert_eq!(ready.detail, "hc 0.1.23 at ~/.local/bin/herdr-core");
+    let old = core_report("~/.local/bin/herdr-core", "0.1.18", None, "0.1.23");
+    assert_eq!(old.status, Status::Warn);
+    assert_eq!(
+        old.detail,
+        "hc 0.1.18 at ~/.local/bin/herdr-core; Roamgate needs 0.1.23 or newer"
+    );
+    assert_eq!(
+        old.hint.as_deref(),
+        Some("Run `hc update --version 0.1.23`.")
+    );
+    let brew = core_report("/opt/homebrew/bin/hc", "0.1.18", Some("homebrew"), "0.1.23");
+    assert_eq!(
+        brew.detail,
+        "hc 0.1.18 at /opt/homebrew/bin/hc, installed by homebrew; Roamgate needs 0.1.23 or newer"
+    );
+    assert_eq!(brew.hint.as_deref(), Some("brew upgrade herdr-core"));
 }

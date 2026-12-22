@@ -4027,6 +4027,7 @@ dependencies = [
  "roamgate-base",
  "roamgate-channel",
  "roamgate-connections",
+ "roamgate-core",
  "roamgate-exec",
  "roamgate-herdr",
  "roamgate-history",
@@ -4113,6 +4114,21 @@ dependencies = [
  "tokio-util",
  "tracing",
  "url",
+]
+
+[[package]]
+name = "roamgate-core"
+version = "0.0.0"
+dependencies = [
+ "roamgate-base",
+ "roamgate-exec",
+ "roamgate-protocol",
+ "rustix",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]

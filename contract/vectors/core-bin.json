@@ -1,0 +1,551 @@
+{
+  "description": "herdr-core's place on this machine, as the Herdr app finds and keeps it: the login shell's PATH answer, PATHEXT names, a core's owner from its path, what `hc update --json` answered, the hello check against the oldest core Roamgate works with, and the update plan (never a downgrade, never a core a package manager owns, never another API generation). A Result is {\"ok\": value} or {\"err\": value}; a Mismatch {\"too_old\": {have, need}}, {\"newer\": generation} or {\"missing\": [methods]}; a Plan \"ready\", {\"update\": at_least} or {\"owned\": by}. Read by cargo test in crates/roamgate-core (core_bin_vectors).",
+  "modules": {
+    "bin": "crates/roamgate-core/src/bin.rs",
+    "hello": "crates/roamgate-core/src/hello.rs",
+    "update": "crates/roamgate-core/src/update.rs"
+  },
+  "cases": [
+    {
+      "name": "reads the PATH inside the probe's frame, around a chatty profile",
+      "group": ["finding the core", "login shell"],
+      "calls": [
+        {
+          "fn": "bin.login_path_answer",
+          "args": [
+            "welcome!\nherdr-path[/usr/bin:/home/me/.local/bin]herdr-path\nbye"
+          ],
+          "result": "/usr/bin:/home/me/.local/bin"
+        },
+        {
+          "fn": "bin.login_path_answer",
+          "args": ["herdr-path[/a]herdr-path]herdr-path"],
+          "result": "/a]herdr-path"
+        }
+      ]
+    },
+    {
+      "name": "ignores a shell that does not speak sh",
+      "group": ["finding the core", "login shell"],
+      "calls": [
+        {
+          "fn": "bin.login_path_answer",
+          "args": ["herdr-path[$PATH]herdr-path"],
+          "result": null
+        },
+        {
+          "fn": "bin.login_path_answer",
+          "args": ["herdr-path[]herdr-path"],
+          "result": null
+        },
+        {
+          "fn": "bin.login_path_answer",
+          "args": ["Error: unknown flag -l"],
+          "result": null
+        },
+        {
+          "fn": "bin.login_path_answer",
+          "args": [""],
+          "result": null
+        }
+      ]
+    },
+    {
+      "name": "expands a configured path under home",
+      "group": ["finding the core"],
+      "calls": [
+        {
+          "fn": "bin.expand",
+          "args": ["~/bin/hc", "/home/me"],
+          "result": "/home/me/bin/hc"
+        },
+        {
+          "fn": "bin.expand",
+          "args": ["/opt/hc/hc", "/home/me"],
+          "result": "/opt/hc/hc"
+        },
+        {
+          "fn": "bin.expand",
+          "args": ["~hc", "/home/me"],
+          "result": "~hc"
+        }
+      ]
+    },
+    {
+      "name": "names the shells' hc on Windows from PATHEXT, and PowerShell's",
+      "group": ["finding the core", "PATH"],
+      "calls": [
+        {
+          "fn": "bin.pathext_names",
+          "args": [".COM;.EXE;.BAT;.CMD"],
+          "result": ["hc.com", "hc.exe", "hc.bat", "hc.cmd", "hc.ps1"]
+        },
+        {
+          "fn": "bin.pathext_names",
+          "args": [""],
+          "result": ["hc.com", "hc.exe", "hc.bat", "hc.cmd", "hc.ps1"]
+        },
+        {
+          "fn": "bin.pathext_names",
+          "args": [" .Exe ; ;.JS"],
+          "result": ["hc.exe", "hc.js", "hc.ps1"]
+        }
+      ]
+    },
+    {
+      "name": "reads the package manager from the core's path",
+      "group": ["ownership"],
+      "calls": [
+        {
+          "fn": "bin.manager_of",
+          "args": ["/opt/homebrew/Cellar/herdr-core/0.2.0/bin/herdr-core"],
+          "result": "homebrew"
+        },
+        {
+          "fn": "bin.manager_of",
+          "args": ["/nix/store/abc-herdr-core/bin/herdr-core"],
+          "result": "nix"
+        },
+        {
+          "fn": "bin.manager_of",
+          "args": [
+            "/home/me/.local/share/mise/installs/herdr-core/0.2.0/herdr-core"
+          ],
+          "result": "mise"
+        },
+        {
+          "fn": "bin.manager_of",
+          "args": ["/home/me/.local/bin/herdr-core"],
+          "result": null
+        }
+      ]
+    },
+    {
+      "name": "says how each owner updates its core",
+      "group": ["ownership"],
+      "calls": [
+        {
+          "fn": "update.owner_hint",
+          "args": ["homebrew"],
+          "result": "brew upgrade herdr-core"
+        },
+        {
+          "fn": "update.owner_hint",
+          "args": ["mise"],
+          "result": "mise upgrade herdr-core"
+        },
+        {
+          "fn": "update.owner_hint",
+          "args": ["nix"],
+          "result": "update herdr-core in your Nix profile"
+        },
+        {
+          "fn": "update.owner_hint",
+          "args": ["system package manager"],
+          "result": "update herdr-core with the system package manager"
+        }
+      ]
+    },
+    {
+      "name": "reads what hc update answered",
+      "group": ["updating"],
+      "calls": [
+        {
+          "fn": "bin.update_answer",
+          "args": [true, "{\"now\":\"hc 0.1.23\"}", ""],
+          "result": {
+            "ok": "hc 0.1.23"
+          }
+        },
+        {
+          "fn": "bin.update_answer",
+          "args": [true, "", ""],
+          "result": {
+            "ok": "the latest"
+          }
+        },
+        {
+          "fn": "bin.update_answer",
+          "args": [
+            false,
+            "",
+            "{\"error\":{\"message\":\"belongs to Homebrew\",\"hint\":\"brew upgrade herdr-core\"}}"
+          ],
+          "result": {
+            "err": "belongs to Homebrew (brew upgrade herdr-core)"
+          }
+        },
+        {
+          "fn": "bin.update_answer",
+          "args": [false, "", "{\"error\":{\"message\":\"no release 9.9.9\"}}"],
+          "result": {
+            "err": "no release 9.9.9"
+          }
+        },
+        {
+          "fn": "bin.update_answer",
+          "args": [false, "", "  curl: (6) Could not resolve host\n"],
+          "result": {
+            "err": "curl: (6) Could not resolve host"
+          }
+        }
+      ]
+    },
+    {
+      "name": "accepts a core of Roamgate's generation, recent enough, with every method",
+      "group": ["hello"],
+      "calls": [
+        {
+          "fn": "hello.check_against",
+          "args": [
+            {
+              "generation": 1,
+              "version": "0.1.23",
+              "methods": [
+                "terminal.run",
+                "terminal.list",
+                "terminal.kill",
+                "terminal.label",
+                "terminal.attach",
+                "terminal.keep",
+                "doc.get",
+                "doc.set",
+                "events.subscribe"
+              ]
+            },
+            "0.1.23"
+          ],
+          "result": {
+            "ok": null
+          }
+        },
+        {
+          "fn": "hello.check_against",
+          "args": [
+            {
+              "generation": 1,
+              "version": "9.9.9",
+              "methods": [
+                "terminal.run",
+                "terminal.list",
+                "terminal.kill",
+                "terminal.label",
+                "terminal.attach",
+                "terminal.keep",
+                "doc.get",
+                "doc.set",
+                "events.subscribe",
+                "server.status"
+              ]
+            },
+            "0.1.23"
+          ],
+          "result": {
+            "ok": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "refuses an older core or an older generation",
+      "group": ["hello"],
+      "calls": [
+        {
+          "fn": "hello.check_against",
+          "args": [
+            {
+              "generation": 1,
+              "version": "0.1.18",
+              "methods": [
+                "terminal.run",
+                "terminal.list",
+                "terminal.kill",
+                "terminal.label",
+                "terminal.attach",
+                "terminal.keep",
+                "doc.get",
+                "doc.set",
+                "events.subscribe"
+              ]
+            },
+            "0.1.23"
+          ],
+          "result": {
+            "err": {
+              "too_old": {
+                "have": "0.1.18",
+                "need": "0.1.23"
+              }
+            }
+          }
+        },
+        {
+          "fn": "hello.check_against",
+          "args": [
+            {
+              "generation": 1,
+              "version": "0.1.23-rc.1",
+              "methods": [
+                "terminal.run",
+                "terminal.list",
+                "terminal.kill",
+                "terminal.label",
+                "terminal.attach",
+                "terminal.keep",
+                "doc.get",
+                "doc.set",
+                "events.subscribe"
+              ]
+            },
+            "0.1.23"
+          ],
+          "result": {
+            "err": {
+              "too_old": {
+                "have": "0.1.23-rc.1",
+                "need": "0.1.23"
+              }
+            }
+          }
+        },
+        {
+          "fn": "hello.check_against",
+          "args": [
+            {
+              "generation": 0,
+              "version": "9.9.9",
+              "methods": [
+                "terminal.run",
+                "terminal.list",
+                "terminal.kill",
+                "terminal.label",
+                "terminal.attach",
+                "terminal.keep",
+                "doc.get",
+                "doc.set",
+                "events.subscribe"
+              ]
+            },
+            "0.1.23"
+          ],
+          "result": {
+            "err": {
+              "too_old": {
+                "have": "9.9.9",
+                "need": "0.1.23"
+              }
+            }
+          }
+        },
+        {
+          "fn": "hello.check_against",
+          "args": [{}, "0.1.23"],
+          "result": {
+            "err": {
+              "too_old": {
+                "have": "0.0.0",
+                "need": "0.1.23"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "asks for a Roamgate update on a newer generation",
+      "group": ["hello"],
+      "calls": [
+        {
+          "fn": "hello.check_against",
+          "args": [
+            {
+              "generation": 2,
+              "version": "0.0.1",
+              "methods": []
+            },
+            "0.1.23"
+          ],
+          "result": {
+            "err": {
+              "newer": 2
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "names the methods a core lacks",
+      "group": ["hello"],
+      "calls": [
+        {
+          "fn": "hello.check_against",
+          "args": [
+            {
+              "generation": 1,
+              "version": "9.9.9",
+              "methods": ["terminal.run", "doc.get"]
+            },
+            "0.1.23"
+          ],
+          "result": {
+            "err": {
+              "missing": [
+                "terminal.list",
+                "terminal.kill",
+                "terminal.label",
+                "terminal.attach",
+                "terminal.keep",
+                "doc.set",
+                "events.subscribe"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "leaves a recent core alone, whoever installed it",
+      "group": ["updating", "plan"],
+      "calls": [
+        {
+          "fn": "update.plan",
+          "args": ["hc 0.1.23", null, "0.1.23"],
+          "result": "ready"
+        },
+        {
+          "fn": "update.plan",
+          "args": ["0.2.0", "homebrew", "0.1.23"],
+          "result": "ready"
+        }
+      ]
+    },
+    {
+      "name": "updates a replaceable core to at least the minimum, never past what it asks",
+      "group": ["updating", "plan"],
+      "calls": [
+        {
+          "fn": "update.plan",
+          "args": ["hc 0.1.18", null, "0.1.23"],
+          "result": {
+            "update": "0.1.23"
+          }
+        },
+        {
+          "fn": "update.plan",
+          "args": ["0.1.5", null, "0.1.23"],
+          "result": {
+            "update": "0.1.23"
+          }
+        }
+      ]
+    },
+    {
+      "name": "lets a core too old for --version take its own latest",
+      "group": ["updating", "plan"],
+      "calls": [
+        {
+          "fn": "update.plan",
+          "args": ["0.1.4", null, "0.1.23"],
+          "result": {
+            "update": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "never updates a core a package manager owns",
+      "group": ["updating", "plan"],
+      "calls": [
+        {
+          "fn": "update.plan",
+          "args": ["0.1.18", "homebrew", "0.1.23"],
+          "result": {
+            "owned": "homebrew"
+          }
+        },
+        {
+          "fn": "update.plan",
+          "args": ["0.1.18", "system package manager", "0.1.23"],
+          "result": {
+            "owned": "system package manager"
+          }
+        }
+      ]
+    },
+    {
+      "name": "after a Roamgate update, takes the latest release of its generation only",
+      "group": ["updating", "after an update"],
+      "calls": [
+        {
+          "fn": "update.after_update_target",
+          "args": [
+            "0.1.18",
+            {
+              "version": "0.1.30",
+              "generation": 1
+            },
+            1,
+            "0.1.23"
+          ],
+          "result": "0.1.30"
+        },
+        {
+          "fn": "update.after_update_target",
+          "args": [
+            "0.1.18",
+            {
+              "version": "0.2.0",
+              "generation": 2
+            },
+            1,
+            "0.1.23"
+          ],
+          "result": "0.1.23"
+        },
+        {
+          "fn": "update.after_update_target",
+          "args": [
+            "0.1.18",
+            {
+              "version": "0.1.30"
+            },
+            1,
+            "0.1.23"
+          ],
+          "result": "0.1.23"
+        },
+        {
+          "fn": "update.after_update_target",
+          "args": ["0.1.18", null, 1, "0.1.23"],
+          "result": "0.1.23"
+        },
+        {
+          "fn": "update.after_update_target",
+          "args": [
+            "0.1.40",
+            {
+              "version": "0.1.30",
+              "generation": 1
+            },
+            1,
+            "0.1.23"
+          ],
+          "result": "0.1.23"
+        },
+        {
+          "fn": "update.after_update_target",
+          "args": [
+            "0.1.4",
+            {
+              "version": "0.1.30",
+              "generation": 1
+            },
+            1,
+            "0.1.23"
+          ],
+          "result": null
+        }
+      ]
+    }
+  ]
+}

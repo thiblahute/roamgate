@@ -24,6 +24,7 @@ roamgate-archive = { path = "../roamgate-archive" }
 roamgate-base = { path = "../roamgate-base" }
 roamgate-channel = { path = "../roamgate-channel" }
 roamgate-connections = { path = "../roamgate-connections" }
+roamgate-core = { path = "../roamgate-core" }
 roamgate-exec = { path = "../roamgate-exec" }
 roamgate-herdr = { path = "../roamgate-herdr" }
 roamgate-history = { path = "../roamgate-history" }

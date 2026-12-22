@@ -26,6 +26,7 @@
 //! | [`swr`] | `SwrCache`: single flight, TTL per entry, LRU, budget | mr-cache core, review/memo |
 //! | [`local_socket`] | Unix sockets at a path on every platform, Windows named pipes | Bun's `unix:` listeners, node:net pipes |
 //! | [`unix_socket`] | Unix sockets at paths past `SUN_LEN` | Bun's long socket paths |
+//! | [`version`] | release versions in semver order | the updater's compareVersion |
 
 pub mod assets;
 pub mod clock;
@@ -55,3 +56,4 @@ pub mod sqlite;
 pub mod stale_temp;
 pub mod swr;
 pub mod unix_socket;
+pub mod version;

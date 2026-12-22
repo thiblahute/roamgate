@@ -1,0 +1,273 @@
+{
+  "description": "herdr-core's framed mode as Roamgate speaks it: frames ([channel u32 LE][kind u8][len u32 LE][payload], at most 16 MiB; bytes in hex), their sizes and leader bit, the credit a stream's reader gives back (a CREDIT once a quarter of the window is consumed; `flush` what is left), and JSON lines out of a stream's frames. Read by cargo test in crates/roamgate-core (core_frames_vectors).",
+  "modules": {
+    "frame": "crates/roamgate-core/src/frame.rs"
+  },
+  "cases": [
+    {
+      "name": "encodes a JSON-RPC message on channel 0 and a credit",
+      "group": [
+        "frames"
+      ],
+      "calls": [
+        {
+          "fn": "frame.encode",
+          "args": [
+            0,
+            0,
+            "7b226a736f6e727063223a22322e30222c226964223a312c22726573756c74223a7b7d7d"
+          ],
+          "result": "0000000000240000007b226a736f6e727063223a22322e30222c226964223a312c22726573756c74223a7b7d7d"
+        },
+        {
+          "fn": "frame.encode",
+          "args": [
+            5,
+            1,
+            "00000100"
+          ],
+          "result": "05000000010400000000000100"
+        },
+        {
+          "fn": "frame.encode",
+          "args": [
+            3,
+            2,
+            ""
+          ],
+          "result": "030000000200000000"
+        }
+      ]
+    },
+    {
+      "name": "decodes frames whatever the splits",
+      "group": [
+        "frames"
+      ],
+      "calls": [
+        {
+          "fn": "frame.decode",
+          "args": [
+            [
+              "0000000000240000007b226a736f6e727063223a22322e30222c226964223a312c22726573756c74223a7b7d7d0700000000020000006869"
+            ]
+          ],
+          "result": [
+            {
+              "channel": 0,
+              "kind": 0,
+              "payload": "7b226a736f6e727063223a22322e30222c226964223a312c22726573756c74223a7b7d7d"
+            },
+            {
+              "channel": 7,
+              "kind": 0,
+              "payload": "6869"
+            }
+          ]
+        },
+        {
+          "fn": "frame.decode",
+          "args": [
+            [
+              "000000",
+              "0000240000007b",
+              "226a736f6e727063223a22322e30222c226964223a312c22726573756c74223a7b7d7d0700000000",
+              "020000006869"
+            ]
+          ],
+          "result": [
+            {
+              "channel": 0,
+              "kind": 0,
+              "payload": "7b226a736f6e727063223a22322e30222c226964223a312c22726573756c74223a7b7d7d"
+            },
+            {
+              "channel": 7,
+              "kind": 0,
+              "payload": "6869"
+            }
+          ]
+        },
+        {
+          "fn": "frame.decode",
+          "args": [
+            [
+              "0000000000240000007b226a736f6e"
+            ]
+          ],
+          "result": []
+        }
+      ]
+    },
+    {
+      "name": "refuses a payload over 16 MiB",
+      "group": [
+        "frames"
+      ],
+      "calls": [
+        {
+          "fn": "frame.decode",
+          "args": [
+            [
+              "010000000001000001"
+            ]
+          ],
+          "throws": "a frame of 16777217 bytes, over 16 MiB"
+        },
+        {
+          "fn": "frame.decode",
+          "args": [
+            [
+              "010000000000000001"
+            ]
+          ],
+          "result": []
+        }
+      ]
+    },
+    {
+      "name": "reads sizes and the leader bit",
+      "group": [
+        "frames"
+      ],
+      "calls": [
+        {
+          "fn": "frame.size",
+          "args": [
+            3,
+            "78002800"
+          ],
+          "result": [
+            120,
+            40
+          ]
+        },
+        {
+          "fn": "frame.size_control",
+          "args": [
+            "5000180001"
+          ],
+          "result": [
+            80,
+            24,
+            true
+          ]
+        },
+        {
+          "fn": "frame.size_control",
+          "args": [
+            "5000180002"
+          ],
+          "result": [
+            80,
+            24,
+            false
+          ]
+        },
+        {
+          "fn": "frame.size_control",
+          "args": [
+            "50001800"
+          ],
+          "result": null
+        }
+      ]
+    },
+    {
+      "name": "credits back once a quarter of the window is consumed",
+      "group": [
+        "credit"
+      ],
+      "calls": [
+        {
+          "fn": "frame.credit",
+          "args": [
+            262144,
+            [
+              10000,
+              60000,
+              1000
+            ]
+          ],
+          "result": {
+            "sent": [
+              null,
+              70000,
+              null
+            ],
+            "flush": 1000
+          }
+        },
+        {
+          "fn": "frame.credit",
+          "args": [
+            262144,
+            [
+              65536
+            ]
+          ],
+          "result": {
+            "sent": [
+              65536
+            ],
+            "flush": null
+          }
+        },
+        {
+          "fn": "frame.credit",
+          "args": [
+            1048576,
+            [
+              100000,
+              100000,
+              100000
+            ]
+          ],
+          "result": {
+            "sent": [
+              null,
+              null,
+              300000
+            ],
+            "flush": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "splits a stream into JSON lines across frame boundaries",
+      "group": [
+        "lines"
+      ],
+      "calls": [
+        {
+          "fn": "frame.lines",
+          "args": [
+            [
+              "{\"a\":1}\n{\"b\"",
+              ":2}\n\n",
+              "x\n",
+              "{\"c\":"
+            ]
+          ],
+          "result": [
+            [
+              {
+                "a": 1
+              }
+            ],
+            [
+              {
+                "b": 2
+              }
+            ],
+            [
+              null
+            ],
+            []
+          ]
+        }
+      ]
+    }
+  ]
+}

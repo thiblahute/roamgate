@@ -1,13 +1,15 @@
 //! `roamgate doctor` (cli/doctor.ts): checks the installation (service
 //! config, credentials, TLS certificate, user service, listener, network
-//! exposure, local Herdr, saved connections, Web Push, the session archive
-//! and updates) and reports problems with fixes. Exits 1 when a check fails.
+//! exposure, local Herdr, herdr-core, saved connections, Web Push, the
+//! session archive and updates) and reports problems with fixes. Exits 1
+//! when a check fails.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use roamgate_base::env::roamgate_env;
 use roamgate_connections::profile_service::{ProbeResult, test_connection_sockets};
+use roamgate_core::{bin as core_bin, update as core_update};
 use roamgate_exec::process::ProcessRunner;
 use roamgate_exec::service::resolve_service_platform;
 use roamgate_herdr::service::{HerdrServiceDeps, herdr_service_status};
@@ -115,6 +117,9 @@ pub type PortInUse = Box<dyn Fn(&str, u16) -> bool>;
 /// The managed Herdr service: installed, running.
 pub type HerdrService = Box<dyn Fn(&CliContext) -> Result<(bool, bool), String>>;
 
+/// The herdr-core check.
+pub type CoreCheck = Box<dyn for<'a> Fn(&'a CliContext) -> LocalFuture<'a, Check>>;
+
 /// The session archive's check at a time (epoch ms).
 pub type ArchiveCheck = Box<dyn Fn(&CliContext, i64) -> Check>;
 
@@ -131,6 +136,8 @@ pub struct DoctorDeps {
     pub now: Box<dyn Fn() -> i64>,
     /// The session archive's check at a time.
     pub archive: ArchiveCheck,
+    /// herdr-core on this machine.
+    pub core: CoreCheck,
 }
 
 impl Default for DoctorDeps {
@@ -166,6 +173,7 @@ impl Default for DoctorDeps {
                     .map_or(0, |elapsed| elapsed.as_millis() as i64)
             }),
             archive: Box::new(archive_check),
+            core: Box::new(|context| Box::pin(core_check(context))),
         }
     }
 }
@@ -219,6 +227,58 @@ pub fn archive_check(context: &CliContext, _now: i64) -> Check {
             "health is checked by `roamgate archive health`",
         )
         .hint("Run `roamgate archive health`."),
+    }
+}
+
+/// herdr-core on this machine, found as the Herdr app finds it: where,
+/// which version, who installed it, and whether it is recent enough for
+/// Roamgate. Roamgate does not run it yet: no core is a skip.
+pub async fn core_check(context: &CliContext) -> Check {
+    let runtime = &context.runtime;
+    let runner = ProcessRunner::system();
+    let places = core_bin::Places::from_env(runtime.env.as_ref(), &runtime.home, None);
+    let Some(bin) = core_bin::find(&runner, &places).await else {
+        return Check::new(
+            "herdr-core",
+            Status::Skip,
+            "not installed; Roamgate does not use it yet",
+        );
+    };
+    let Some(line) = core_bin::version(&runner, &bin).await else {
+        return Check::new(
+            "herdr-core",
+            Status::Warn,
+            format!("{} does not run", context.display_path(&bin)),
+        );
+    };
+    core_report(
+        &context.display_path(&bin),
+        core_bin::bare_version(&line),
+        core_bin::installed_by(&bin),
+        roamgate_core::hello::core_min(),
+    )
+}
+
+/// [`core_check`]'s verdict on a core at `path`.
+pub fn core_report(path: &str, have: &str, owner: Option<&str>, min: &str) -> Check {
+    let mut detail = format!("hc {have} at {path}");
+    if let Some(by) = owner {
+        detail.push_str(&format!(", installed by {by}"));
+    }
+    match core_update::plan(have, owner, min) {
+        core_update::Plan::Ready => Check::new("herdr-core", Status::Ok, detail),
+        plan => {
+            let hint = match plan {
+                core_update::Plan::Owned { by } => core_update::owner_hint(&by),
+                _ => format!("Run `hc update --version {min}`."),
+            };
+            Check::new(
+                "herdr-core",
+                Status::Warn,
+                format!("{detail}; Roamgate needs {min} or newer"),
+            )
+            .hint(hint)
+        }
     }
 }
 
@@ -751,9 +811,10 @@ pub async fn run_doctor_checks(
             None => None,
         }
     };
-    let (listener, herdr, update) = tokio::join!(
+    let (listener, herdr, core, update) = tokio::join!(
         listener,
         herdr_check(context, &setup, deps),
+        (deps.core)(context),
         update_check(context, Some(&setup), offline, deps)
     );
     checks.extend(listener);
@@ -761,6 +822,7 @@ pub async fn run_doctor_checks(
         checks.push(network_check(access, deps));
     }
     checks.push(herdr);
+    checks.push(core);
     checks.push(connections_check(context, &setup));
     checks.push(push_check(context, &setup));
     checks.push((deps.archive)(context, (deps.now)()));

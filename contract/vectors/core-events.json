@@ -1,0 +1,1366 @@
+{
+  "description": "herdr-core's event stream folded into a snapshot, as herdr-app's EventLines does (schema/README.md, Events): `events.fold` takes events.subscribe's answer, the subscription's label filter and the messages that followed, and gives what each message changed (null: not a notification), the snapshot's seq and its terminals (address, state, labels, title, turn, keep, cols, rows, reason, exit_code, pid, the foreground's name and the root status's state, status_ms). Read by cargo test in crates/roamgate-core (core_events_vectors).",
+  "modules": {
+    "events": "crates/roamgate-core/src/events.rs"
+  },
+  "cases": [
+    {
+      "name": "drops events at or below the snapshot's seq",
+      "group": [
+        "events"
+      ],
+      "calls": [
+        {
+          "fn": "events.fold",
+          "args": [
+            {
+              "seq": 10,
+              "terminals": [
+                {
+                  "address": "t1",
+                  "argv": [
+                    "sh"
+                  ],
+                  "cwd": "/home/me",
+                  "state": "live",
+                  "created_ms": 1,
+                  "screen": "",
+                  "cols": 80,
+                  "rows": 24,
+                  "labels": {},
+                  "pid": 100,
+                  "turn": 0,
+                  "title": "",
+                  "keep": false
+                },
+                {
+                  "address": "t2",
+                  "argv": [
+                    "sh"
+                  ],
+                  "cwd": "/home/me",
+                  "state": "live",
+                  "created_ms": 1,
+                  "screen": "",
+                  "cols": 80,
+                  "rows": 24,
+                  "labels": {},
+                  "pid": 100,
+                  "turn": 0,
+                  "title": "",
+                  "keep": false
+                }
+              ]
+            },
+            {},
+            [
+              {
+                "jsonrpc": "2.0",
+                "method": "event",
+                "params": {
+                  "seq": 9,
+                  "type": "title",
+                  "data": {
+                    "title": "old"
+                  },
+                  "terminal": "t1"
+                }
+              },
+              {
+                "jsonrpc": "2.0",
+                "method": "event",
+                "params": {
+                  "seq": 10,
+                  "type": "title",
+                  "data": {
+                    "title": "same"
+                  },
+                  "terminal": "t1"
+                }
+              },
+              {
+                "jsonrpc": "2.0",
+                "method": "event",
+                "params": {
+                  "seq": 11,
+                  "type": "title",
+                  "data": {
+                    "title": "new"
+                  },
+                  "terminal": "t1"
+                }
+              }
+            ]
+          ],
+          "result": {
+            "applied": [
+              {
+                "terminals": false,
+                "docs": false,
+                "resynced": false,
+                "doc_names": []
+              },
+              {
+                "terminals": false,
+                "docs": false,
+                "resynced": false,
+                "doc_names": []
+              },
+              {
+                "terminals": true,
+                "docs": false,
+                "resynced": false,
+                "doc_names": []
+              }
+            ],
+            "seq": 11,
+            "terminals": [
+              {
+                "address": "t1",
+                "state": "live",
+                "labels": {},
+                "title": "new",
+                "turn": 0,
+                "keep": false,
+                "cols": 80,
+                "rows": 24,
+                "reason": null,
+                "exit_code": null,
+                "pid": 100,
+                "foreground": null,
+                "status": null,
+                "status_ms": null
+              },
+              {
+                "address": "t2",
+                "state": "live",
+                "labels": {},
+                "title": "",
+                "turn": 0,
+                "keep": false,
+                "cols": 80,
+                "rows": 24,
+                "reason": null,
+                "exit_code": null,
+                "pid": 100,
+                "foreground": null,
+                "status": null,
+                "status_ms": null
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "adds created terminals, replaces restarted ones and drops removed ones",
+      "group": [
+        "events"
+      ],
+      "calls": [
+        {
+          "fn": "events.fold",
+          "args": [
+            {
+              "seq": 10,
+              "terminals": [
+                {
+                  "address": "t1",
+                  "argv": [
+                    "sh"
+                  ],
+                  "cwd": "/home/me",
+                  "state": "live",
+                  "created_ms": 1,
+                  "screen": "",
+                  "cols": 80,
+                  "rows": 24,
+                  "labels": {},
+                  "pid": 100,
+                  "turn": 0,
+                  "title": "",
+                  "keep": false
+                },
+                {
+                  "address": "t2",
+                  "argv": [
+                    "sh"
+                  ],
+                  "cwd": "/home/me",
+                  "state": "live",
+                  "created_ms": 1,
+                  "screen": "",
+                  "cols": 80,
+                  "rows": 24,
+                  "labels": {},
+                  "pid": 100,
+                  "turn": 0,
+                  "title": "",
+                  "keep": false
+                }
+              ]
+            },
+            {},
+            [
+              {
+                "jsonrpc": "2.0",
+                "method": "event",
+                "params": {
+                  "seq": 11,
+                  "type": "created",
+                  "data": {
+                    "address": "t3",
+                    "argv": [
+                      "sh"
+                    ],
+                    "cwd": "/home/me",
+                    "state": "live",
+                    "created_ms": 1,
+                    "screen": "",
+                    "cols": 80,
+                    "rows": 24,
+                    "labels": {},
+                    "pid": 300,
+                    "turn": 0,
+                    "title": "",
+                    "keep": false
+                  },
+                  "terminal": "t3"
+                }
+              },
+              {
+                "jsonrpc": "2.0",
+                "method": "event",
+                "params": {
+                  "seq": 12,
+                  "type": "restarted",
+                  "data": {
+                    "address": "t1",
+                    "argv": [
+                      "sh"
+                    ],
+                    "cwd": "/home/me",
+                    "state": "live",
+                    "created_ms": 1,
+                    "screen": "",
+                    "cols": 80,
+                    "rows": 24,
+                    "labels": {},
+                    "pid": 101,
+                    "turn": 0,
+                    "title": "",
+                    "keep": false
+                  },
+                  "terminal": "t1"
+                }
+              },
+              {
+                "jsonrpc": "2.0",
+                "method": "event",
+                "params": {
+                  "seq": 13,
+                  "type": "removed",
+                  "data": {},
+                  "terminal": "t2"
+                }
+              },
+              {
+                "jsonrpc": "2.0",
+                "method": "event",
+                "params": {
+                  "seq": 14,
+                  "type": "removed",
+                  "data": {},
+                  "terminal": "t9"
+                }
+              }
+            ]
+          ],
+          "result": {
+            "applied": [
+              {
+                "terminals": true,
+                "docs": false,
+                "resynced": false,
+                "doc_names": []
+              },
+              {
+                "terminals": true,
+                "docs": false,
+                "resynced": false,
+                "doc_names": []
+              },
+              {
+                "terminals": true,
+                "docs": false,
+                "resynced": false,
+                "doc_names": []
+              },
+              {
+                "terminals": false,
+                "docs": false,
+                "resynced": false,
+                "doc_names": []
+              }
+            ],
+            "seq": 14,
+            "terminals": [
+              {
+                "address": "t1",
+                "state": "live",
+                "labels": {},
+                "title": "",
+                "turn": 0,
+                "keep": false,
+                "cols": 80,
+                "rows": 24,
+                "reason": null,
+                "exit_code": null,
+                "pid": 101,
+                "foreground": null,
+                "status": null,
+                "status_ms": null
+              },
+              {
+                "address": "t3",
+                "state": "live",
+                "labels": {},
+                "title": "",
+                "turn": 0,
+                "keep": false,
+                "cols": 80,
+                "rows": 24,
+                "reason": null,
+                "exit_code": null,
+                "pid": 300,
+                "foreground": null,
+                "status": null,
+                "status_ms": null
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "keeps a lost kept terminal live without its pid and foreground",
+      "group": [
+        "events"
+      ],
+      "calls": [
+        {
+          "fn": "events.fold",
+          "args": [
+            {
+              "seq": 1,
+              "terminals": [
+                {
+                  "address": "t1",
+                  "argv": [
+                    "sh"
+                  ],
+                  "cwd": "/home/me",
+                  "state": "live",
+                  "created_ms": 1,
+                  "screen": "",
+                  "cols": 80,
+                  "rows": 24,
+                  "labels": {},
+                  "pid": 100,
+                  "turn": 0,
+                  "title": "",
+                  "keep": true,
+                  "foreground": {
+                    "pid": 200,
+                    "name": "vim",
+                    "argv": [
+                      "vim"
+                    ],
+                    "cwd": "/home/me"
+                  }
+                }
+              ]
+            },
+            {},
+            [
+              {
+                "jsonrpc": "2.0",
+                "method": "event",
+                "params": {
+                  "seq": 2,
+                  "type": "lost",
+                  "data": {
+                    "reason": "signaled",
+                    "exit_code": null,
+                    "signal": 9,
+                    "finished_ms": null
+                  },
+                  "terminal": "t1"
+                }
+              }
+            ]
+          ],
+          "result": {
+            "applied": [
+              {
+                "terminals": true,
+                "docs": false,
+                "resynced": false,
+                "doc_names": []
+              }
+            ],
+            "seq": 2,
+            "terminals": [
+              {
+                "address": "t1",
+                "state": "live",
+                "labels": {},
+                "title": "",
+                "turn": 0,
+                "keep": true,
+                "cols": 80,
+                "rows": 24,
+                "reason": "signaled",
+                "exit_code": null,
+                "pid": null,
+                "foreground": null,
+                "status": null,
+                "status_ms": null
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "finishes a terminal",
+      "group": [
+        "events"
+      ],
+      "calls": [
+        {
+          "fn": "events.fold",
+          "args": [
+            {
+              "seq": 1,
+              "terminals": [
+                {
+                  "address": "t1",
+                  "argv": [
+                    "sh"
+                  ],
+                  "cwd": "/home/me",
+                  "state": "live",
+                  "created_ms": 1,
+                  "screen": "",
+                  "cols": 80,
+                  "rows": 24,
+                  "labels": {},
+                  "pid": 100,
+                  "turn": 0,
+                  "title": "",
+                  "keep": false,
+                  "foreground": {
+                    "pid": 200,
+                    "name": "vim",
+                    "argv": [
+                      "vim"
+                    ],
+                    "cwd": "/home/me"
+                  }
+                }
+              ]
+            },
+            {},
+            [
+              {
+                "jsonrpc": "2.0",
+                "method": "event",
+                "params": {
+                  "seq": 2,
+                  "type": "finished",
+                  "data": {
+                    "reason": "exited",
+                    "exit_code": 0,
+                    "signal": null,
+                    "finished_ms": 5
+                  },
+                  "terminal": "t1"
+                }
+              }
+            ]
+          ],
+          "result": {
+            "applied": [
+              {
+                "terminals": true,
+                "docs": false,
+                "resynced": false,
+                "doc_names": []
+              }
+            ],
+            "seq": 2,
+            "terminals": [
+              {
+                "address": "t1",
+                "state": "finished",
+                "labels": {},
+                "title": "",
+                "turn": 0,
+                "keep": false,
+                "cols": 80,
+                "rows": 24,
+                "reason": "exited",
+                "exit_code": 0,
+                "pid": 100,
+                "foreground": null,
+                "status": null,
+                "status_ms": null
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "replaces the status fields present and keeps a time an older core omits",
+      "group": [
+        "events"
+      ],
+      "calls": [
+        {
+          "fn": "events.fold",
+          "args": [
+            {
+              "seq": 1,
+              "terminals": [
+                {
+                  "address": "t1",
+                  "argv": [
+                    "sh"
+                  ],
+                  "cwd": "/home/me",
+                  "state": "live",
+                  "created_ms": 1,
+                  "screen": "",
+                  "cols": 80,
+                  "rows": 24,
+                  "labels": {},
+                  "pid": 100,
+                  "turn": 0,
+                  "title": "",
+                  "keep": false
+                }
+              ]
+            },
+            {},
+            [
+              {
+                "jsonrpc": "2.0",
+                "method": "event",
+                "params": {
+                  "seq": 2,
+                  "type": "status",
+                  "data": {
+                    "status": {
+                      "state": "working"
+                    },
+                    "records": {},
+                    "reported": true,
+                    "status_ms": 1000
+                  },
+                  "terminal": "t1"
+                }
+              },
+              {
+                "jsonrpc": "2.0",
+                "method": "event",
+                "params": {
+                  "seq": 3,
+                  "type": "status",
+                  "data": {
+                    "status": {
+                      "state": "done"
+                    },
+                    "records": {},
+                    "reported": true
+                  },
+                  "terminal": "t1"
+                }
+              },
+              {
+                "jsonrpc": "2.0",
+                "method": "event",
+                "params": {
+                  "seq": 4,
+                  "type": "turn",
+                  "data": {
+                    "turn": 1,
+                    "state": "done"
+                  },
+                  "terminal": "t1"
+                }
+              }
+            ]
+          ],
+          "result": {
+            "applied": [
+              {
+                "terminals": true,
+                "docs": false,
+                "resynced": false,
+                "doc_names": []
+              },
+              {
+                "terminals": true,
+                "docs": false,
+                "resynced": false,
+                "doc_names": []
+              },
+              {
+                "terminals": true,
+                "docs": false,
+                "resynced": false,
+                "doc_names": []
+              }
+            ],
+            "seq": 4,
+            "terminals": [
+              {
+                "address": "t1",
+                "state": "live",
+                "labels": {},
+                "title": "",
+                "turn": 1,
+                "keep": false,
+                "cols": 80,
+                "rows": 24,
+                "reason": null,
+                "exit_code": null,
+                "pid": 100,
+                "foreground": null,
+                "status": "done",
+                "status_ms": 1000
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "sets keep, size, title and what runs in the foreground",
+      "group": [
+        "events"
+      ],
+      "calls": [
+        {
+          "fn": "events.fold",
+          "args": [
+            {
+              "seq": 1,
+              "terminals": [
+                {
+                  "address": "t1",
+                  "argv": [
+                    "sh"
+                  ],
+                  "cwd": "/home/me",
+                  "state": "live",
+                  "created_ms": 1,
+                  "screen": "",
+                  "cols": 80,
+                  "rows": 24,
+                  "labels": {},
+                  "pid": 100,
+                  "turn": 0,
+                  "title": "",
+                  "keep": false
+                }
+              ]
+            },
+            {},
+            [
+              {
+                "jsonrpc": "2.0",
+                "method": "event",
+                "params": {
+                  "seq": 2,
+                  "type": "keep",
+                  "data": {
+                    "keep": true
+                  },
+                  "terminal": "t1"
+                }
+              },
+              {
+                "jsonrpc": "2.0",
+                "method": "event",
+                "params": {
+                  "seq": 3,
+                  "type": "size",
+                  "data": {
+                    "cols": 120,
+                    "rows": 40
+                  },
+                  "terminal": "t1"
+                }
+              },
+              {
+                "jsonrpc": "2.0",
+                "method": "event",
+                "params": {
+                  "seq": 4,
+                  "type": "foreground",
+                  "data": {
+                    "pid": 200,
+                    "name": "vim",
+                    "argv": [
+                      "vim"
+                    ],
+                    "cwd": "/home/me"
+                  },
+                  "terminal": "t1"
+                }
+              },
+              {
+                "jsonrpc": "2.0",
+                "method": "event",
+                "params": {
+                  "seq": 5,
+                  "type": "foreground",
+                  "data": null,
+                  "terminal": "t1"
+                }
+              }
+            ]
+          ],
+          "result": {
+            "applied": [
+              {
+                "terminals": true,
+                "docs": false,
+                "resynced": false,
+                "doc_names": []
+              },
+              {
+                "terminals": true,
+                "docs": false,
+                "resynced": false,
+                "doc_names": []
+              },
+              {
+                "terminals": true,
+                "docs": false,
+                "resynced": false,
+                "doc_names": []
+              },
+              {
+                "terminals": true,
+                "docs": false,
+                "resynced": false,
+                "doc_names": []
+              }
+            ],
+            "seq": 5,
+            "terminals": [
+              {
+                "address": "t1",
+                "state": "live",
+                "labels": {},
+                "title": "",
+                "turn": 0,
+                "keep": true,
+                "cols": 120,
+                "rows": 40,
+                "reason": null,
+                "exit_code": null,
+                "pid": 100,
+                "foreground": null,
+                "status": null,
+                "status_ms": null
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "follows labels in and out of a label filter",
+      "group": [
+        "events",
+        "labels"
+      ],
+      "calls": [
+        {
+          "fn": "events.fold",
+          "args": [
+            {
+              "seq": 1,
+              "terminals": [
+                {
+                  "address": "t1",
+                  "argv": [
+                    "sh"
+                  ],
+                  "cwd": "/home/me",
+                  "state": "live",
+                  "created_ms": 1,
+                  "screen": "",
+                  "cols": 80,
+                  "rows": 24,
+                  "labels": {
+                    "herdr.space": "s1"
+                  },
+                  "pid": 100,
+                  "turn": 0,
+                  "title": "",
+                  "keep": false
+                }
+              ]
+            },
+            {
+              "herdr.space": "s1"
+            },
+            [
+              {
+                "jsonrpc": "2.0",
+                "method": "event",
+                "params": {
+                  "seq": 2,
+                  "type": "labels",
+                  "data": {
+                    "labels": {
+                      "herdr.space": "s1"
+                    },
+                    "record": {
+                      "address": "t2",
+                      "argv": [
+                        "sh"
+                      ],
+                      "cwd": "/home/me",
+                      "state": "live",
+                      "created_ms": 1,
+                      "screen": "",
+                      "cols": 80,
+                      "rows": 24,
+                      "labels": {},
+                      "pid": 100,
+                      "turn": 0,
+                      "title": "",
+                      "keep": false
+                    }
+                  },
+                  "terminal": "t2"
+                }
+              },
+              {
+                "jsonrpc": "2.0",
+                "method": "event",
+                "params": {
+                  "seq": 3,
+                  "type": "labels",
+                  "data": {
+                    "labels": {
+                      "herdr.space": "s1",
+                      "herdr.seen": "4"
+                    }
+                  },
+                  "terminal": "t1"
+                }
+              },
+              {
+                "jsonrpc": "2.0",
+                "method": "event",
+                "params": {
+                  "seq": 4,
+                  "type": "labels",
+                  "data": {
+                    "labels": {
+                      "herdr.space": "s2"
+                    }
+                  },
+                  "terminal": "t1"
+                }
+              },
+              {
+                "jsonrpc": "2.0",
+                "method": "event",
+                "params": {
+                  "seq": 5,
+                  "type": "labels",
+                  "data": {
+                    "labels": {}
+                  },
+                  "terminal": "t9"
+                }
+              }
+            ]
+          ],
+          "result": {
+            "applied": [
+              {
+                "terminals": true,
+                "docs": false,
+                "resynced": false,
+                "doc_names": []
+              },
+              {
+                "terminals": true,
+                "docs": false,
+                "resynced": false,
+                "doc_names": []
+              },
+              {
+                "terminals": true,
+                "docs": false,
+                "resynced": false,
+                "doc_names": []
+              },
+              {
+                "terminals": false,
+                "docs": false,
+                "resynced": false,
+                "doc_names": []
+              }
+            ],
+            "seq": 5,
+            "terminals": [
+              {
+                "address": "t2",
+                "state": "live",
+                "labels": {
+                  "herdr.space": "s1"
+                },
+                "title": "",
+                "turn": 0,
+                "keep": false,
+                "cols": 80,
+                "rows": 24,
+                "reason": null,
+                "exit_code": null,
+                "pid": 100,
+                "foreground": null,
+                "status": null,
+                "status_ms": null
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "takes the missed snapshot and asks for the documents again",
+      "group": [
+        "events",
+        "missed"
+      ],
+      "calls": [
+        {
+          "fn": "events.fold",
+          "args": [
+            {
+              "seq": 10,
+              "terminals": [
+                {
+                  "address": "t1",
+                  "argv": [
+                    "sh"
+                  ],
+                  "cwd": "/home/me",
+                  "state": "live",
+                  "created_ms": 1,
+                  "screen": "",
+                  "cols": 80,
+                  "rows": 24,
+                  "labels": {},
+                  "pid": 100,
+                  "turn": 0,
+                  "title": "",
+                  "keep": false
+                },
+                {
+                  "address": "t2",
+                  "argv": [
+                    "sh"
+                  ],
+                  "cwd": "/home/me",
+                  "state": "live",
+                  "created_ms": 1,
+                  "screen": "",
+                  "cols": 80,
+                  "rows": 24,
+                  "labels": {},
+                  "pid": 100,
+                  "turn": 0,
+                  "title": "",
+                  "keep": false
+                }
+              ]
+            },
+            {},
+            [
+              {
+                "jsonrpc": "2.0",
+                "method": "missed",
+                "params": {
+                  "seq": 57,
+                  "terminals": [
+                    {
+                      "address": "t5",
+                      "argv": [
+                        "sh"
+                      ],
+                      "cwd": "/home/me",
+                      "state": "live",
+                      "created_ms": 1,
+                      "screen": "",
+                      "cols": 80,
+                      "rows": 24,
+                      "labels": {},
+                      "pid": 100,
+                      "turn": 0,
+                      "title": "",
+                      "keep": false
+                    }
+                  ]
+                }
+              },
+              {
+                "jsonrpc": "2.0",
+                "method": "event",
+                "params": {
+                  "seq": 57,
+                  "type": "title",
+                  "data": {
+                    "title": "stale"
+                  },
+                  "terminal": "t5"
+                }
+              },
+              {
+                "jsonrpc": "2.0",
+                "method": "event",
+                "params": {
+                  "seq": 58,
+                  "type": "title",
+                  "data": {
+                    "title": "x"
+                  },
+                  "terminal": "t5"
+                }
+              }
+            ]
+          ],
+          "result": {
+            "applied": [
+              {
+                "terminals": true,
+                "docs": true,
+                "resynced": true,
+                "doc_names": []
+              },
+              {
+                "terminals": false,
+                "docs": false,
+                "resynced": false,
+                "doc_names": []
+              },
+              {
+                "terminals": true,
+                "docs": false,
+                "resynced": false,
+                "doc_names": []
+              }
+            ],
+            "seq": 58,
+            "terminals": [
+              {
+                "address": "t5",
+                "state": "live",
+                "labels": {},
+                "title": "x",
+                "turn": 0,
+                "keep": false,
+                "cols": 80,
+                "rows": 24,
+                "reason": null,
+                "exit_code": null,
+                "pid": 100,
+                "foreground": null,
+                "status": null,
+                "status_ms": null
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "names the documents that changed, here and on added machines",
+      "group": [
+        "events",
+        "documents"
+      ],
+      "calls": [
+        {
+          "fn": "events.fold",
+          "args": [
+            {
+              "seq": 10,
+              "terminals": [
+                {
+                  "address": "t1",
+                  "argv": [
+                    "sh"
+                  ],
+                  "cwd": "/home/me",
+                  "state": "live",
+                  "created_ms": 1,
+                  "screen": "",
+                  "cols": 80,
+                  "rows": 24,
+                  "labels": {},
+                  "pid": 100,
+                  "turn": 0,
+                  "title": "",
+                  "keep": false
+                },
+                {
+                  "address": "t2",
+                  "argv": [
+                    "sh"
+                  ],
+                  "cwd": "/home/me",
+                  "state": "live",
+                  "created_ms": 1,
+                  "screen": "",
+                  "cols": 80,
+                  "rows": 24,
+                  "labels": {},
+                  "pid": 100,
+                  "turn": 0,
+                  "title": "",
+                  "keep": false
+                }
+              ]
+            },
+            {},
+            [
+              {
+                "jsonrpc": "2.0",
+                "method": "event",
+                "params": {
+                  "seq": 11,
+                  "type": "doc",
+                  "data": {
+                    "name": "herdr-app",
+                    "version": 2
+                  }
+                }
+              },
+              {
+                "jsonrpc": "2.0",
+                "method": "event",
+                "params": {
+                  "seq": 12,
+                  "type": "doc",
+                  "data": {
+                    "name": "herdr-app",
+                    "version": 7
+                  },
+                  "machine": "rohan"
+                }
+              }
+            ]
+          ],
+          "result": {
+            "applied": [
+              {
+                "terminals": false,
+                "docs": true,
+                "resynced": false,
+                "doc_names": [
+                  "herdr-app"
+                ]
+              },
+              {
+                "terminals": false,
+                "docs": true,
+                "resynced": false,
+                "doc_names": [
+                  "herdr-app"
+                ]
+              }
+            ],
+            "seq": 12,
+            "terminals": [
+              {
+                "address": "t1",
+                "state": "live",
+                "labels": {},
+                "title": "",
+                "turn": 0,
+                "keep": false,
+                "cols": 80,
+                "rows": 24,
+                "reason": null,
+                "exit_code": null,
+                "pid": 100,
+                "foreground": null,
+                "status": null,
+                "status_ms": null
+              },
+              {
+                "address": "t2",
+                "state": "live",
+                "labels": {},
+                "title": "",
+                "turn": 0,
+                "keep": false,
+                "cols": 80,
+                "rows": 24,
+                "reason": null,
+                "exit_code": null,
+                "pid": 100,
+                "foreground": null,
+                "status": null,
+                "status_ms": null
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "lets heartbeats and unknown events by",
+      "group": [
+        "events"
+      ],
+      "calls": [
+        {
+          "fn": "events.fold",
+          "args": [
+            {
+              "seq": 10,
+              "terminals": [
+                {
+                  "address": "t1",
+                  "argv": [
+                    "sh"
+                  ],
+                  "cwd": "/home/me",
+                  "state": "live",
+                  "created_ms": 1,
+                  "screen": "",
+                  "cols": 80,
+                  "rows": 24,
+                  "labels": {},
+                  "pid": 100,
+                  "turn": 0,
+                  "title": "",
+                  "keep": false
+                },
+                {
+                  "address": "t2",
+                  "argv": [
+                    "sh"
+                  ],
+                  "cwd": "/home/me",
+                  "state": "live",
+                  "created_ms": 1,
+                  "screen": "",
+                  "cols": 80,
+                  "rows": 24,
+                  "labels": {},
+                  "pid": 100,
+                  "turn": 0,
+                  "title": "",
+                  "keep": false
+                }
+              ]
+            },
+            {},
+            [
+              {
+                "jsonrpc": "2.0",
+                "method": "heartbeat",
+                "params": {
+                  "seq": 10
+                }
+              },
+              {
+                "jsonrpc": "2.0",
+                "method": "event",
+                "params": {
+                  "seq": 11,
+                  "type": "sparkles",
+                  "data": {
+                    "x": 1
+                  },
+                  "terminal": "t1"
+                }
+              },
+              {
+                "jsonrpc": "2.0",
+                "method": "rpc.later",
+                "params": {}
+              }
+            ]
+          ],
+          "result": {
+            "applied": [
+              {
+                "terminals": false,
+                "docs": false,
+                "resynced": false,
+                "doc_names": []
+              },
+              {
+                "terminals": false,
+                "docs": false,
+                "resynced": false,
+                "doc_names": []
+              },
+              null
+            ],
+            "seq": 11,
+            "terminals": [
+              {
+                "address": "t1",
+                "state": "live",
+                "labels": {},
+                "title": "",
+                "turn": 0,
+                "keep": false,
+                "cols": 80,
+                "rows": 24,
+                "reason": null,
+                "exit_code": null,
+                "pid": 100,
+                "foreground": null,
+                "status": null,
+                "status_ms": null
+              },
+              {
+                "address": "t2",
+                "state": "live",
+                "labels": {},
+                "title": "",
+                "turn": 0,
+                "keep": false,
+                "cols": 80,
+                "rows": 24,
+                "reason": null,
+                "exit_code": null,
+                "pid": 100,
+                "foreground": null,
+                "status": null,
+                "status_ms": null
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
