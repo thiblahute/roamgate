@@ -355,8 +355,8 @@ function rowAt(row: CompanionRow): number {
 
 /**
  * The rows the list shows, for its scope, its tab and what is searched:
- * Important first (newest first), then in progress, ready to review and
- * the rest; done ones under Fait récemment.
+ * Important first (newest first), then in progress, ready to review, the
+ * board's items still to do and the rest; done ones under Fait récemment.
  */
 export function companionList(
   tasks: { open: CompanionTask[]; resolved: CompanionTask[] },
@@ -370,6 +370,7 @@ export function companionList(
   important: CompanionRow[];
   working: CompanionRow[];
   ready: CompanionRow[];
+  todo: CompanionRow[];
   suggested: CompanionRow[];
   done: CompanionRow[];
 } {
@@ -400,18 +401,23 @@ export function companionList(
     .filter(matches)
     .filter(inTab)
     .sort(newest);
+  // A board item by its state: doing is in progress, verify is to review,
+  // open is still to do; you is Important.
   const status = (row: CompanionRow) =>
-    row.kind === "task" ? row.task.status : "item";
+    row.kind === "task"
+      ? row.task.status
+      : row.item.state === "doing"
+        ? "working"
+        : row.item.state === "verify"
+          ? "review"
+          : "todo";
   const important = open.filter(rowImportant);
   const rest = open.filter((row) => !rowImportant(row));
   return {
     important,
     working: rest.filter((row) => status(row) === "working"),
-    ready: rest.filter(
-      (row) =>
-        (status(row) === "review" || status(row) === "item") &&
-        !rowSuggested(row),
-    ),
+    ready: rest.filter((row) => status(row) === "review" && !rowSuggested(row)),
+    todo: rest.filter((row) => status(row) === "todo"),
     suggested: rest.filter(rowSuggested),
     done: taskRows(tasks.resolved).filter(matches).filter(inTab).sort(newest),
   };

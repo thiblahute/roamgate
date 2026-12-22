@@ -289,6 +289,14 @@ fn each_request_says_its_sources_its_board_and_how_to_report() {
     assert!(sweep.contains("since Wednesday 10:00"));
     assert!(sweep.contains("proactive/seen.md"));
     assert!(sweep.contains(NOTHING));
+    // A dated item whose date passed is asked about, never left in
+    // you or verify without an ask.
+    for request in [&brief, &sweep] {
+        assert!(request.contains(
+            "state \"you\" with ask \"C'était fait ?\" and answers \"Fait\" and \"Reporté\""
+        ));
+        assert!(request.contains("Never move an item to \"you\" or \"verify\" without an ask"));
+    }
     let board = request(
         &Trigger::Board(vec![BoardItem {
             ask: Some("Choose the audio".into()),

@@ -30,7 +30,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import type { WorkItem } from "../../../shared/work";
+import { type WorkItem, workAskOf } from "../../../shared/work";
 import { companionCallState, subscribeCompanionCall } from "../companionCall";
 import {
   conversationState,
@@ -69,7 +69,7 @@ import {
 import { sendCompanionText } from "../companionText";
 import { formatUiDateTime } from "../uiLocale";
 import { answerHeldTool, toolState } from "../voiceRoute";
-import { useWorkBoard } from "../work";
+import { useWorkBoard, workCall } from "../work";
 import { openWork } from "../workOpen";
 import { CompanionAnswer } from "./CompanionAnswer";
 import {
@@ -77,7 +77,13 @@ import {
   loadAgentSettings,
   runProactive,
 } from "./CompanionAgentSettings";
-import { WorkAsk } from "./WorkBoard";
+import { WorkAsk, workDescriptionOf } from "./WorkBoard";
+import {
+  postWorkItemComment,
+  useWorkItemThreads,
+  WorkDescription,
+  WorkThreadList,
+} from "./WorkItemThreads";
 import "./CompanionTasks.css";
 
 /** How often the open task list looks at the server again. */
@@ -167,7 +173,7 @@ function RowState({
   language?: string;
 }) {
   if (row.kind === "item")
-    return row.item.state === "you" ? (
+    return workAskOf(row.item) ? (
       <span className="companion-row-action">{words.choose}</span>
     ) : null;
   const { task } = row;
@@ -327,9 +333,198 @@ function doing(task: CompanionTask): string {
 }
 
 /**
- * A row's detail: who wants what and what it does, when it was noticed,
- * the held call or the question to answer, the plan as a checklist, the
- * report, and a way to steer it.
+ * The box at the bottom of a task's pane: the user's words to the
+ * companion about this task, which it acts on.
+ */
+function ReplyBox({
+  label,
+  send,
+  words,
+  initial = "",
+}: {
+  label: string;
+  /** Sends the words; false puts them back in the box. */
+  send: (text: string) => Promise<boolean>;
+  words: CompanionLabels;
+  /** What it opens with (a held mail being changed); a key per task. */
+  initial?: string;
+}) {
+  const [text, setText] = useState(initial);
+  return (
+    <form
+      className="companion-task-steer"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const said = text.trim();
+        if (!said) return;
+        setText("");
+        void send(said).then((ok) => {
+          if (!ok) setText(said);
+        });
+      }}
+    >
+      <input
+        type="text"
+        value={text}
+        placeholder={label}
+        aria-label={label}
+        onChange={(event) => setText(event.target.value)}
+      />
+      <button type="submit" className="ghost" disabled={!text.trim()}>
+        <Send size={13} /> {words.send}
+      </button>
+    </form>
+  );
+}
+
+/**
+ * The buttons at the top of a pane when nothing is asked: Fait and
+ * Ignorer, or Rouvrir once it is done.
+ */
+function DoneButtons({
+  done,
+  words,
+  onDone,
+  onIgnore,
+  onReopen,
+}: {
+  done: boolean;
+  words: CompanionLabels;
+  onDone: () => void;
+  onIgnore: () => void;
+  onReopen: () => void;
+}) {
+  return (
+    <div className="companion-task-held-actions">
+      {done ? (
+        <button type="button" className="secondary-btn" onClick={onReopen}>
+          <RotateCcw size={14} aria-hidden="true" /> {words.reopen}
+        </button>
+      ) : (
+        <>
+          <button type="button" className="primary-btn" onClick={onDone}>
+            <Check size={14} aria-hidden="true" /> {words.itemDone}
+          </button>
+          <button type="button" className="secondary-btn" onClick={onIgnore}>
+            <X size={14} aria-hidden="true" /> {words.ignore}
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
+
+/**
+ * What can be done on a board item, at the top of its pane, whatever its
+ * state: its ask with its answers when it has one (For you, Verify), else
+ * Fait and Ignorer, or Rouvrir once done.
+ */
+export function CompanionItemActions({
+  item,
+  words,
+  onNote,
+}: {
+  item: WorkItem;
+  words: CompanionLabels;
+  onNote: (note: string | null) => void;
+}) {
+  const act = (method: "done" | "reopen") =>
+    workCall(method, { item: item.id }).then(
+      () => onNote(null),
+      () => onNote(words.retry),
+    );
+  if (workAskOf(item)) return <WorkAsk item={item} words={words.ask} />;
+  return (
+    <DoneButtons
+      done={item.state === "done"}
+      words={words}
+      onDone={() => void act("done")}
+      // Its owner hears why it is closed: nothing to do, not done.
+      onIgnore={() =>
+        void postWorkItemComment(item.id, words.ignored).then(
+          () => act("done"),
+          () => onNote(words.retry),
+        )
+      }
+      onReopen={() => void act("reopen")}
+    />
+  );
+}
+
+/**
+ * A board item's thread with its owner, the companion: its description
+ * (what it noticed and why), its comments, and the reply box at the
+ * bottom; then the item on its Work board.
+ */
+export function CompanionItemThread({
+  item,
+  owner,
+  words,
+  onNote,
+}: {
+  item: WorkItem;
+  owner: string;
+  words: CompanionLabels;
+  onNote: (note: string | null) => void;
+}) {
+  const api = useWorkItemThreads(item.id);
+  const description = useMemo(
+    () => workDescriptionOf(api.threads, item),
+    [api.threads, item],
+  );
+  const leave = useCallback(() => {}, []);
+  return (
+    <>
+      {description ? (
+        <WorkDescription
+          api={api}
+          item={item.id}
+          thread={description}
+          onLeave={leave}
+        />
+      ) : null}
+      <div className="work-threads chat-review companion-task-thread">
+        <WorkThreadList
+          api={api}
+          item={item.id}
+          description={description}
+          onLeave={leave}
+        />
+      </div>
+      <ReplyBox
+        label={fill(words.comment, { owner })}
+        words={words}
+        send={(text) =>
+          postWorkItemComment(item.id, text).then(
+            () => {
+              onNote(fill(words.commentSent, { owner }));
+              return true;
+            },
+            () => {
+              onNote(words.retry);
+              return false;
+            },
+          )
+        }
+      />
+      <button
+        type="button"
+        className="ghost companion-task-open"
+        onClick={() => openWork(item.id)}
+      >
+        <ClipboardList size={13} />{" "}
+        {fill(words.openOnBoard, { project: item.project })}
+      </button>
+    </>
+  );
+}
+
+/**
+ * A row's detail, as a task opens in Duet: what can be done at the top
+ * (the held call, the ask's answers, Commencer, else Fait and Ignorer, or
+ * Rouvrir), then its thread with the companion: what it noticed and why,
+ * the plan as a checklist, what it did so far (its report, a board item's
+ * comments), and a reply box at the bottom.
  */
 function Detail({
   row,
@@ -354,19 +549,19 @@ function Detail({
 }) {
   const task = row.kind === "task" ? row.task : null;
   const steps = useSteps(task);
-  const [steer, setSteer] = useState("");
   const [note, setNote] = useState<string | null>(null);
+  /** A held mail being changed: its words, put in the reply box. */
+  const [edit, setEdit] = useState<{ text: string } | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: on another row
   useEffect(() => {
-    setSteer("");
     setNote(null);
+    setEdit(null);
   }, [row.key]);
   const title = rowTitle(row);
-  const send = (text: string) => {
-    if (!text.trim()) return;
-    setSteer("");
-    void sendCompanionText(withQuote(text.trim(), `${title}: ${rowWhy(row)}`));
+  const steer = async (text: string) => {
+    void sendCompanionText(withQuote(text, `${title}: ${rowWhy(row)}`));
     setNote(fill(words.steerSent, { name }));
+    return true;
   };
   const resolve = async (resolved: boolean) => {
     if (!task) return;
@@ -384,6 +579,7 @@ function Detail({
   const noticedAt = task
     ? task.at
     : Date.parse(row.kind === "item" ? row.item.createdAt : "") || Date.now();
+  const proposed = !!task?.card?.proposed && task.status !== "done";
   return (
     <section
       className={`companion-task-detail${narrow ? " companion-task-page" : ""}`}
@@ -425,9 +621,6 @@ function Detail({
         </span>
       </div>
       <h3 className="companion-task-title">{title}</h3>
-      <p className="companion-task-doing">
-        {task ? doing(task) : row.kind === "item" ? (row.item.ask ?? "") : ""}
-      </p>
       <p className="companion-task-noticed">
         {fill(words.noticed, {
           when: formatUiDateTime(new Date(noticedAt).toISOString()),
@@ -437,28 +630,17 @@ function Detail({
         {row.kind === "item" ? ` | ${row.item.project}` : ""}
       </p>
       {row.kind === "item" ? (
-        <>
-          {row.item.state === "you" ? (
-            <WorkAsk item={row.item} words={words.ask} />
-          ) : null}
-          <button
-            type="button"
-            className="ghost companion-task-open"
-            onClick={() => openWork(row.item.id)}
-          >
-            <ClipboardList size={13} /> {row.item.project}
-          </button>
-        </>
+        <CompanionItemActions item={row.item} words={words} onNote={setNote} />
       ) : null}
-      {task ? (
+      {task?.held ? (
         <HeldCall
           task={task}
           words={words}
-          onEdit={() => setSteer(task.held ?? "")}
+          onEdit={() => setEdit({ text: task.held ?? "" })}
           onChanged={onChanged}
         />
       ) : null}
-      {task?.card?.proposed && task.status !== "done" ? (
+      {proposed ? (
         <button
           type="button"
           className="primary-btn companion-task-start"
@@ -472,6 +654,16 @@ function Detail({
           <Play size={14} aria-hidden="true" /> {words.start}
         </button>
       ) : null}
+      {task && !task.held && !proposed && task.status !== "working" ? (
+        <DoneButtons
+          done={task.status === "done"}
+          words={words}
+          onDone={() => void resolve(true)}
+          onIgnore={() => void resolve(true)}
+          onReopen={() => void resolve(false)}
+        />
+      ) : null}
+      {task ? <p className="companion-task-doing">{doing(task)}</p> : null}
       {plan.length ? (
         <>
           <h4>{fill(words.plan, { name })}</h4>
@@ -499,43 +691,23 @@ function Detail({
           />
         </details>
       ) : null}
-      {task ? (
-        <form
-          className="companion-task-steer"
-          onSubmit={(event) => {
-            event.preventDefault();
-            send(steer);
-          }}
-        >
-          <input
-            type="text"
-            value={steer}
-            placeholder={fill(words.steer, { name })}
-            aria-label={fill(words.steer, { name })}
-            onChange={(event) => setSteer(event.target.value)}
-          />
-          <button type="submit" className="ghost" disabled={!steer.trim()}>
-            <Send size={13} /> {words.send}
-          </button>
-        </form>
-      ) : null}
-      {task && task.status !== "working" ? (
-        <button
-          type="button"
-          className="ghost companion-task-resolve"
-          onClick={() => void resolve(task.status !== "done")}
-        >
-          {task.status === "done" ? (
-            <>
-              <RotateCcw size={13} /> {words.reopen}
-            </>
-          ) : (
-            <>
-              <Check size={13} /> {words.markDone}
-            </>
-          )}
-        </button>
-      ) : null}
+      {row.kind === "item" ? (
+        <CompanionItemThread
+          key={row.item.id}
+          item={row.item}
+          owner={name}
+          words={words}
+          onNote={setNote}
+        />
+      ) : (
+        <ReplyBox
+          key={edit ? `edit:${edit.text}` : row.key}
+          label={fill(words.steer, { name })}
+          words={words}
+          send={steer}
+          initial={edit?.text}
+        />
+      )}
       {note ? (
         <p className="companion-task-note" role="status">
           {note}
@@ -701,6 +873,7 @@ export function CompanionTasks({
     ...groups.important,
     ...groups.working,
     ...groups.ready,
+    ...groups.todo,
     ...groups.suggested,
     ...groups.done,
   ];
@@ -806,6 +979,7 @@ export function CompanionTasks({
         />
         <Group title={words.inProgress} rows={groups.working} {...groupProps} />
         <Group title={words.ready} rows={groups.ready} {...groupProps} />
+        <Group title={words.todo} rows={groups.todo} {...groupProps} />
         <Group
           title={words.suggested}
           rows={groups.suggested}
