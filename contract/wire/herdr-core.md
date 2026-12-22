@@ -76,3 +76,41 @@ with each core process.
 `doc.get {name, on?}` reads a document and its version (0: never written);
 `doc.set {name, value, version, on?}` writes only at that version and
 answers the new one, a stale write failing with kind `conflict`.
+
+## The layout document
+
+A machine's spaces, tabs and panes are its core's `herdr-app` document, in
+the Herdr app's format, so the app, Herdr Mobile and Roamgate show and edit
+the same layout: `{spaces: [{id, name, folder, tabs: [{id, name, root}]}]}`,
+where `root` is a node: `{id, kind: "row" | "column", children}`,
+`{id, kind: "stack", children, active}` or a pane
+`{id, kind: "block", content: {terminal}}`, each with an optional `size`
+(`{px}` or `{weight}`) and floating panes in `floating`. A document never
+written reads as no spaces; a tab without a root has an empty row. Fields
+and kinds Roamgate does not know are kept as written. New ids are a prefix
+(`s`, `t`, `p`, `n`) and 32 hex digits.
+
+Edits follow the app's rules: splitting a pane in the axis of its container
+adds the new pane after it, otherwise wraps both in a new container; removing
+a pane drops a container left with one child for that child (keeping the
+container's size), and a container left empty with it; closing a tab's last
+pane closes the tab, and a space's last tab the space. A pane moves only
+inside its tab: onto another pane they swap places, onto an edge it splits
+that pane on that side. Closing answers the terminals that closed, which
+Roamgate then kills (one already gone is no error).
+
+Roamgate writes a machine's document through one writer per process: each
+edit reads the document, applies its change and writes at the version read;
+on `conflict` it reads and applies again, up to 8 times, then fails as busy.
+An edit that changes nothing writes nothing. Read through another machine
+(`on`), ids are qualified with that machine (`machine/id`); they are written
+back in that machine's own ids.
+
+Labels (the app's `docs/labels.md`): `herdr.seen` is the last turn a person
+looked at, written only to raise it and once per turn per screen, or to mark
+an agent unread (its turn minus one); an agent `blocked` or in `error` needs
+the person, `working` works, otherwise a turn above `herdr.seen` is done and
+none is idle. `herdr.pinned`, non-empty, pins. A terminal Roamgate starts is
+labelled with `herdr.space`, `herdr.tab` and `herdr.seen: 0`, so a client
+that does not find it in the document can place it. Roamgate's own labels
+start with `roamgate.`. Vectors in `contract/vectors/herdr-app-doc.json`.

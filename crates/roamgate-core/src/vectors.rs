@@ -231,3 +231,130 @@ fn core_events_vectors() {
         }
     }
 }
+
+fn layout_op(document: &mut crate::layout::Document, op: &Value) -> Value {
+    use crate::layout::{Axis, Edge, Node, Space, Tab};
+    let s = |key: &str| op[key].as_str().unwrap_or_default().to_owned();
+    let axis = |name: &str| {
+        if name == "column" {
+            Axis::Column
+        } else {
+            Axis::Row
+        }
+    };
+    let tab = |tab: &Value| {
+        Tab::new(
+            tab["id"].as_str().unwrap(),
+            tab["name"].as_str().unwrap(),
+            tab["pane"].as_str().unwrap(),
+            tab["terminal"].as_str().unwrap(),
+        )
+    };
+    let closed = |closed: Result<crate::layout::Closed, crate::layout::EditError>| match closed {
+        Ok(closed) => {
+            json!({"terminals": closed.terminals, "tab": closed.tab, "space": closed.space})
+        }
+        Err(error) => json!({ "error": error.to_string() }),
+    };
+    let done = |result: Result<(), crate::layout::EditError>| match result {
+        Ok(()) => Value::Null,
+        Err(error) => json!({ "error": error.to_string() }),
+    };
+    match op["op"].as_str().unwrap() {
+        "split" => done(document.split(
+            &s("target"),
+            axis(&s("axis")),
+            Node::pane(s("pane"), s("terminal")),
+            s("container"),
+        )),
+        "close_pane" => closed(document.close_pane(&s("id"))),
+        "close_tab" => closed(document.close_tab(&s("id"))),
+        "close_space" => closed(document.close_space(&s("id"))),
+        "add_tab" => done(document.add_tab(&s("space"), tab(&op["tab"]))),
+        "add_space" => {
+            document.add_space(Space::new(
+                &s("id"),
+                &s("name"),
+                &s("folder"),
+                tab(&op["tab"]),
+            ));
+            Value::Null
+        }
+        "move_pane" => {
+            let edge = match op["edge"].as_str() {
+                Some("left") => Some(Edge::Left),
+                Some("right") => Some(Edge::Right),
+                Some("top") => Some(Edge::Top),
+                Some("bottom") => Some(Edge::Bottom),
+                _ => None,
+            };
+            done(document.move_pane(&s("source"), &s("target"), edge, s("container")))
+        }
+        "move_tab" => done(document.move_tab(&s("id"), op["index"].as_u64().unwrap() as usize)),
+        "move_space" => done(document.move_space(&s("id"), op["index"].as_u64().unwrap() as usize)),
+        "rename" => done(document.rename(&s("id"), &s("name"))),
+        other => panic!("unknown layout op {other}"),
+    }
+}
+
+fn layout_call(name: &str, args: &[Value]) -> Value {
+    use crate::labels;
+    use crate::layout::Document;
+    let document = || -> Document { serde_json::from_value(args[0].clone()).unwrap() };
+    let labels_arg = |at: usize| -> std::collections::BTreeMap<String, String> {
+        serde_json::from_value(args[at].clone()).unwrap()
+    };
+    match name {
+        "layout.roundtrip" => serde_json::to_value(document()).unwrap(),
+        "layout.edit" => {
+            let mut document = document();
+            let answers: Vec<Value> = args[1]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|op| layout_op(&mut document, op))
+                .collect();
+            json!({ "document": document, "answers": answers })
+        }
+        "layout.qualified" => json!(document().qualified(args[1].as_str())),
+        "layout.localized" => json!(document().localized(args[1].as_str())),
+        "labels.attention" => json!(
+            labels::attention(args[0].as_str(), args[1].as_u64().unwrap(), &labels_arg(2)).map(
+                |attention| match attention {
+                    labels::Attention::NeedsYou => "needs_you",
+                    labels::Attention::Working => "working",
+                    labels::Attention::Done => "done",
+                    labels::Attention::Idle => "idle",
+                }
+            )
+        ),
+        "labels.seen_to_write" => json!(labels::seen_to_write(
+            args[0].as_u64().unwrap(),
+            &labels_arg(1),
+            args[2].as_u64()
+        )),
+        "labels.unread" => json!(labels::unread(args[0].as_u64().unwrap())),
+        "labels.pinned" => json!(labels::pinned(&labels_arg(0))),
+        "labels.pin" => json!(labels::pin(args[0].as_bool().unwrap())),
+        "labels.started" => json!(labels::started(text(&args[0]), text(&args[1]))),
+        "labels.placement" => json!(labels::placement(&labels_arg(0))),
+        other => panic!("herdr-app-doc.json calls {other}, which this replay does not know"),
+    }
+}
+
+#[test]
+fn herdr_app_doc_vectors() {
+    let file = load("herdr-app-doc");
+    for case in &file.cases {
+        for each in &case.calls {
+            let got = layout_call(&each.target(), &each.args);
+            assert_eq!(
+                got,
+                each.result.clone().unwrap_or(Value::Null),
+                "{}: {}",
+                case.title(),
+                each.target()
+            );
+        }
+    }
+}

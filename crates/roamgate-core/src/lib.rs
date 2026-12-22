@@ -10,6 +10,8 @@
 //! | [`events`] | the event stream folded into a snapshot: seq, heartbeat, missed | hc.rs `EventLines` |
 //! | [`client`] | a connection: hello, calls side by side, documents, subscriptions | hc.rs `Core` |
 //! | [`watch`] | a subscription that reconnects, each time with a fresh snapshot | mirror_sync.rs's loop |
+//! | [`layout`] | the `herdr-app` layout document, its edits and its one writer | mirror.rs, layout.rs |
+//! | [`labels`] | `herdr.seen`, `herdr.pinned`, `herdr.space` and `herdr.tab` | docs/labels.md |
 //!
 //! Nothing in the server calls this crate yet: it is the herdr-core
 //! migration's foundation, used by `roamgate doctor` only.
@@ -19,6 +21,8 @@ pub mod client;
 pub mod events;
 pub mod frame;
 pub mod hello;
+pub mod labels;
+pub mod layout;
 pub mod types;
 pub mod update;
 pub mod watch;

@@ -1,0 +1,2254 @@
+{
+  "description": "The Herdr app's per-machine layout document `herdr-app` as Roamgate reads and edits it (herdr-app's mirror.rs and layout.rs): read and written back with every field it does not know kept; edits (`layout.edit`: ops in order, each answering null, a close's {terminals, tab, space}, or {error}); another machine's ids qualified `machine/id`; and the shared labels of herdr-app's docs/labels.md (`herdr.seen`, `herdr.pinned`, `herdr.space`, `herdr.tab`). Read by cargo test in crates/roamgate-core (herdr_app_doc_vectors).",
+  "modules": {
+    "layout": "crates/roamgate-core/src/layout.rs",
+    "labels": "crates/roamgate-core/src/labels.rs"
+  },
+  "cases": [
+    {
+      "name": "reads and writes the app's document as it came, unknown fields included",
+      "group": ["document"],
+      "calls": [
+        {
+          "fn": "layout.roundtrip",
+          "args": [
+            {
+              "spaces": [
+                {
+                  "id": "s",
+                  "name": "work",
+                  "folder": "/w",
+                  "color": "teal",
+                  "tabs": [
+                    {
+                      "id": "t",
+                      "name": "task",
+                      "root": {
+                        "id": "t",
+                        "type": "row",
+                        "children": [
+                          {
+                            "id": "p",
+                            "type": "block",
+                            "content": {
+                              "terminal": "t1"
+                            }
+                          }
+                        ]
+                      },
+                      "floating": [
+                        {
+                          "pane": {
+                            "id": "q",
+                            "type": "block",
+                            "content": {
+                              "terminal": "t2"
+                            }
+                          },
+                          "rect": [0.2, 0.2, 0.6, 0.6]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "result": {
+            "spaces": [
+              {
+                "id": "s",
+                "name": "work",
+                "folder": "/w",
+                "color": "teal",
+                "tabs": [
+                  {
+                    "id": "t",
+                    "name": "task",
+                    "root": {
+                      "id": "t",
+                      "type": "row",
+                      "children": [
+                        {
+                          "id": "p",
+                          "type": "block",
+                          "content": {
+                            "terminal": "t1"
+                          }
+                        }
+                      ]
+                    },
+                    "floating": [
+                      {
+                        "pane": {
+                          "id": "q",
+                          "type": "block",
+                          "content": {
+                            "terminal": "t2"
+                          }
+                        },
+                        "rect": [0.2, 0.2, 0.6, 0.6]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "fn": "layout.roundtrip",
+          "args": [
+            {
+              "spaces": [
+                {
+                  "id": "s",
+                  "name": "work",
+                  "folder": "/w",
+                  "color": "teal",
+                  "tabs": [
+                    {
+                      "id": "t",
+                      "name": "task",
+                      "root": {
+                        "id": "t",
+                        "type": "row",
+                        "gap": 4,
+                        "children": [
+                          {
+                            "id": "p",
+                            "type": "block",
+                            "content": {
+                              "mod": "files",
+                              "props": {
+                                "terminal": "t1"
+                              }
+                            },
+                            "title": "Files",
+                            "look": {
+                              "theme": "dark"
+                            }
+                          },
+                          {
+                            "id": "x",
+                            "type": "sparkle",
+                            "glow": true
+                          }
+                        ]
+                      },
+                      "floating": [
+                        {
+                          "pane": {
+                            "id": "q",
+                            "type": "block",
+                            "content": {
+                              "terminal": "t2"
+                            }
+                          },
+                          "rect": [0.2, 0.2, 0.6, 0.6]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "result": {
+            "spaces": [
+              {
+                "id": "s",
+                "name": "work",
+                "folder": "/w",
+                "color": "teal",
+                "tabs": [
+                  {
+                    "id": "t",
+                    "name": "task",
+                    "root": {
+                      "id": "t",
+                      "type": "row",
+                      "gap": 4,
+                      "children": [
+                        {
+                          "id": "p",
+                          "type": "block",
+                          "content": {
+                            "mod": "files",
+                            "props": {
+                              "terminal": "t1"
+                            }
+                          },
+                          "title": "Files",
+                          "look": {
+                            "theme": "dark"
+                          }
+                        },
+                        {
+                          "id": "x",
+                          "type": "sparkle",
+                          "glow": true
+                        }
+                      ]
+                    },
+                    "floating": [
+                      {
+                        "pane": {
+                          "id": "q",
+                          "type": "block",
+                          "content": {
+                            "terminal": "t2"
+                          }
+                        },
+                        "rect": [0.2, 0.2, 0.6, 0.6]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "fn": "layout.roundtrip",
+          "args": [{}],
+          "result": {
+            "spaces": []
+          }
+        },
+        {
+          "fn": "layout.roundtrip",
+          "args": [
+            {
+              "spaces": [
+                {
+                  "id": "s",
+                  "tabs": [
+                    {
+                      "id": "t"
+                    }
+                  ]
+                }
+              ],
+              "later": 1
+            }
+          ],
+          "result": {
+            "spaces": [
+              {
+                "id": "s",
+                "name": "",
+                "folder": "",
+                "tabs": [
+                  {
+                    "id": "t",
+                    "name": "",
+                    "root": {
+                      "id": "",
+                      "type": "row",
+                      "children": []
+                    }
+                  }
+                ]
+              }
+            ],
+            "later": 1
+          }
+        }
+      ]
+    },
+    {
+      "name": "splits a pane in its row, halving its share, or wraps it in a new column",
+      "group": ["edits", "split"],
+      "calls": [
+        {
+          "fn": "layout.edit",
+          "args": [
+            {
+              "spaces": [
+                {
+                  "id": "s",
+                  "name": "work",
+                  "folder": "/w",
+                  "color": "teal",
+                  "tabs": [
+                    {
+                      "id": "t",
+                      "name": "task",
+                      "root": {
+                        "id": "t",
+                        "type": "row",
+                        "children": [
+                          {
+                            "id": "p",
+                            "type": "block",
+                            "content": {
+                              "terminal": "t1"
+                            }
+                          }
+                        ]
+                      },
+                      "floating": [
+                        {
+                          "pane": {
+                            "id": "q",
+                            "type": "block",
+                            "content": {
+                              "terminal": "t2"
+                            }
+                          },
+                          "rect": [0.2, 0.2, 0.6, 0.6]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            [
+              {
+                "op": "split",
+                "target": "p",
+                "axis": "row",
+                "pane": "p2",
+                "terminal": "t3",
+                "container": "s2"
+              }
+            ]
+          ],
+          "result": {
+            "document": {
+              "spaces": [
+                {
+                  "id": "s",
+                  "name": "work",
+                  "folder": "/w",
+                  "color": "teal",
+                  "tabs": [
+                    {
+                      "id": "t",
+                      "name": "task",
+                      "root": {
+                        "id": "t",
+                        "type": "row",
+                        "children": [
+                          {
+                            "id": "p",
+                            "type": "block",
+                            "content": {
+                              "terminal": "t1"
+                            },
+                            "size": {
+                              "weight": 0.5
+                            }
+                          },
+                          {
+                            "id": "p2",
+                            "type": "block",
+                            "content": {
+                              "terminal": "t3"
+                            },
+                            "size": {
+                              "weight": 0.5
+                            }
+                          }
+                        ]
+                      },
+                      "floating": [
+                        {
+                          "pane": {
+                            "id": "q",
+                            "type": "block",
+                            "content": {
+                              "terminal": "t2"
+                            }
+                          },
+                          "rect": [0.2, 0.2, 0.6, 0.6]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "answers": [null]
+          }
+        },
+        {
+          "fn": "layout.edit",
+          "args": [
+            {
+              "spaces": [
+                {
+                  "id": "s",
+                  "name": "work",
+                  "folder": "/w",
+                  "color": "teal",
+                  "tabs": [
+                    {
+                      "id": "t",
+                      "name": "task",
+                      "root": {
+                        "id": "t",
+                        "type": "row",
+                        "children": [
+                          {
+                            "id": "p",
+                            "type": "block",
+                            "content": {
+                              "terminal": "t1"
+                            }
+                          }
+                        ]
+                      },
+                      "floating": [
+                        {
+                          "pane": {
+                            "id": "q",
+                            "type": "block",
+                            "content": {
+                              "terminal": "t2"
+                            }
+                          },
+                          "rect": [0.2, 0.2, 0.6, 0.6]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            [
+              {
+                "op": "split",
+                "target": "p",
+                "axis": "column",
+                "pane": "p2",
+                "terminal": "t3",
+                "container": "s2"
+              }
+            ]
+          ],
+          "result": {
+            "document": {
+              "spaces": [
+                {
+                  "id": "s",
+                  "name": "work",
+                  "folder": "/w",
+                  "color": "teal",
+                  "tabs": [
+                    {
+                      "id": "t",
+                      "name": "task",
+                      "root": {
+                        "id": "t",
+                        "type": "row",
+                        "children": [
+                          {
+                            "id": "s2",
+                            "type": "column",
+                            "children": [
+                              {
+                                "id": "p",
+                                "type": "block",
+                                "content": {
+                                  "terminal": "t1"
+                                }
+                              },
+                              {
+                                "id": "p2",
+                                "type": "block",
+                                "content": {
+                                  "terminal": "t3"
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      "floating": [
+                        {
+                          "pane": {
+                            "id": "q",
+                            "type": "block",
+                            "content": {
+                              "terminal": "t2"
+                            }
+                          },
+                          "rect": [0.2, 0.2, 0.6, 0.6]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "answers": [null]
+          }
+        },
+        {
+          "fn": "layout.edit",
+          "args": [
+            {
+              "spaces": [
+                {
+                  "id": "s",
+                  "name": "work",
+                  "folder": "/w",
+                  "color": "teal",
+                  "tabs": [
+                    {
+                      "id": "t",
+                      "name": "task",
+                      "root": {
+                        "id": "t",
+                        "type": "row",
+                        "children": [
+                          {
+                            "id": "p",
+                            "type": "block",
+                            "content": {
+                              "terminal": "t1"
+                            }
+                          }
+                        ]
+                      },
+                      "floating": [
+                        {
+                          "pane": {
+                            "id": "q",
+                            "type": "block",
+                            "content": {
+                              "terminal": "t2"
+                            }
+                          },
+                          "rect": [0.2, 0.2, 0.6, 0.6]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            [
+              {
+                "op": "split",
+                "target": "nope",
+                "axis": "row",
+                "pane": "p2",
+                "terminal": "t3",
+                "container": "s2"
+              }
+            ]
+          ],
+          "result": {
+            "document": {
+              "spaces": [
+                {
+                  "id": "s",
+                  "name": "work",
+                  "folder": "/w",
+                  "color": "teal",
+                  "tabs": [
+                    {
+                      "id": "t",
+                      "name": "task",
+                      "root": {
+                        "id": "t",
+                        "type": "row",
+                        "children": [
+                          {
+                            "id": "p",
+                            "type": "block",
+                            "content": {
+                              "terminal": "t1"
+                            }
+                          }
+                        ]
+                      },
+                      "floating": [
+                        {
+                          "pane": {
+                            "id": "q",
+                            "type": "block",
+                            "content": {
+                              "terminal": "t2"
+                            }
+                          },
+                          "rect": [0.2, 0.2, 0.6, 0.6]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "answers": [
+              {
+                "error": "no nope in the layout"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "closes a pane: a split left with one pane gives way to it",
+      "group": ["edits", "close"],
+      "calls": [
+        {
+          "fn": "layout.edit",
+          "args": [
+            {
+              "spaces": [
+                {
+                  "id": "s",
+                  "name": "work",
+                  "folder": "/w",
+                  "color": "teal",
+                  "tabs": [
+                    {
+                      "id": "t",
+                      "name": "task",
+                      "root": {
+                        "id": "t",
+                        "type": "row",
+                        "children": [
+                          {
+                            "id": "s2",
+                            "type": "column",
+                            "children": [
+                              {
+                                "id": "p",
+                                "type": "block",
+                                "content": {
+                                  "terminal": "t1"
+                                }
+                              },
+                              {
+                                "id": "p2",
+                                "type": "block",
+                                "content": {
+                                  "terminal": "t3"
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      "floating": [
+                        {
+                          "pane": {
+                            "id": "q",
+                            "type": "block",
+                            "content": {
+                              "terminal": "t2"
+                            }
+                          },
+                          "rect": [0.2, 0.2, 0.6, 0.6]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            [
+              {
+                "op": "close_pane",
+                "id": "p2"
+              }
+            ]
+          ],
+          "result": {
+            "document": {
+              "spaces": [
+                {
+                  "id": "s",
+                  "name": "work",
+                  "folder": "/w",
+                  "color": "teal",
+                  "tabs": [
+                    {
+                      "id": "t",
+                      "name": "task",
+                      "root": {
+                        "id": "t",
+                        "type": "row",
+                        "children": [
+                          {
+                            "id": "p",
+                            "type": "block",
+                            "content": {
+                              "terminal": "t1"
+                            }
+                          }
+                        ]
+                      },
+                      "floating": [
+                        {
+                          "pane": {
+                            "id": "q",
+                            "type": "block",
+                            "content": {
+                              "terminal": "t2"
+                            }
+                          },
+                          "rect": [0.2, 0.2, 0.6, 0.6]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "answers": [
+              {
+                "terminals": ["t3"],
+                "tab": false,
+                "space": false
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "closes the tab with its last pane and the space with its last tab",
+      "group": ["edits", "close"],
+      "calls": [
+        {
+          "fn": "layout.edit",
+          "args": [
+            {
+              "spaces": [
+                {
+                  "id": "s",
+                  "name": "work",
+                  "folder": "/w",
+                  "color": "teal",
+                  "tabs": [
+                    {
+                      "id": "t",
+                      "name": "task",
+                      "root": {
+                        "id": "t",
+                        "type": "row",
+                        "children": [
+                          {
+                            "id": "p",
+                            "type": "block",
+                            "content": {
+                              "terminal": "t1"
+                            }
+                          }
+                        ]
+                      },
+                      "floating": [
+                        {
+                          "pane": {
+                            "id": "q",
+                            "type": "block",
+                            "content": {
+                              "terminal": "t2"
+                            }
+                          },
+                          "rect": [0.2, 0.2, 0.6, 0.6]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            [
+              {
+                "op": "close_pane",
+                "id": "p"
+              }
+            ]
+          ],
+          "result": {
+            "document": {
+              "spaces": []
+            },
+            "answers": [
+              {
+                "terminals": ["t1"],
+                "tab": true,
+                "space": true
+              }
+            ]
+          }
+        },
+        {
+          "fn": "layout.edit",
+          "args": [
+            {
+              "spaces": [
+                {
+                  "id": "s",
+                  "name": "work",
+                  "folder": "/w",
+                  "color": "teal",
+                  "tabs": [
+                    {
+                      "id": "t",
+                      "name": "task",
+                      "root": {
+                        "id": "t",
+                        "type": "row",
+                        "children": [
+                          {
+                            "id": "p",
+                            "type": "block",
+                            "content": {
+                              "terminal": "t1"
+                            },
+                            "size": {
+                              "weight": 0.5
+                            }
+                          },
+                          {
+                            "id": "p2",
+                            "type": "block",
+                            "content": {
+                              "terminal": "t3"
+                            },
+                            "size": {
+                              "weight": 0.5
+                            }
+                          }
+                        ]
+                      },
+                      "floating": [
+                        {
+                          "pane": {
+                            "id": "q",
+                            "type": "block",
+                            "content": {
+                              "terminal": "t2"
+                            }
+                          },
+                          "rect": [0.2, 0.2, 0.6, 0.6]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            [
+              {
+                "op": "close_tab",
+                "id": "t"
+              }
+            ]
+          ],
+          "result": {
+            "document": {
+              "spaces": []
+            },
+            "answers": [
+              {
+                "terminals": ["t1", "t3"],
+                "tab": true,
+                "space": true
+              }
+            ]
+          }
+        },
+        {
+          "fn": "layout.edit",
+          "args": [
+            {
+              "spaces": [
+                {
+                  "id": "s",
+                  "name": "work",
+                  "folder": "/w",
+                  "color": "teal",
+                  "tabs": [
+                    {
+                      "id": "t",
+                      "name": "task",
+                      "root": {
+                        "id": "t",
+                        "type": "row",
+                        "children": [
+                          {
+                            "id": "p",
+                            "type": "block",
+                            "content": {
+                              "terminal": "t1"
+                            },
+                            "size": {
+                              "weight": 0.5
+                            }
+                          },
+                          {
+                            "id": "p2",
+                            "type": "block",
+                            "content": {
+                              "terminal": "t3"
+                            },
+                            "size": {
+                              "weight": 0.5
+                            }
+                          }
+                        ]
+                      },
+                      "floating": [
+                        {
+                          "pane": {
+                            "id": "q",
+                            "type": "block",
+                            "content": {
+                              "terminal": "t2"
+                            }
+                          },
+                          "rect": [0.2, 0.2, 0.6, 0.6]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            [
+              {
+                "op": "close_space",
+                "id": "s"
+              }
+            ]
+          ],
+          "result": {
+            "document": {
+              "spaces": []
+            },
+            "answers": [
+              {
+                "terminals": ["t1", "t3"],
+                "tab": true,
+                "space": true
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "adds spaces and tabs after the others",
+      "group": ["edits"],
+      "calls": [
+        {
+          "fn": "layout.edit",
+          "args": [
+            {
+              "spaces": [
+                {
+                  "id": "s",
+                  "name": "work",
+                  "folder": "/w",
+                  "color": "teal",
+                  "tabs": [
+                    {
+                      "id": "t",
+                      "name": "task",
+                      "root": {
+                        "id": "t",
+                        "type": "row",
+                        "children": [
+                          {
+                            "id": "p",
+                            "type": "block",
+                            "content": {
+                              "terminal": "t1"
+                            }
+                          }
+                        ]
+                      },
+                      "floating": [
+                        {
+                          "pane": {
+                            "id": "q",
+                            "type": "block",
+                            "content": {
+                              "terminal": "t2"
+                            }
+                          },
+                          "rect": [0.2, 0.2, 0.6, 0.6]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            [
+              {
+                "op": "add_tab",
+                "space": "s",
+                "tab": {
+                  "id": "u",
+                  "name": "two",
+                  "pane": "pu",
+                  "terminal": "t4"
+                }
+              },
+              {
+                "op": "add_space",
+                "id": "s9",
+                "name": "other",
+                "folder": "/o",
+                "tab": {
+                  "id": "v",
+                  "name": "",
+                  "pane": "pv",
+                  "terminal": "t5"
+                }
+              }
+            ]
+          ],
+          "result": {
+            "document": {
+              "spaces": [
+                {
+                  "id": "s",
+                  "name": "work",
+                  "folder": "/w",
+                  "color": "teal",
+                  "tabs": [
+                    {
+                      "id": "t",
+                      "name": "task",
+                      "root": {
+                        "id": "t",
+                        "type": "row",
+                        "children": [
+                          {
+                            "id": "p",
+                            "type": "block",
+                            "content": {
+                              "terminal": "t1"
+                            }
+                          }
+                        ]
+                      },
+                      "floating": [
+                        {
+                          "pane": {
+                            "id": "q",
+                            "type": "block",
+                            "content": {
+                              "terminal": "t2"
+                            }
+                          },
+                          "rect": [0.2, 0.2, 0.6, 0.6]
+                        }
+                      ]
+                    },
+                    {
+                      "id": "u",
+                      "name": "two",
+                      "root": {
+                        "id": "u",
+                        "type": "row",
+                        "children": [
+                          {
+                            "id": "pu",
+                            "type": "block",
+                            "content": {
+                              "terminal": "t4"
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                },
+                {
+                  "id": "s9",
+                  "name": "other",
+                  "folder": "/o",
+                  "tabs": [
+                    {
+                      "id": "v",
+                      "name": "",
+                      "root": {
+                        "id": "v",
+                        "type": "row",
+                        "children": [
+                          {
+                            "id": "pv",
+                            "type": "block",
+                            "content": {
+                              "terminal": "t5"
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            "answers": [null, null]
+          }
+        }
+      ]
+    },
+    {
+      "name": "swaps two panes, each slot keeping its size",
+      "group": ["edits", "move"],
+      "calls": [
+        {
+          "fn": "layout.edit",
+          "args": [
+            {
+              "spaces": [
+                {
+                  "id": "s",
+                  "name": "work",
+                  "folder": "/w",
+                  "color": "teal",
+                  "tabs": [
+                    {
+                      "id": "t",
+                      "name": "task",
+                      "root": {
+                        "id": "t",
+                        "type": "row",
+                        "children": [
+                          {
+                            "id": "p",
+                            "type": "block",
+                            "content": {
+                              "terminal": "t1"
+                            },
+                            "size": {
+                              "weight": 0.5
+                            }
+                          },
+                          {
+                            "id": "p2",
+                            "type": "block",
+                            "content": {
+                              "terminal": "t3"
+                            },
+                            "size": {
+                              "weight": 0.5
+                            }
+                          }
+                        ]
+                      },
+                      "floating": [
+                        {
+                          "pane": {
+                            "id": "q",
+                            "type": "block",
+                            "content": {
+                              "terminal": "t2"
+                            }
+                          },
+                          "rect": [0.2, 0.2, 0.6, 0.6]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            [
+              {
+                "op": "move_pane",
+                "source": "p",
+                "target": "p2",
+                "edge": null,
+                "container": "s3"
+              }
+            ]
+          ],
+          "result": {
+            "document": {
+              "spaces": [
+                {
+                  "id": "s",
+                  "name": "work",
+                  "folder": "/w",
+                  "color": "teal",
+                  "tabs": [
+                    {
+                      "id": "t",
+                      "name": "task",
+                      "root": {
+                        "id": "t",
+                        "type": "row",
+                        "children": [
+                          {
+                            "id": "p2",
+                            "type": "block",
+                            "content": {
+                              "terminal": "t3"
+                            },
+                            "size": {
+                              "weight": 0.5
+                            }
+                          },
+                          {
+                            "id": "p",
+                            "type": "block",
+                            "content": {
+                              "terminal": "t1"
+                            },
+                            "size": {
+                              "weight": 0.5
+                            }
+                          }
+                        ]
+                      },
+                      "floating": [
+                        {
+                          "pane": {
+                            "id": "q",
+                            "type": "block",
+                            "content": {
+                              "terminal": "t2"
+                            }
+                          },
+                          "rect": [0.2, 0.2, 0.6, 0.6]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "answers": [null]
+          }
+        }
+      ]
+    },
+    {
+      "name": "moves a pane beside another, on the edge asked",
+      "group": ["edits", "move"],
+      "calls": [
+        {
+          "fn": "layout.edit",
+          "args": [
+            {
+              "spaces": [
+                {
+                  "id": "s",
+                  "name": "work",
+                  "folder": "/w",
+                  "color": "teal",
+                  "tabs": [
+                    {
+                      "id": "t",
+                      "name": "task",
+                      "root": {
+                        "id": "t",
+                        "type": "row",
+                        "children": [
+                          {
+                            "id": "p",
+                            "type": "block",
+                            "content": {
+                              "terminal": "t1"
+                            },
+                            "size": {
+                              "weight": 0.5
+                            }
+                          },
+                          {
+                            "id": "p2",
+                            "type": "block",
+                            "content": {
+                              "terminal": "t3"
+                            },
+                            "size": {
+                              "weight": 0.5
+                            }
+                          }
+                        ]
+                      },
+                      "floating": [
+                        {
+                          "pane": {
+                            "id": "q",
+                            "type": "block",
+                            "content": {
+                              "terminal": "t2"
+                            }
+                          },
+                          "rect": [0.2, 0.2, 0.6, 0.6]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            [
+              {
+                "op": "move_pane",
+                "source": "p2",
+                "target": "p",
+                "edge": "left",
+                "container": "s3"
+              }
+            ]
+          ],
+          "result": {
+            "document": {
+              "spaces": [
+                {
+                  "id": "s",
+                  "name": "work",
+                  "folder": "/w",
+                  "color": "teal",
+                  "tabs": [
+                    {
+                      "id": "t",
+                      "name": "task",
+                      "root": {
+                        "id": "t",
+                        "type": "row",
+                        "children": [
+                          {
+                            "id": "p2",
+                            "type": "block",
+                            "content": {
+                              "terminal": "t3"
+                            },
+                            "size": {
+                              "weight": 0.25
+                            }
+                          },
+                          {
+                            "id": "p",
+                            "type": "block",
+                            "content": {
+                              "terminal": "t1"
+                            },
+                            "size": {
+                              "weight": 0.25
+                            }
+                          }
+                        ]
+                      },
+                      "floating": [
+                        {
+                          "pane": {
+                            "id": "q",
+                            "type": "block",
+                            "content": {
+                              "terminal": "t2"
+                            }
+                          },
+                          "rect": [0.2, 0.2, 0.6, 0.6]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "answers": [null]
+          }
+        },
+        {
+          "fn": "layout.edit",
+          "args": [
+            {
+              "spaces": [
+                {
+                  "id": "s",
+                  "name": "work",
+                  "folder": "/w",
+                  "color": "teal",
+                  "tabs": [
+                    {
+                      "id": "t",
+                      "name": "task",
+                      "root": {
+                        "id": "t",
+                        "type": "row",
+                        "children": [
+                          {
+                            "id": "p",
+                            "type": "block",
+                            "content": {
+                              "terminal": "t1"
+                            },
+                            "size": {
+                              "weight": 0.5
+                            }
+                          },
+                          {
+                            "id": "p2",
+                            "type": "block",
+                            "content": {
+                              "terminal": "t3"
+                            },
+                            "size": {
+                              "weight": 0.5
+                            }
+                          }
+                        ]
+                      },
+                      "floating": [
+                        {
+                          "pane": {
+                            "id": "q",
+                            "type": "block",
+                            "content": {
+                              "terminal": "t2"
+                            }
+                          },
+                          "rect": [0.2, 0.2, 0.6, 0.6]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            [
+              {
+                "op": "move_pane",
+                "source": "p2",
+                "target": "p",
+                "edge": "bottom",
+                "container": "s3"
+              }
+            ]
+          ],
+          "result": {
+            "document": {
+              "spaces": [
+                {
+                  "id": "s",
+                  "name": "work",
+                  "folder": "/w",
+                  "color": "teal",
+                  "tabs": [
+                    {
+                      "id": "t",
+                      "name": "task",
+                      "root": {
+                        "id": "t",
+                        "type": "row",
+                        "children": [
+                          {
+                            "id": "s3",
+                            "type": "column",
+                            "size": {
+                              "weight": 0.5
+                            },
+                            "children": [
+                              {
+                                "id": "p",
+                                "type": "block",
+                                "content": {
+                                  "terminal": "t1"
+                                }
+                              },
+                              {
+                                "id": "p2",
+                                "type": "block",
+                                "content": {
+                                  "terminal": "t3"
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      "floating": [
+                        {
+                          "pane": {
+                            "id": "q",
+                            "type": "block",
+                            "content": {
+                              "terminal": "t2"
+                            }
+                          },
+                          "rect": [0.2, 0.2, 0.6, 0.6]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "answers": [null]
+          }
+        },
+        {
+          "fn": "layout.edit",
+          "args": [
+            {
+              "spaces": [
+                {
+                  "id": "s",
+                  "name": "work",
+                  "folder": "/w",
+                  "color": "teal",
+                  "tabs": [
+                    {
+                      "id": "t",
+                      "name": "task",
+                      "root": {
+                        "id": "t",
+                        "type": "row",
+                        "children": [
+                          {
+                            "id": "p",
+                            "type": "block",
+                            "content": {
+                              "terminal": "t1"
+                            },
+                            "size": {
+                              "weight": 0.5
+                            }
+                          },
+                          {
+                            "id": "p2",
+                            "type": "block",
+                            "content": {
+                              "terminal": "t3"
+                            },
+                            "size": {
+                              "weight": 0.5
+                            }
+                          }
+                        ]
+                      },
+                      "floating": [
+                        {
+                          "pane": {
+                            "id": "q",
+                            "type": "block",
+                            "content": {
+                              "terminal": "t2"
+                            }
+                          },
+                          "rect": [0.2, 0.2, 0.6, 0.6]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            [
+              {
+                "op": "move_pane",
+                "source": "p2",
+                "target": "q9",
+                "edge": "left",
+                "container": "s3"
+              }
+            ]
+          ],
+          "result": {
+            "document": {
+              "spaces": [
+                {
+                  "id": "s",
+                  "name": "work",
+                  "folder": "/w",
+                  "color": "teal",
+                  "tabs": [
+                    {
+                      "id": "t",
+                      "name": "task",
+                      "root": {
+                        "id": "t",
+                        "type": "row",
+                        "children": [
+                          {
+                            "id": "p",
+                            "type": "block",
+                            "content": {
+                              "terminal": "t1"
+                            },
+                            "size": {
+                              "weight": 0.5
+                            }
+                          },
+                          {
+                            "id": "p2",
+                            "type": "block",
+                            "content": {
+                              "terminal": "t3"
+                            },
+                            "size": {
+                              "weight": 0.5
+                            }
+                          }
+                        ]
+                      },
+                      "floating": [
+                        {
+                          "pane": {
+                            "id": "q",
+                            "type": "block",
+                            "content": {
+                              "terminal": "t2"
+                            }
+                          },
+                          "rect": [0.2, 0.2, 0.6, 0.6]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "answers": [
+              {
+                "error": "panes move only inside their tab"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "reorders tabs and spaces, and renames them",
+      "group": ["edits"],
+      "calls": [
+        {
+          "fn": "layout.edit",
+          "args": [
+            {
+              "spaces": [
+                {
+                  "id": "a",
+                  "name": "A",
+                  "folder": "",
+                  "tabs": [
+                    {
+                      "id": "t1",
+                      "name": "",
+                      "root": {
+                        "id": "t1",
+                        "type": "row",
+                        "children": []
+                      }
+                    },
+                    {
+                      "id": "t2",
+                      "name": "",
+                      "root": {
+                        "id": "t2",
+                        "type": "row",
+                        "children": []
+                      }
+                    }
+                  ]
+                },
+                {
+                  "id": "b",
+                  "name": "B",
+                  "folder": "",
+                  "tabs": []
+                }
+              ]
+            },
+            [
+              {
+                "op": "move_tab",
+                "id": "t2",
+                "index": 0
+              },
+              {
+                "op": "move_space",
+                "id": "b",
+                "index": 0
+              },
+              {
+                "op": "rename",
+                "id": "a",
+                "name": "Alpha"
+              },
+              {
+                "op": "rename",
+                "id": "t1",
+                "name": "first"
+              }
+            ]
+          ],
+          "result": {
+            "document": {
+              "spaces": [
+                {
+                  "id": "b",
+                  "name": "B",
+                  "folder": "",
+                  "tabs": []
+                },
+                {
+                  "id": "a",
+                  "name": "Alpha",
+                  "folder": "",
+                  "tabs": [
+                    {
+                      "id": "t2",
+                      "name": "",
+                      "root": {
+                        "id": "t2",
+                        "type": "row",
+                        "children": []
+                      }
+                    },
+                    {
+                      "id": "t1",
+                      "name": "first",
+                      "root": {
+                        "id": "t1",
+                        "type": "row",
+                        "children": []
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            "answers": [null, null, null, null]
+          }
+        }
+      ]
+    },
+    {
+      "name": "qualifies another machine's ids and only its ids",
+      "group": ["machines"],
+      "calls": [
+        {
+          "fn": "layout.qualified",
+          "args": [
+            {
+              "spaces": [
+                {
+                  "id": "s",
+                  "name": "work",
+                  "folder": "/w",
+                  "color": "teal",
+                  "tabs": [
+                    {
+                      "id": "t",
+                      "name": "task",
+                      "root": {
+                        "id": "t",
+                        "type": "row",
+                        "children": [
+                          {
+                            "id": "p",
+                            "type": "block",
+                            "content": {
+                              "terminal": "t1"
+                            }
+                          }
+                        ]
+                      },
+                      "floating": [
+                        {
+                          "pane": {
+                            "id": "q",
+                            "type": "block",
+                            "content": {
+                              "terminal": "t2"
+                            }
+                          },
+                          "rect": [0.2, 0.2, 0.6, 0.6]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "mac"
+          ],
+          "result": {
+            "spaces": [
+              {
+                "id": "mac/s",
+                "name": "work",
+                "folder": "/w",
+                "color": "teal",
+                "tabs": [
+                  {
+                    "id": "mac/t",
+                    "name": "task",
+                    "root": {
+                      "id": "mac/t",
+                      "type": "row",
+                      "children": [
+                        {
+                          "id": "mac/p",
+                          "type": "block",
+                          "content": {
+                            "terminal": "mac/t1"
+                          }
+                        }
+                      ]
+                    },
+                    "floating": [
+                      {
+                        "pane": {
+                          "id": "q",
+                          "type": "block",
+                          "content": {
+                            "terminal": "t2"
+                          }
+                        },
+                        "rect": [0.2, 0.2, 0.6, 0.6]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "fn": "layout.localized",
+          "args": [
+            {
+              "spaces": [
+                {
+                  "id": "mac/s",
+                  "name": "work",
+                  "folder": "/w",
+                  "color": "teal",
+                  "tabs": [
+                    {
+                      "id": "mac/t",
+                      "name": "task",
+                      "root": {
+                        "id": "mac/t",
+                        "type": "row",
+                        "children": [
+                          {
+                            "id": "mac/p",
+                            "type": "block",
+                            "content": {
+                              "terminal": "mac/t1"
+                            }
+                          }
+                        ]
+                      },
+                      "floating": [
+                        {
+                          "pane": {
+                            "id": "q",
+                            "type": "block",
+                            "content": {
+                              "terminal": "t2"
+                            }
+                          },
+                          "rect": [0.2, 0.2, 0.6, 0.6]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "mac"
+          ],
+          "result": {
+            "spaces": [
+              {
+                "id": "s",
+                "name": "work",
+                "folder": "/w",
+                "color": "teal",
+                "tabs": [
+                  {
+                    "id": "t",
+                    "name": "task",
+                    "root": {
+                      "id": "t",
+                      "type": "row",
+                      "children": [
+                        {
+                          "id": "p",
+                          "type": "block",
+                          "content": {
+                            "terminal": "t1"
+                          }
+                        }
+                      ]
+                    },
+                    "floating": [
+                      {
+                        "pane": {
+                          "id": "q",
+                          "type": "block",
+                          "content": {
+                            "terminal": "t2"
+                          }
+                        },
+                        "rect": [0.2, 0.2, 0.6, 0.6]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "fn": "layout.qualified",
+          "args": [
+            {
+              "spaces": [
+                {
+                  "id": "s",
+                  "name": "work",
+                  "folder": "/w",
+                  "color": "teal",
+                  "tabs": [
+                    {
+                      "id": "t",
+                      "name": "task",
+                      "root": {
+                        "id": "t",
+                        "type": "row",
+                        "gap": 4,
+                        "children": [
+                          {
+                            "id": "p",
+                            "type": "block",
+                            "content": {
+                              "mod": "files",
+                              "props": {
+                                "terminal": "t1"
+                              }
+                            },
+                            "title": "Files",
+                            "look": {
+                              "theme": "dark"
+                            }
+                          },
+                          {
+                            "id": "x",
+                            "type": "sparkle",
+                            "glow": true
+                          }
+                        ]
+                      },
+                      "floating": [
+                        {
+                          "pane": {
+                            "id": "q",
+                            "type": "block",
+                            "content": {
+                              "terminal": "t2"
+                            }
+                          },
+                          "rect": [0.2, 0.2, 0.6, 0.6]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "mac"
+          ],
+          "result": {
+            "spaces": [
+              {
+                "id": "mac/s",
+                "name": "work",
+                "folder": "/w",
+                "color": "teal",
+                "tabs": [
+                  {
+                    "id": "mac/t",
+                    "name": "task",
+                    "root": {
+                      "id": "mac/t",
+                      "type": "row",
+                      "gap": 4,
+                      "children": [
+                        {
+                          "id": "mac/p",
+                          "type": "block",
+                          "content": {
+                            "mod": "files",
+                            "props": {
+                              "terminal": "t1"
+                            }
+                          },
+                          "title": "Files",
+                          "look": {
+                            "theme": "dark"
+                          }
+                        },
+                        {
+                          "id": "mac/x",
+                          "type": "sparkle",
+                          "glow": true
+                        }
+                      ]
+                    },
+                    "floating": [
+                      {
+                        "pane": {
+                          "id": "q",
+                          "type": "block",
+                          "content": {
+                            "terminal": "t2"
+                          }
+                        },
+                        "rect": [0.2, 0.2, 0.6, 0.6]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "shows done when a turn ended since the person looked",
+      "group": ["labels", "herdr.seen"],
+      "calls": [
+        {
+          "fn": "labels.attention",
+          "args": [
+            "blocked",
+            3,
+            {
+              "herdr.seen": "3"
+            }
+          ],
+          "result": "needs_you"
+        },
+        {
+          "fn": "labels.attention",
+          "args": ["error", 0, {}],
+          "result": "needs_you"
+        },
+        {
+          "fn": "labels.attention",
+          "args": ["working", 3, {}],
+          "result": "working"
+        },
+        {
+          "fn": "labels.attention",
+          "args": [
+            "idle",
+            4,
+            {
+              "herdr.seen": "3"
+            }
+          ],
+          "result": "done"
+        },
+        {
+          "fn": "labels.attention",
+          "args": [
+            "done",
+            3,
+            {
+              "herdr.seen": "3"
+            }
+          ],
+          "result": "idle"
+        },
+        {
+          "fn": "labels.attention",
+          "args": [null, 3, {}],
+          "result": null
+        },
+        {
+          "fn": "labels.attention",
+          "args": [
+            "idle",
+            3,
+            {
+              "herdr.seen": "x"
+            }
+          ],
+          "result": null
+        }
+      ]
+    },
+    {
+      "name": "writes herdr.seen only to raise it, once per turn",
+      "group": ["labels", "herdr.seen"],
+      "calls": [
+        {
+          "fn": "labels.seen_to_write",
+          "args": [
+            4,
+            {
+              "herdr.seen": "3"
+            },
+            null
+          ],
+          "result": 4
+        },
+        {
+          "fn": "labels.seen_to_write",
+          "args": [4, {}, null],
+          "result": 4
+        },
+        {
+          "fn": "labels.seen_to_write",
+          "args": [
+            4,
+            {
+              "herdr.seen": "4"
+            },
+            null
+          ],
+          "result": null
+        },
+        {
+          "fn": "labels.seen_to_write",
+          "args": [
+            4,
+            {
+              "herdr.seen": "9"
+            },
+            null
+          ],
+          "result": null
+        },
+        {
+          "fn": "labels.seen_to_write",
+          "args": [
+            4,
+            {
+              "herdr.seen": "3"
+            },
+            4
+          ],
+          "result": null
+        },
+        {
+          "fn": "labels.seen_to_write",
+          "args": [
+            5,
+            {
+              "herdr.seen": "3"
+            },
+            4
+          ],
+          "result": 5
+        }
+      ]
+    },
+    {
+      "name": "marks unread one turn back, and nothing at turn 0",
+      "group": ["labels", "herdr.seen"],
+      "calls": [
+        {
+          "fn": "labels.unread",
+          "args": [4],
+          "result": 3
+        },
+        {
+          "fn": "labels.unread",
+          "args": [0],
+          "result": null
+        }
+      ]
+    },
+    {
+      "name": "pins with 1 and unpins with an empty value",
+      "group": ["labels", "herdr.pinned"],
+      "calls": [
+        {
+          "fn": "labels.pinned",
+          "args": [
+            {
+              "herdr.pinned": "1"
+            }
+          ],
+          "result": true
+        },
+        {
+          "fn": "labels.pinned",
+          "args": [
+            {
+              "herdr.pinned": ""
+            }
+          ],
+          "result": false
+        },
+        {
+          "fn": "labels.pinned",
+          "args": [{}],
+          "result": false
+        },
+        {
+          "fn": "labels.pin",
+          "args": [true],
+          "result": ["herdr.pinned", "1"]
+        },
+        {
+          "fn": "labels.pin",
+          "args": [false],
+          "result": ["herdr.pinned", ""]
+        }
+      ]
+    },
+    {
+      "name": "labels a terminal Roamgate starts, and places one started elsewhere",
+      "group": ["labels", "placement"],
+      "calls": [
+        {
+          "fn": "labels.started",
+          "args": ["s", "t"],
+          "result": {
+            "herdr.seen": "0",
+            "herdr.space": "s",
+            "herdr.tab": "t"
+          }
+        },
+        {
+          "fn": "labels.placement",
+          "args": [
+            {
+              "herdr.space": "s",
+              "herdr.tab": "t"
+            }
+          ],
+          "result": ["s", "t"]
+        },
+        {
+          "fn": "labels.placement",
+          "args": [
+            {
+              "herdr.space": "s",
+              "herdr.tab": ""
+            }
+          ],
+          "result": ["s", null]
+        },
+        {
+          "fn": "labels.placement",
+          "args": [
+            {
+              "herdr.tab": "t"
+            }
+          ],
+          "result": null
+        }
+      ]
+    }
+  ]
+}

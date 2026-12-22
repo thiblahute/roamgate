@@ -6,6 +6,19 @@ version with the inventory digest the check computes (`inventory: <sha256>`,
 also in `contract.json`), what changed, and the family it concerns, so the
 Rust owner of that family can take it over.
 
+## 1.170
+
+inventory: a8738e886959deaccea065ccf84d8e6bad6dc8c5848916290ef78d74718e318c
+
+- `wire/herdr-core.md`: the layout document: a machine's spaces, tabs and
+  panes as its core's `herdr-app` document in the Herdr app's format, the
+  app's edit rules (split, close, move, rename), one writer per process that
+  reads again on `conflict`, ids qualified with their machine when read
+  through another, and the shared labels (`herdr.seen`, `herdr.pinned`,
+  `herdr.space`, `herdr.tab`). Vectors in
+  `contract/vectors/herdr-app-doc.json`. The server does not run a core yet.
+  Family: core.
+
 ## 1.169
 
 inventory: a8738e886959deaccea065ccf84d8e6bad6dc8c5848916290ef78d74718e318c
