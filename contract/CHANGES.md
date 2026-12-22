@@ -6,6 +6,24 @@ version with the inventory digest the check computes (`inventory: <sha256>`,
 also in `contract.json`), what changed, and the family it concerns, so the
 Rust owner of that family can take it over.
 
+## 1.171
+
+inventory: b0b88b68bf8a4ea35cf98eaf04fcf55e14a941c623430b56471a7ff39d2fd4bf
+
+- New CLI command `roamgate notify --title T [--body B] [--url URL]
+  [--tag TAG] [--json]` and agent socket command `script_notify {title,
+  body?, url?, tag?}`: a script on the machine sends the user an
+  informational notification (feed kind `info`; devices and feed
+  clients let it through under the switch of the alerts that need the
+  user, `blocked`), on no pane or session and with no Work item. A
+  tap opens `url` (an https link, or a `/#...` page of the app); a newer
+  one with the same `tag` replaces it. 20 an hour; past that the socket
+  answers `{notified: false, dropped: "rate"}` and logs a warning, apart
+  from the agents' and the Companion's caps. The command exits 0 when sent
+  or dropped, 1 when Roamgate is not running or refuses, 2 on usage. The
+  service worker now opens any https link a notification carries, not
+  only YouTube's. Family: notifications.
+
 ## 1.170
 
 inventory: a8738e886959deaccea065ccf84d8e6bad6dc8c5848916290ef78d74718e318c

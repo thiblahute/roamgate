@@ -52,7 +52,7 @@ pub enum Options {
 /// roamgate-cli's router (main.rs dispatches them).
 pub const FAMILY_COMMANDS: &[&str] = &[
     "update", "rollback", "herdr", "push", "activity", "archive", "history", "reviews", "voice",
-    "setup", "phone", "proxy",
+    "setup", "phone", "proxy", "notify",
 ];
 
 /// Reads the command line as index.ts does: a first word that is not a
