@@ -243,13 +243,14 @@ if (process.env.ROAMGATE_MENTION_DOM_TEST !== "1") {
       );
       await key("Enter");
       expect(submit).toHaveBeenCalledTimes(1);
-      // While it composes, Send waits too; the composition ends after its
-      // last input, in the same task.
+      // While it composes, Send stays usable (a press waits for the
+      // composition's end, then sends); Enter still only commits the word.
       expect(
         container.querySelector<HTMLButtonElement>(
           ".agent-history-composer-send",
         )!.disabled,
-      ).toBe(true);
+      ).toBe(false);
+      expect(submit).toHaveBeenCalledTimes(1);
       await React.act(async () => {
         input().dispatchEvent(
           new window.CompositionEvent("compositionend", { bubbles: true }),
