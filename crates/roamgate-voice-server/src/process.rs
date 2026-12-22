@@ -2,7 +2,8 @@
 //! command line from voice.json, GStreamer's plugin path and registry
 //! when `gst_prefix` is set, frames on its stdin and stdout, its stderr
 //! the server's. A wrapped helper is stopped by closing its input, its
-//! wrapper signalled only if it still runs WRAPPED_EXIT_MS later.
+//! wrapper signalled only if it still runs WRAPPED_EXIT_MS later. A
+//! systemd-run unit an earlier server left is cleared first (orphan_unit).
 
 use std::path::Path;
 use std::process::Stdio;
@@ -92,6 +93,12 @@ pub fn spawn_voice_helper(
     data_root: &Path,
     errors: ErrorSink,
 ) -> Result<Spawned, String> {
+    // An earlier server's unit of the same name refuses this spawn.
+    crate::orphan_unit::clear_orphan_unit(
+        &config.helper_wrapper(),
+        &crate::call_marker::call_file(data_root),
+        &errors,
+    );
     let command = config.helper_command();
     let (program, args) = command.split_first().ok_or("no helper")?;
     let mut child = tokio::process::Command::new(program);

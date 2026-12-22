@@ -17,6 +17,7 @@ pub mod kokoro_language;
 pub mod library;
 pub mod low_gpu;
 pub mod models;
+pub mod orphan_unit;
 pub mod process;
 pub mod profiles;
 pub mod reading;
