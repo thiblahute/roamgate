@@ -6,6 +6,21 @@ version with the inventory digest the check computes (`inventory: <sha256>`,
 also in `contract.json`), what changed, and the family it concerns, so the
 Rust owner of that family can take it over.
 
+## 1.164
+
+inventory: 254602eefb13830338e728da378c39d8d2425d53271a14572d4e63ca52a75c39
+
+- Roamgate supervises `roamgate proxy serve` while any launch profile's
+  `ANTHROPIC_BASE_URL` is `http://127.0.0.1:18765` (and
+  `profiles.proxy.enabled` is on), not only the default launch profile's:
+  a model profile alone (Claude Code answered by GPT through the proxy's
+  Codex backend, Claude itself starting as installed) keeps it running.
+  The account pool (`CCP_ROAMGATE_POOL=1`) and the direct path while it is
+  down stay tied to the default launch profile: without it, Claude
+  requests pass through on the caller's own credentials. A proxy of this
+  build whose pool is not as wanted is handed over; `state.json` says
+  `pool`. Family: agent_profiles.
+
 ## 1.163
 
 inventory: 254602eefb13830338e728da378c39d8d2425d53271a14572d4e63ca52a75c39
