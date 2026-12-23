@@ -6,6 +6,28 @@ version with the inventory digest the check computes (`inventory: <sha256>`,
 also in `contract.json`), what changed, and the family it concerns, so the
 Rust owner of that family can take it over.
 
+## 1.172
+
+inventory: d675a90b709e3106353bcd9d13e434e4af3f7c770ca445ec38dfa2a696cd00eb
+
+- Branch links in a stack. A work item's `branch` link takes an optional
+  `base` (the branch it sits on; given again in `add_links`, it replaces
+  the link's). New `bridge.work.branch {item, link}`: the link's checkout
+  and the branch as it is now (`stack`: `{branch, headSha, base,
+  baseFrom, commits, more?}`, null when its checkout cannot say), its base
+  the link's while it is a branch there, else the nearest local branch
+  below its tip (the default branch's remote-tracking ref counting too),
+  else the default branch; its own commits newest first, 50 at most. The
+  board's item shows them, read again while shown, and a Review action on
+  its card and detail. `review.open` with `head` takes `base` too, and
+  compares the branch with that same stack base rather than the default
+  branch; the review records `stack: {asked?}`, is the one review of that
+  branch (opening it again with another base moves it, comments with it),
+  and its `state`, `diff` and `commits` reads move it to the branch's base
+  of the moment when its stack moved (every 5 s at most). Core channel:
+  `work.branch_stack`, `review.host`'s `loadStackBase` and
+  `review.connection`'s `readStackBase`. Families: work, review.
+
 ## 1.171
 
 inventory: b0b88b68bf8a4ea35cf98eaf04fcf55e14a941c623430b56471a7ff39d2fd4bf
