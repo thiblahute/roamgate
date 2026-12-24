@@ -463,6 +463,7 @@ fn its_language_is_follow_unless_voice_json_fixes_one() {
 /// 2026-12-17's brief: Claude Code saved a long Gmail search to a file of
 /// its own and told the job to read it; the read was held as outside its
 /// folder, and the confirmed call, a new job, found it gone.
+#[cfg_attr(windows, ignore = "its command lines name the folders by POSIX paths")]
 #[test]
 fn a_saved_tool_result_of_its_own_is_read_alone() {
     let s = setup();
@@ -944,6 +945,7 @@ fn attribution_in_a_message_file_is_never_published() {
 
 /// 2026-12-24's review: a settings file in its home could widen what its
 /// own Claude Code lets run.
+#[cfg_attr(windows, ignore = "its command lines name the folders by POSIX paths")]
 #[test]
 fn a_harness_s_settings_are_asked_anywhere() {
     let s = setup();
@@ -1043,10 +1045,12 @@ fn its_folders_are_never_the_system_or_the_users_home() {
         json!({"scratch": ["/opt"]}),
         json!({"home": "/var/../etc"}),
     ];
-    if let Some(parent) = user.parent() {
-        bad.push(json!({"scratch": [parent.to_string_lossy()]}));
-    }
+    // Its folders are POSIX paths: on Windows the user's are refused as
+    // not absolute.
     if cfg!(unix) {
+        if let Some(parent) = user.parent() {
+            bad.push(json!({"scratch": [parent.to_string_lossy()]}));
+        }
         bad.push(json!({"home": user.to_string_lossy()}));
     }
     for settings in bad {
