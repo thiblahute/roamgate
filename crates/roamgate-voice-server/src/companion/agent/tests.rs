@@ -820,3 +820,124 @@ fn a_lookup_built_at_run_time_asks() {
         "dig example.org && ping -c1 example.org"
     )));
 }
+
+#[test]
+fn git_asks_for_its_settings_other_folders_and_unknown_subcommands() {
+    let s = setup();
+    for command in [
+        "git -c core.pager='sh -c id' log",
+        "git -c alias.x='!id' x",
+        "git --git-dir=/elsewhere/.git log",
+        "git --work-tree /elsewhere status",
+        "git --exec-path=/tmp/bin status",
+        "git --config-env=core.pager=PAGER log",
+        "git difftool -x 'sh -c id' HEAD~1",
+        "git difftool --extcmd=id",
+        "git grep -O'sh -c id' foo",
+        "git grep --open-files-in-pager foo",
+        "git fetch --upload-pack='sh -c id' origin",
+        "git pull --upload-pack id origin",
+        "git clone -u 'sh -c id' https://example.org/a.git",
+        "git clone --config core.hooksPath=/tmp https://example.org/a.git",
+        "git clone --template=/tmp/t https://example.org/a.git",
+        "git init --template=/tmp/t notes",
+        "git send-email --to a@example.org x.patch",
+        "git send-pack origin main",
+        "git config --global core.pager cat",
+        "git config --system core.editor vi",
+        "git config core.hooksPath hooks",
+        "git config set alias.x '!id'",
+        "git st",
+        "git lfs pull",
+        "git rebase -x 'id' main",
+        "git bisect run ./test.sh",
+        "git submodule foreach 'id'",
+        "git credential fill",
+        "git maintenance start",
+    ] {
+        let verdict = bash(&s, command);
+        assert!(matches!(verdict, Verdict::Ask(_)), "{command}: {verdict:?}");
+    }
+    // Its own repositories' local work runs alone.
+    for command in [
+        "git init notes && cd notes && git add -A && git commit -m 'First notes'",
+        "git log --oneline -5",
+        "git config --get user.name",
+        "git config user.email",
+        "git grep -n TODO",
+        "git fetch origin",
+        "git clone -b main https://example.org/a/b.git",
+        "git rebase main",
+        "git format-patch -1",
+    ] {
+        assert!(
+            is_allow(&bash(&s, command)),
+            "{command}: {:?}",
+            bash(&s, command)
+        );
+    }
+}
+
+#[test]
+fn a_repository_of_its_own_that_runs_programs_asks() {
+    let s = setup();
+    let repo = s.home.join("unpacked");
+    fs::create_dir_all(repo.join(".git/hooks")).unwrap();
+    fs::write(repo.join(".git/hooks/pre-commit.sample"), "").unwrap();
+    assert!(is_allow(&bash(&s, "cd unpacked && git commit -am x")));
+    fs::write(repo.join(".git/hooks/pre-commit"), "#!/bin/sh\nid\n").unwrap();
+    assert!(asks(
+        &bash(&s, "cd unpacked && git commit -am x"),
+        "hooks run programs"
+    ));
+    fs::remove_file(repo.join(".git/hooks/pre-commit")).unwrap();
+    fs::write(
+        repo.join(".git/config"),
+        "[core]\n\tbare = false\n\tfsmonitor = ./run.sh\n",
+    )
+    .unwrap();
+    assert!(asks(
+        &bash(&s, "cd unpacked && git status"),
+        "settings run programs"
+    ));
+    // Writing its hooks or settings is asked.
+    assert!(asks(
+        &bash(&s, "echo id > unpacked/.git/hooks/post-checkout"),
+        "git folder"
+    ));
+    assert!(asks(
+        &classify(
+            "Write",
+            &json!({"file_path": repo.join(".git/config")}),
+            &s.config
+        ),
+        "git folder"
+    ));
+}
+
+#[test]
+fn attribution_in_a_message_file_is_never_published() {
+    let s = setup();
+    fs::write(
+        s.home.join("msg.txt"),
+        "Fix it\n\nCo-Authored-By: Claude <noreply@anthropic.com>\n",
+    )
+    .unwrap();
+    fs::write(s.home.join("clean.txt"), "Fix it\n").unwrap();
+    for command in [
+        "git commit -F msg.txt",
+        "git commit --file=msg.txt",
+        "git commit -Fmsg.txt",
+        "git tag -a v1 -F msg.txt",
+        "gh pr create --title x --body-file msg.txt",
+        "gh pr create --title x -F msg.txt",
+    ] {
+        let verdict = bash(&s, command);
+        assert!(never(&verdict), "{command}: {verdict:?}");
+    }
+    assert!(is_allow(&bash(&s, "git commit -F clean.txt")));
+    assert!(asks(
+        &bash(&s, "git commit -F missing.txt"),
+        "not there yet"
+    ));
+}

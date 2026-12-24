@@ -6,6 +6,24 @@ version with the inventory digest the check computes (`inventory: <sha256>`,
 also in `contract.json`), what changed, and the family it concerns, so the
 Rust owner of that family can take it over.
 
+## 1.147
+
+inventory: 527ca9b8785c89cc231ecc42a88003c4a54f1ea8eee009a9ea331c5eb80108cb
+
+The companion agent's git runs alone only for its known local work.
+
+- `git -c`, `--git-dir`, `--work-tree`, `--exec-path` and `--config-env`,
+  any `git config` change, a subcommand outside the known local ones (an
+  alias, `send-email`, `send-pack`, `credential`, `lfs`, `maintenance`),
+  `difftool`, `grep -O`, `fetch`/`pull`/`clone --upload-pack`, `clone -c`
+  or `--template`, `rebase -x`, `bisect run` and `submodule foreach` are
+  held for the user's yes. So is a git command in a repository of its
+  folders whose hooks are not samples or whose settings name programs,
+  and a write into a `.git` folder. Family: voice.
+- A commit, tag or note message read from a file (`-F`, `--file`) and a
+  `gh` body file (`--body-file`, `-F`) with Claude attribution are never
+  published; a message file not there yet is held. Family: voice.
+
 ## 1.146
 
 inventory: 527ca9b8785c89cc231ecc42a88003c4a54f1ea8eee009a9ea331c5eb80108cb

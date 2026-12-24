@@ -828,6 +828,78 @@ const GIT_READ: &[&str] = &[
     "annotate",
 ];
 
+/// git subcommands that change only the repository they run in: run alone
+/// in its folders, asked elsewhere. Any other one (an alias, send-email,
+/// send-pack, credential, lfs, maintenance, mergetool...) is asked: git
+/// runs another program for it, sends, or changes settings.
+const GIT_LOCAL: &[&str] = &[
+    "add",
+    "am",
+    "apply",
+    "bisect",
+    "checkout",
+    "checkout-index",
+    "cherry-pick",
+    "clean",
+    "commit",
+    "commit-graph",
+    "commit-tree",
+    "fsck",
+    "gc",
+    "hash-object",
+    "index-pack",
+    "merge",
+    "merge-file",
+    "merge-tree",
+    "mktag",
+    "mktree",
+    "multi-pack-index",
+    "mv",
+    "notes",
+    "pack-objects",
+    "pack-refs",
+    "prune",
+    "prune-packed",
+    "pull",
+    "read-tree",
+    "rebase",
+    "repack",
+    "replace",
+    "rerere",
+    "reset",
+    "restore",
+    "revert",
+    "rm",
+    "sparse-checkout",
+    "stage",
+    "stash",
+    "switch",
+    "symbolic-ref",
+    "unpack-objects",
+    "update-index",
+    "update-ref",
+    "worktree",
+    "write-tree",
+    "branch",
+    "tag",
+    "remote",
+    "submodule",
+    "interpret-trailers",
+    "stripspace",
+    "mailinfo",
+    "mailsplit",
+];
+
+/// Settings of a repository that name a program git runs: hooks, a
+/// pager, an editor, ssh, a filter, a diff or merge driver, an alias,
+/// fsmonitor, a credential helper, an included file.
+static GIT_CONFIG_RUNS: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r#"(?im)^\s*(\[\s*(alias|include|includeif|filter|pager|protocol)\b|(hookspath|fsmonitor|sshcommand|pager|editor|askpass|gitproxy|external|textconv|command|cmd|clean|smudge|process|program|helper|tool|driver|uploadpack|receivepack|packobjectshook|worktree)\s*(=|$))"#,
+    )
+    .unwrap()
+});
+
 /// gh and glab words that act on the forge as the user.
 const FORGE_WRITES: &[&str] = &[
     "create",
@@ -871,6 +943,10 @@ const FORGE_WRITES: &[&str] = &[
     "star",
     "unstar",
     "watch",
+    "install",
+    "exec",
+    "ssh",
+    "cp",
 ];
 
 /// CI words that are always fine (trigger, retry, cancel pipelines).
@@ -1975,7 +2051,9 @@ impl<'a> Policy<'a> {
                 if let Some(paths) = self.bound_paths(text)
                     && paths.iter().all(|p| self.is_free(&self.absolute(p, cwd)))
                 {
-                    return Verdict::Allow;
+                    return paths.iter().fold(Verdict::Allow, |acc, p| {
+                        acc.and(self.guard(&self.absolute(p, cwd), what))
+                    });
                 }
                 Verdict::Ask(format!(
                     "{what} a path only known when it runs: {}",
@@ -1993,7 +2071,7 @@ impl<'a> Policy<'a> {
                 };
                 let path = self.absolute(&text, cwd);
                 if self.is_free(&path) {
-                    return Verdict::Allow;
+                    return self.guard(&path, what);
                 }
                 let shown = path.to_string_lossy();
                 if let Some(repo) = repository_of(&path) {
@@ -2006,6 +2084,18 @@ impl<'a> Policy<'a> {
                 }
             }
         }
+    }
+
+    /// A write in its folders that is asked all the same: into a git
+    /// folder (its hooks and settings run programs).
+    fn guard(&self, path: &Path, what: &str) -> Verdict {
+        let shown = path.to_string_lossy();
+        if path.components().any(|part| part.as_os_str() == ".git") {
+            return Verdict::Ask(format!(
+                "{what} {shown}, in a repository's git folder (its hooks and settings run programs)"
+            ));
+        }
+        Verdict::Allow
     }
 
     fn target(word: &Word) -> Target {
@@ -2559,7 +2649,7 @@ impl<'a> Policy<'a> {
             "wget" => self.wget(args, cwd, text),
             "http" | "https" | "xh" => self.web_call(name, args, cwd, text),
             "git" => self.git(args, cwd, text),
-            "gh" | "glab" | "tea" | "hub" => self.forge(name, args, text),
+            "gh" | "glab" | "tea" | "hub" => self.forge(name, args, cwd, text),
             "rm" | "rmdir" | "shred" | "unlink" | "trash" | "trash-put" | "gio" => {
                 let list: Vec<&Word> = if name == "gio" {
                     if positional.first().is_some_and(|w| {
@@ -3504,9 +3594,19 @@ impl<'a> Policy<'a> {
 
     fn git(&self, args: &[Word], cwd: &Path, text: &str) -> Verdict {
         let mut repo = cwd.to_path_buf();
+        let mut extra = Verdict::Allow;
         let mut at = 0;
+        // Its own settings, another git folder or worktree, other git
+        // programs: they decide what runs.
+        let configured = || {
+            Verdict::Ask(format!(
+                "Run git with its settings, folders or programs changed: {}",
+                short(text)
+            ))
+        };
         while at < args.len() {
-            match args[at].text.as_str() {
+            let t = args[at].text.as_str();
+            match t {
                 "-C" => {
                     if let Some(dir) = args.get(at + 1) {
                         if dir.dynamic {
@@ -3519,18 +3619,52 @@ impl<'a> Policy<'a> {
                     }
                     at += 2;
                 }
-                "-c" | "--git-dir" | "--work-tree" | "--namespace" => at += 2,
+                "-c" | "--git-dir" | "--work-tree" | "--config-env" => {
+                    extra = extra.and(configured());
+                    at += 2;
+                }
+                "--namespace" | "--super-prefix" | "--attr-source" => at += 2,
+                _ if t.starts_with("--exec-path")
+                    || t.starts_with("--git-dir=")
+                    || t.starts_with("--work-tree=")
+                    || t.starts_with("--config-env=")
+                    || (t.starts_with("-c") && t.len() > 2) =>
+                {
+                    extra = extra.and(configured());
+                    at += 1;
+                }
                 flag if flag.starts_with('-') => at += 1,
                 _ => break,
             }
         }
         let Some(sub) = args.get(at).map(|w| w.text.as_str()) else {
-            return Verdict::Allow;
+            return extra;
         };
         let rest = &args[(at + 1).min(args.len())..];
         let rest_has = |flag: &str| rest.iter().any(|w| w.text == flag);
+        let rest_option = |names: &[&str]| {
+            rest.iter().any(|w| {
+                names.iter().any(|name| {
+                    w.text == *name
+                        || (name.starts_with("--") && w.text.starts_with(&format!("{name}=")))
+                        || (!name.starts_with("--")
+                            && w.text.starts_with(name)
+                            && w.text.len() > name.len())
+                })
+            })
+        };
         let positional: Vec<&Word> = rest.iter().filter(|w| !w.text.starts_with('-')).collect();
-        match sub {
+        // A repository its folders hold whose hooks or settings run
+        // programs was not made by git alone (an archive, a copy).
+        if (GIT_READ.contains(&sub) || GIT_LOCAL.contains(&sub))
+            && let Some(why) = self.repository_runs_programs(&repo)
+        {
+            extra = extra.and(Verdict::Ask(format!(
+                "Run git in a repository whose {why}: {}",
+                short(text)
+            )));
+        }
+        let verdict = match sub {
             "worktree" if positional.first().is_some_and(|w| w.text == "prune") => {
                 Verdict::Never("Git worktrees are never pruned.".into())
             }
@@ -3598,7 +3732,8 @@ impl<'a> Policy<'a> {
                 {
                     Verdict::Allow
                 } else {
-                    self.repo_change(&repo, text)
+                    self.message_file(rest, &repo, text)
+                        .and(self.repo_change(&repo, text))
                 }
             }
             "remote" => match positional.first().map(|w| w.text.as_str()) {
@@ -3612,33 +3747,39 @@ impl<'a> Policy<'a> {
                         "--get"
                             | "--get-all"
                             | "--get-regexp"
+                            | "--get-urlmatch"
                             | "--list"
                             | "-l"
                             | "--show-origin"
+                            | "--show-scope"
                             | "get"
                             | "list"
                     )
                 });
-                if reads
-                    || positional.len() <= 1
-                        && !rest.iter().any(|w| {
-                            matches!(
-                                w.text.as_str(),
-                                "--unset"
-                                    | "--unset-all"
-                                    | "--add"
-                                    | "--replace-all"
-                                    | "--remove-section"
-                                    | "--rename-section"
-                                    | "-e"
-                                    | "--edit"
-                            )
-                        })
-                        && positional.len() == 1
-                {
+                let writes = rest.iter().any(|w| {
+                    matches!(
+                        w.text.as_str(),
+                        "--unset"
+                            | "--unset-all"
+                            | "--add"
+                            | "--replace-all"
+                            | "--remove-section"
+                            | "--rename-section"
+                            | "-e"
+                            | "--edit"
+                            | "set"
+                            | "unset"
+                            | "rename-section"
+                            | "remove-section"
+                            | "edit"
+                    )
+                });
+                // A value names programs as often as not (core.pager,
+                // core.hooksPath, alias.*, filters): any change is asked.
+                if !writes && (reads || positional.len() == 1) {
                     Verdict::Allow
                 } else {
-                    self.repo_change(&repo, text)
+                    Verdict::Ask(format!("Change git's settings: {}", short(text)))
                 }
             }
             "stash"
@@ -3662,11 +3803,46 @@ impl<'a> Policy<'a> {
             {
                 Verdict::Allow
             }
+            "submodule" if positional.first().is_some_and(|w| w.text == "foreach") => {
+                Verdict::Ask(format!("Run a command in each submodule: {}", short(text)))
+            }
+            "clone"
+                if rest_option(&[
+                    "-u",
+                    "--upload-pack",
+                    "-c",
+                    "--config",
+                    "--template",
+                    "--separate-git-dir",
+                ]) =>
+            {
+                configured()
+            }
             "clone" => {
-                let dest = if positional.len() >= 2 {
-                    Self::target(positional[positional.len() - 1])
+                let operands = operands_after(
+                    rest,
+                    &[
+                        "-b",
+                        "--branch",
+                        "-o",
+                        "--origin",
+                        "--depth",
+                        "-j",
+                        "--jobs",
+                        "--reference",
+                        "--reference-if-able",
+                        "--filter",
+                        "--shallow-since",
+                        "--shallow-exclude",
+                        "--server-option",
+                        "--bundle-uri",
+                        "--revision",
+                    ],
+                );
+                let dest = if operands.len() >= 2 {
+                    Self::target(operands[operands.len() - 1])
                 } else {
-                    let url = positional.first().map(|w| w.text.as_str()).unwrap_or("");
+                    let url = operands.first().map(|w| w.text.as_str()).unwrap_or("");
                     let name = url
                         .trim_end_matches('/')
                         .rsplit(['/', ':'])
@@ -3677,6 +3853,7 @@ impl<'a> Policy<'a> {
                 };
                 self.write_verdict(&dest, &repo, "Clone into")
             }
+            "init" if rest_option(&["--template", "--separate-git-dir"]) => configured(),
             "init" => {
                 let dest = positional
                     .first()
@@ -3684,9 +3861,156 @@ impl<'a> Policy<'a> {
                     .unwrap_or_else(|| Target::Path(".".into()));
                 self.write_verdict(&dest, &repo, "Make a repository in")
             }
-            _ if GIT_READ.contains(&sub) => Verdict::Allow,
-            _ => self.repo_change(&repo, text),
+            "fetch" | "pull" | "ls-remote" if rest_option(&["--upload-pack", "-u"]) => configured(),
+            "archive" if rest_option(&["--exec", "--remote"]) => configured(),
+            "difftool" if rest_option(&["-x", "--extcmd", "-t", "--tool", "-g", "--gui"]) => {
+                configured()
+            }
+            "difftool" => Verdict::Ask(format!("Run a diff program: {}", short(text))),
+            "grep" if rest_option(&["-O", "--open-files-in-pager"]) => configured(),
+            "rebase" if rest_option(&["-x", "--exec"]) => {
+                Verdict::Ask(format!("Run a command at each commit: {}", short(text)))
+            }
+            "bisect" if positional.first().is_some_and(|w| w.text == "run") => {
+                Verdict::Ask(format!("Run a command at each commit: {}", short(text)))
+            }
+            "commit" => self
+                .message_file(rest, &repo, text)
+                .and(self.repo_change(&repo, text)),
+            _ if GIT_READ.contains(&sub) => {
+                // `git diff --output=FILE`, `git log --output FILE`.
+                match rest.iter().enumerate().find_map(|(i, w)| {
+                    match w.text.strip_prefix("--output") {
+                        Some("") => rest.get(i + 1).cloned(),
+                        Some(value) => value.strip_prefix('=').map(|v| Word {
+                            text: v.to_owned(),
+                            dynamic: w.dynamic,
+                            op: false,
+                        }),
+                        None => None,
+                    }
+                }) {
+                    Some(file) => self.write_verdict(&Self::target(&file), cwd, "Write"),
+                    None => Verdict::Allow,
+                }
+            }
+            "format-patch" | "archive" => {
+                let out = rest.windows(2).find_map(|pair| {
+                    matches!(
+                        pair[0].text.as_str(),
+                        "-o" | "--output-directory" | "--output"
+                    )
+                    .then(|| pair[1].clone())
+                });
+                match (out, sub) {
+                    (Some(out), _) => self.write_verdict(&Self::target(&out), cwd, "Write"),
+                    (None, "format-patch") => {
+                        self.write_verdict(&Target::Path(".".into()), cwd, "Write")
+                    }
+                    _ => Verdict::Allow,
+                }
+            }
+            "bundle" => match positional.first().map(|w| w.text.as_str()) {
+                Some("create") => match positional.get(1) {
+                    Some(file) => self.write_verdict(&Self::target(file), cwd, "Write"),
+                    None => Verdict::Allow,
+                },
+                Some("unbundle") => self.repo_change(&repo, text),
+                _ => Verdict::Allow,
+            },
+            "notes" => self
+                .message_file(rest, &repo, text)
+                .and(self.repo_change(&repo, text)),
+            _ if GIT_LOCAL.contains(&sub) => self.repo_change(&repo, text),
+            // An alias, send-email, send-pack, credential, lfs, a helper:
+            // git runs another program for them.
+            _ => Verdict::Ask(format!(
+                "Run git {sub}, which may send, change settings or run other programs: {}",
+                short(text)
+            )),
+        };
+        extra.and(verdict)
+    }
+
+    /// A commit or tag message read from a file (`-F FILE`): Claude
+    /// attribution in it is never published, and one not there yet (made
+    /// by the same line) is asked.
+    fn message_file(&self, rest: &[Word], repo: &Path, text: &str) -> Verdict {
+        let mut verdict = Verdict::Allow;
+        for (i, word) in rest.iter().enumerate() {
+            let t = word.text.as_str();
+            let file = match t {
+                "-F" | "--file" => rest.get(i + 1).cloned(),
+                _ if t.starts_with("--file=") => Some(Word {
+                    text: t["--file=".len()..].to_owned(),
+                    dynamic: word.dynamic,
+                    op: false,
+                }),
+                _ if t.starts_with("-F") && t.len() > 2 => Some(Word {
+                    text: t[2..].to_owned(),
+                    dynamic: word.dynamic,
+                    op: false,
+                }),
+                _ => None,
+            };
+            if let Some(file) = file {
+                verdict = verdict.and(self.published_file(&file, repo, text));
+            }
         }
+        verdict
+    }
+
+    /// A file whose text is published (a commit message, a merge
+    /// request's body): never with Claude attribution.
+    fn published_file(&self, file: &Word, cwd: &Path, text: &str) -> Verdict {
+        // Standard input: the line itself holds the text (a here-document),
+        // judged with it.
+        if file.text == "-" {
+            return Verdict::Allow;
+        }
+        if file.dynamic {
+            return Verdict::Ask(format!(
+                "Publish the text of a file only known when it runs: {}",
+                short(text)
+            ));
+        }
+        match std::fs::read_to_string(self.absolute(&file.text, cwd)) {
+            Ok(body) if ATTRIBUTION.is_match(&body) => Verdict::Never(
+                "No Claude attribution or session link goes in commits, merge requests or issues."
+                    .into(),
+            ),
+            Ok(_) => Verdict::Allow,
+            Err(_) => Verdict::Ask(format!(
+                "Publish the text of a file not there yet: {}",
+                short(text)
+            )),
+        }
+    }
+
+    /// Why a repository its folders hold runs programs of its own: hooks
+    /// that are not git's samples, or settings naming programs. Another
+    /// repository is the user's own, its settings theirs.
+    fn repository_runs_programs(&self, dir: &Path) -> Option<&'static str> {
+        let repo = repository_of(dir)?;
+        if !self.is_free(&repo) {
+            return None;
+        }
+        let git = repo.join(".git");
+        if !git.is_dir() {
+            // A worktree's `.git` file points to a git folder anywhere.
+            return Some("git folder is elsewhere");
+        }
+        if let Ok(entries) = std::fs::read_dir(git.join("hooks"))
+            && entries
+                .flatten()
+                .any(|entry| !entry.file_name().to_string_lossy().ends_with(".sample"))
+        {
+            return Some("hooks run programs");
+        }
+        let config = std::fs::read_to_string(git.join("config")).unwrap_or_default();
+        GIT_CONFIG_RUNS
+            .is_match(&config)
+            .then_some("settings run programs")
     }
 
     /// A change in the repository at `dir`.
@@ -3702,7 +4026,7 @@ impl<'a> Policy<'a> {
         ))
     }
 
-    fn forge(&self, name: &str, args: &[Word], text: &str) -> Verdict {
+    fn forge(&self, name: &str, args: &[Word], cwd: &Path, text: &str) -> Verdict {
         let forge = if name == "glab" {
             "GitLab"
         } else if name == "tea" {
@@ -3766,6 +4090,26 @@ impl<'a> Policy<'a> {
             } else {
                 Verdict::Allow
             };
+        }
+        // A body read from a file (`--body-file`, gh's `-F`): never with
+        // Claude attribution.
+        let mut body = Verdict::Allow;
+        for (i, word) in args.iter().enumerate() {
+            let t = word.text.as_str();
+            let file = match t {
+                "--body-file" | "-F" => args.get(i + 1).cloned(),
+                _ => t.strip_prefix("--body-file=").map(|f| Word {
+                    text: f.to_owned(),
+                    dynamic: word.dynamic,
+                    op: false,
+                }),
+            };
+            if let Some(file) = file {
+                body = body.and(self.published_file(&file, cwd, text));
+            }
+        }
+        if matches!(body, Verdict::Never(_)) {
+            return body;
         }
         if positional.first().is_some_and(|w| FORGE_CI.contains(w)) {
             return Verdict::Allow;

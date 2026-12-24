@@ -2309,7 +2309,16 @@ written apart. A variable that changes which programs run (`PATH`,
 `LD_PRELOAD`, a pager, an editor, `GIT_*`...), `cd -`, `pushd` and
 `popd`, `xargs` with a command that is not a plain reader (its words come
 from what it reads), and `dig`, `host`, `nslookup` or `ping` given a name
-built at run time are asked. What asks is held as an MCP `confirm` tool is,
+built at run time are asked. git runs alone only for its known local
+subcommands in its own repositories; it asks with `-c`, `--git-dir`,
+`--work-tree` or `--exec-path`, for any change of its settings (`git
+config`), for a subcommand it does not know (an alias, `send-email`,
+`send-pack`, `credential`, `lfs`, `maintenance`...), for `difftool`,
+`grep -O`, `--upload-pack`, `rebase -x`, `bisect run` and `submodule
+foreach`, in a repository of its folders whose hooks or settings run
+programs, and for a write into a `.git` folder. A message read from a
+file (`git commit -F`, `gh pr create --body-file`) is checked for Claude
+attribution as one written on the line. What asks is held as an MCP `confirm` tool is,
 with a one-line `summary` of what it would do (`"Push to a remote: git
 push origin main"`) on the held call, in the job's steps and in what the
 front is told, and runs only as that exact call after the user's yes.
