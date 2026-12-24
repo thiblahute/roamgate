@@ -132,21 +132,58 @@ button.work-relation-name:focus-visible {
   color: var(--warning-text, #d29922);
 }
 
+/* A step of a feature, as a card of its own (its feature in another
+   column, For you, a search): a thin rule on its left edge and a small
+   indent, and "Step of <feature>" as its header. The steps folded in a
+   feature's card draw the same rule. */
+.work-card,
+.work-steps {
+  --work-step-rule: color-mix(in srgb, var(--accent) 60%, transparent);
+}
+.work-card.is-step {
+  margin-left: 8px;
+}
+.work-card.is-step > .mr-reviews-row {
+  box-shadow: inset 2px 0 0 var(--work-step-rule);
+}
+.work-step-of {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  gap: 0 6px;
+  align-items: baseline;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.4;
+}
+.work-step-of > .work-relation-each {
+  display: inline-flex;
+  gap: 0 6px;
+  align-items: baseline;
+  min-width: 0;
+}
+.work-step-of-label {
+  flex: none;
+}
+/* A phone: a quiet header line, not a 44px button row; still easy to tap. */
+.assistant-panel.is-mobile .work-step-of button.work-relation-name {
+  min-height: 28px;
+}
+.work-step-of-state {
+  display: inline-flex;
+  flex: none;
+  gap: 4px;
+  align-items: center;
+  white-space: nowrap;
+}
+
 /* Needs something not done yet: a mark on its title, its edge. */
 .work-card.is-blocked > .mr-reviews-row {
   box-shadow: inset 3px 0 0 var(--warning-text, #d29922);
 }
 .mr-reviews-chip.work-blocked {
   color: var(--warning-text, #d29922);
-}
-
-/* A step shown in another column than its feature's: a dimmed copy. */
-.work-card.is-copy > .mr-reviews-row {
-  opacity: 0.5;
-}
-.work-card.is-copy > .mr-reviews-row:hover,
-.work-card.is-copy.is-selected > .mr-reviews-row {
-  opacity: 0.85;
 }
 
 /* A feature's steps, folded in its card and opened in place. */
@@ -166,7 +203,7 @@ button.work-steps-toggle {
   display: flex;
   flex-direction: column;
   margin: 0 0 0 4px;
-  border-left: 2px solid var(--viewer-border);
+  border-left: 2px solid var(--work-step-rule);
   padding-left: 6px;
 }
 button.work-step-row {

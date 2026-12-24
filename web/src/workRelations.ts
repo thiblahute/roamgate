@@ -30,29 +30,24 @@ export function relationsOf(map: WorkRelationMap, id: string): WorkRelations {
   return map[id] ?? NO_RELATIONS;
 }
 
-/** A card as a column draws it: dimmed when it is a copy of a step. */
-export type WorkCardPlace = { item: WorkItem; dimmed: boolean };
-
 /**
  * A column of the Nested view: a step whose feature (one of them) is in
  * the same column shows only folded in that feature's card; a step whose
- * features are all elsewhere shows here too, dimmed, but in For you (the
- * user's to-do list), where it keeps full strength. `shown` is every item
- * the board draws (its filter's), by id.
+ * features are all elsewhere shows here too, as a card of its own drawn
+ * as that feature's step. `shown` is every item the board draws (its
+ * filter's), by id.
  */
 export function nestedColumn(
   state: WorkState,
   items: readonly WorkItem[],
   relations: WorkRelationMap,
   shown: ReadonlyMap<string, WorkItem>,
-): WorkCardPlace[] {
-  return items.flatMap((item) => {
+): WorkItem[] {
+  return items.filter((item) => {
     const features = (relations[item.id]?.partOf ?? [])
       .map((id) => shown.get(id))
       .filter((each): each is WorkItem => !!each);
-    if (!features.length) return [{ item, dimmed: false }];
-    if (features.some((feature) => feature.state === state)) return [];
-    return [{ item, dimmed: state !== "you" }];
+    return !features.some((feature) => feature.state === state);
   });
 }
 

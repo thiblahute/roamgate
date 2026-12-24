@@ -3548,13 +3548,13 @@ if (
     }
   });
 
-  test("steps nest in their feature's card (progress, for you, opened in place), dimmed elsewhere; needs show on cards, in the detail's sections, By feature and as arrows", async () => {
+  test("steps nest in their feature's card (progress, for you, opened in place), drawn as steps elsewhere; needs show on cards, in the detail's sections, By feature and as arrows", async () => {
     localStorage.clear();
     sessionStorage.clear();
     calls.length = 0;
     const kept = board.items;
     // "Demux" (doing) has three steps: one doing (folded in its card), one
-    // for you (full strength there) and one open (a dimmed copy); "Audio"
+    // for you and one open (cards drawn as its steps); "Audio"
     // needs Demux, "Docs" needed "Text" (done).
     const F = "8100000000000000";
     const part = (id: string) => ({ kind: "part", id });
@@ -3598,16 +3598,23 @@ if (
       expect(feature.querySelector(".work-needed-by")?.textContent).toBe(
         "\u2192 1 needs this",
       );
-      // The step in its feature's column folds in its card; the one for
-      // you keeps full strength; the open one is a dimmed copy.
+      // The step in its feature's column folds in its card; the ones
+      // elsewhere (for you, open) are cards drawn as its steps, at full
+      // strength: "Step of Demux" with its state as their header.
       expect(at("8200000000000000")).toBeNull();
-      const copy = (id: string) =>
-        at(id)?.closest(".work-card")?.classList.contains("is-copy");
-      expect(copy("8300000000000000")).toBe(false);
-      expect(copy("8400000000000000")).toBe(true);
-      expect(
-        at("8400000000000000")?.querySelector(".work-part-of")?.textContent,
-      ).toContain("Demux");
+      const card = (id: string) => at(id)?.closest(".work-card");
+      for (const id of ["8300000000000000", "8400000000000000"]) {
+        expect(card(id)?.classList.contains("is-step")).toBe(true);
+        expect(card(id)?.classList.contains("is-copy")).toBe(false);
+        expect(
+          at(id)?.querySelector(".mr-reviews-dense-head > .work-step-of")
+            ?.textContent,
+        ).toBe("Step ofDemuxDoing");
+      }
+      expect(card(F)?.classList.contains("is-step")).toBe(false);
+      expect(card("8500000000000000")?.classList.contains("is-step")).toBe(
+        false,
+      );
       // Opened in place: its steps, live first.
       await view.click(feature.querySelector(".work-steps-toggle"));
       expect(

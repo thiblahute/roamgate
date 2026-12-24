@@ -193,6 +193,8 @@ import {
 import {
   type RemoveAction,
   WorkCardRelations,
+  WorkStepOf,
+  workStepOf,
   WorkLanes,
   WorkNeedArrows,
   WorkProgress,
@@ -213,7 +215,6 @@ import {
   storedShowLinks,
   storedWorkLayout,
   type WorkBoardLayout,
-  type WorkCardPlace,
   workLanes,
 } from "../workRelations";
 import "./WorkBoard.css";
@@ -1046,10 +1047,10 @@ export function useWorkMode({
   );
   /**
    * Nested: each column's cards, a step folded in its feature's card
-   * when that is in the same column, else a dimmed copy (For you: full).
+   * when that is in the same column, else a card drawn as its step.
    */
   const places = useMemo(() => {
-    const out = new Map<WorkState, WorkCardPlace[]>();
+    const out = new Map<WorkState, WorkItem[]>();
     for (const column of columns)
       out.set(
         column.state,
@@ -1078,7 +1079,7 @@ export function useWorkMode({
         : drawnColumns.map((column) =>
             folded.has(column.state) && column.state !== focus
               ? []
-              : (places.get(column.state) ?? []).map(({ item }) => item.id),
+              : (places.get(column.state) ?? []).map((each) => each.id),
           ),
     [layout, lanes, drawnColumns, folded, focus, places],
   );
@@ -1741,7 +1742,7 @@ export function useWorkMode({
         };
     }
     return {
-      ids: (places.get(item.state) ?? []).map((place) => place.item.id),
+      ids: (places.get(item.state) ?? []).map((each) => each.id),
     };
   };
   /**
@@ -2304,7 +2305,6 @@ export function useWorkMode({
   const card = (
     item: WorkItem,
     options: {
-      dimmed?: boolean;
       walk?: readonly string[];
       remove?: RemoveAction;
       showState?: boolean;
@@ -2345,7 +2345,6 @@ export function useWorkMode({
       onTag={searchTag}
       onDone={() => markDone(item)}
       mobile={mobile}
-      dimmed={!!options.dimmed}
       showState={!!options.showState}
       {...(options.remove ? { remove: options.remove } : {})}
       {...(options.besides ? { besides: options.besides } : {})}
@@ -2904,9 +2903,7 @@ export function useWorkMode({
                             ? {}
                             : { "data-work-order": "" })}
                         >
-                          {(places.get(state) ?? []).map(({ item, dimmed }) =>
-                            card(item, { dimmed }),
-                          )}
+                          {(places.get(state) ?? []).map((item) => card(item))}
                         </ul>
                       </FoldLane>
                     );
@@ -3228,7 +3225,6 @@ function WorkCard({
   onTag,
   onDone,
   mobile = false,
-  dimmed = false,
   showState = false,
   remove,
   besides,
@@ -3266,8 +3262,6 @@ function WorkCard({
    * hover to show it); on a desktop, over its corner on hover too.
    */
   mobile?: boolean;
-  /** A step shown away from its feature's column: a dimmed copy. */
-  dimmed?: boolean;
   /** Its state said on it (a row of a detail's section). */
   showState?: boolean;
   /** Its relation to the item shown removed (a detail's section). */
@@ -3281,6 +3275,8 @@ function WorkCard({
   const branch = workReviewBranch(item);
   const relationsView = useWorkRelationsView();
   const blocked = workBlocked(relationsView, item);
+  /** A step of a feature drawn apart from it: its header and left rule. */
+  const step = workStepOf(relationsView, item, besides).length > 0;
   /** Its part and item links show as their own lines, not as chips. */
   const chipLinks = item.links.filter(
     (link) => link.kind !== "part" && link.kind !== "item",
@@ -3288,7 +3284,7 @@ function WorkCard({
   return (
     <BoardCard
       selected={selected}
-      className={`work-card is-${item.state}${dragging ? " is-dragging" : ""}${dimmed ? " is-copy" : ""}${blocked ? " is-blocked" : ""}${dropAt ? ` is-drop-${dropAt}` : ""}`}
+      className={`work-card is-${item.state}${dragging ? " is-dragging" : ""}${step ? " is-step" : ""}${blocked ? " is-blocked" : ""}${dropAt ? ` is-drop-${dropAt}` : ""}`}
       data={{ "data-work-item": item.id, "data-work-state": item.state }}
       item={onDragStart ? { onPointerDown: onDragStart } : undefined}
       onSelect={onSelect}
@@ -3362,6 +3358,7 @@ function WorkCard({
       }
     >
       <div className="mr-reviews-dense-head">
+        <WorkStepOf item={item} {...(besides ? { besides } : {})} />
         <strong>{item.title}</strong>
         <WorkAsk item={item} />
         <span className="mr-reviews-dense-chips" aria-label="Tags and owner">

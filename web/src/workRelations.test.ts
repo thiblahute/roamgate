@@ -42,25 +42,25 @@ const items = [
 const relations = workRelations(items);
 const shown = new Map(items.map((each) => [each.id, each]));
 
-test("a step in its feature's column folds into its card; elsewhere a dimmed copy, but For you", () => {
+test("a step in its feature's column folds into its card; elsewhere a card of its own", () => {
   const column = (state: WorkItem["state"]) =>
     nestedColumn(
       state,
       items.filter((each) => each.state === state),
       relations,
       shown,
-    ).map((place) => `${place.item.id}${place.dimmed ? " (dimmed)" : ""}`);
+    ).map((each) => each.id);
   expect(column("doing")).toEqual(["demux"]);
   expect(column("you")).toEqual(["s-you"]);
-  expect(column("open")).toEqual(["s-open (dimmed)", "audio"]);
-  expect(column("done")).toEqual(["s-done (dimmed)"]);
+  expect(column("open")).toEqual(["s-open", "audio"]);
+  expect(column("done")).toEqual(["s-done"]);
   expect(column("verify")).toEqual(["other"]);
   // Its feature filtered out: the step is a card of its own.
   const alone = new Map(shown);
   alone.delete("demux");
   expect(
     nestedColumn("doing", [shown.get("s-doing")!], relations, alone),
-  ).toEqual([{ item: shown.get("s-doing")!, dimmed: false }]);
+  ).toEqual([shown.get("s-doing")!]);
 });
 
 test("By feature: a row per feature with its steps by state, Other last", () => {

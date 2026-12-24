@@ -149,9 +149,60 @@ function ItemName({ item, view }: { item: WorkItem; view: WorkRelationsView }) {
 }
 
 /**
- * A card's relation lines: its progress (a feature), "↳ feature" for each
- * item it is part of, "← needs A (doing)" for each item it needs (a quiet
- * ✓ once that is done), and its steps folded (`fold`), opened in place.
+ * The features an item is a step of, as its card names them: all but
+ * `besides` (the feature whose section or lane shows it).
+ */
+export function workStepOf(
+  view: WorkRelationsView | null,
+  item: WorkItem,
+  besides?: string,
+): WorkItem[] {
+  if (!view) return [];
+  return itemsOf(view, relationsOf(view.relations, item.id).partOf).filter(
+    (each) => each.id !== besides,
+  );
+}
+
+/**
+ * A step's header, at the top of its card: "Step of <feature>" with the
+ * feature's state, its name opening it. With the card's left rule (the
+ * .is-step card), it tells a step from a top-level item at a glance.
+ */
+export function WorkStepOf({
+  item,
+  besides,
+}: {
+  item: WorkItem;
+  besides?: string;
+}) {
+  const view = useWorkRelationsView();
+  const features = workStepOf(view, item, besides);
+  if (!view || !features.length) return null;
+  return (
+    <span className="work-step-of work-part-of">
+      <span className="work-step-of-label">Step of</span>
+      {features.map((feature, index) => (
+        <span key={feature.id} className="work-relation-each">
+          {index ? <span aria-hidden="true">{"· "}</span> : null}
+          <ItemName item={feature} view={view} />
+          <span
+            className={`work-step-of-state is-${feature.state}`}
+            title={`The feature is ${WORK_STATE_TITLE[feature.state].toLowerCase()}`}
+          >
+            <WorkStateDot state={feature.state} />
+            {WORK_STATE_TITLE[feature.state]}
+          </span>
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/**
+ * A card's relation lines: its progress (a feature), "← needs A (doing)"
+ * for each item it needs (a quiet ✓ once that is done), and its steps
+ * folded (`fold`), opened in place. The features it is a step of are its
+ * header (WorkStepOf).
  */
 export function WorkCardRelations({
   item,
@@ -168,12 +219,10 @@ export function WorkCardRelations({
   if (!view) return null;
   const rel = relationsOf(view.relations, item.id);
   const other = (each: WorkItem) => each.id !== besides;
-  const features = itemsOf(view, rel.partOf).filter(other);
   const needs = itemsOf(view, rel.needs).filter(other);
   const steps = fold ? itemsOf(view, rel.steps) : [];
   const unfolded = view.stepsOpen.has(item.id);
   if (
-    !features.length &&
     !needs.length &&
     !rel.steps?.length &&
     !rel.neededBy?.filter((id) => id !== besides).length
@@ -182,18 +231,6 @@ export function WorkCardRelations({
   return (
     <span className="work-relations">
       <WorkProgress item={item} view={view} />
-      {features.length ? (
-        <span className="work-relation-line work-part-of">
-          <span aria-hidden="true">{"↳"}</span>
-          <span className="sr-only">Part of</span>
-          {features.map((feature, index) => (
-            <span key={feature.id} className="work-relation-each">
-              {index ? <span aria-hidden="true"> · </span> : null}
-              <ItemName item={feature} view={view} />
-            </span>
-          ))}
-        </span>
-      ) : null}
       {needs.map((needed) =>
         needed.state === "done" ? (
           <span
@@ -508,7 +545,6 @@ export function WorkLanes({
   card: (
     item: WorkItem,
     options: {
-      dimmed: boolean;
       walk: readonly string[];
       besides?: string;
       feature?: string;
@@ -534,6 +570,7 @@ export function WorkLanes({
         <span className={`assistant-task-state is-${lane.feature.state}`}>
           {WORK_STATE_TITLE[lane.feature.state]}
         </span>
+        <WorkStepOf item={lane.feature} />
         <WorkCardRelations item={lane.feature} fold={false} />
       </div>
     ) : (
@@ -614,7 +651,6 @@ export function WorkLanes({
                       >
                         {lane.byState[state].map((each) =>
                           card(each, {
-                            dimmed: !!lane.feature && state === "done",
                             ...(lane.feature
                               ? {
                                   besides: lane.feature.id,
@@ -677,7 +713,6 @@ export function WorkLanes({
                 >
                   {lane.byState[state].map((each) =>
                     card(each, {
-                      dimmed: !!lane.feature && state === "done",
                       ...(lane.feature
                         ? { besides: lane.feature.id, feature: lane.feature.id }
                         : {}),
