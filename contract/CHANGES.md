@@ -6,6 +6,22 @@ version with the inventory digest the check computes (`inventory: <sha256>`,
 also in `contract.json`), what changed, and the family it concerns, so the
 Rust owner of that family can take it over.
 
+## 1.174
+
+inventory: d675a90b709e3106353bcd9d13e434e4af3f7c770ca445ec38dfa2a696cd00eb
+
+- A branch's own commits counted, and listed on demand.
+  `bridge.work.branch` takes `commits` (default true; false: count
+  them without listing them); its `stack` carries `count` (its own
+  commits, merges left out) and `commits` only when listed. Merge
+  commits are neither counted nor listed. The default branch, when its
+  tip is not in the branch's first-parent history (merged back in, or
+  moved on), is as far as the first commit of that history it reaches,
+  so a branch that merges main back in sits on main, not on an old
+  branch at a commit of main's below its fork. The board's item shows
+  the count and lists the commits once it is tapped. New asset
+  `sh/branch-distance.sh`. Family: work.
+
 ## 1.173
 
 inventory: d675a90b709e3106353bcd9d13e434e4af3f7c770ca445ec38dfa2a696cd00eb
