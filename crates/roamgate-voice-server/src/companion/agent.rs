@@ -346,7 +346,114 @@ pub fn check_agent_settings(value: &Value) -> Option<String> {
             }
         }
     }
+    // Where it works alone: never the whole system, the user's home or a
+    // folder holding it, or a system folder, however written.
+    let user = user_home();
+    let folders = object
+        .get("home")
+        .and_then(Value::as_str)
+        .map(|home| ("home", home))
+        .into_iter()
+        .chain(
+            object
+                .get("scratch")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .map(|dir| ("scratch", dir)),
+        );
+    for (key, dir) in folders {
+        let path = expand_home(dir.trim(), &user);
+        if broad_folder(&path, &user) {
+            return Some(format!(
+                "companion_agent.{key} cannot be {}: the system's root, your home folder or one holding it, or a system folder",
+                dir.trim()
+            ));
+        }
+    }
     None
+}
+
+/// Whether `dir`, resolved, is a folder the agent may not work in alone:
+/// a root (`/`, `C:\`), `user_home` or a folder holding it, a system
+/// root (`/var`, `/opt`, `/Users`...) or a folder in a system tree
+/// (`/etc`, `/usr`, `/bin`, `/System`, `C:\Windows`...).
+fn broad_folder(dir: &Path, user_home: &Path) -> bool {
+    let dir = resolved(dir);
+    if dir.parent().is_none() {
+        return true;
+    }
+    if resolved(user_home).starts_with(&dir) {
+        return true;
+    }
+    // A folder of these, and anything in them.
+    let mut trees: Vec<PathBuf> = [
+        "/etc",
+        "/usr",
+        "/bin",
+        "/sbin",
+        "/lib",
+        "/lib32",
+        "/lib64",
+        "/libx32",
+        "/boot",
+        "/dev",
+        "/proc",
+        "/sys",
+        "/System",
+        "/Library",
+        "/Applications",
+        "/private/etc",
+        "/nix/store",
+    ]
+    .iter()
+    .map(PathBuf::from)
+    .collect();
+    // These themselves (homes, temporary folders and mounts are inside).
+    let mut roots: Vec<PathBuf> = [
+        "/var",
+        "/opt",
+        "/srv",
+        "/root",
+        "/run",
+        "/home",
+        "/Users",
+        "/mnt",
+        "/media",
+        "/Volumes",
+        "/private",
+        "/private/var",
+        "/snap",
+        "/nix",
+    ]
+    .iter()
+    .map(PathBuf::from)
+    .collect();
+    for (var, tree) in [
+        ("SystemRoot", true),
+        ("windir", true),
+        ("ProgramFiles", true),
+        ("ProgramFiles(x86)", true),
+        ("ProgramW6432", true),
+        ("ProgramData", true),
+        ("PUBLIC", false),
+    ] {
+        if let Some(value) = std::env::var_os(var).filter(|v| !v.is_empty()) {
+            let path = PathBuf::from(value);
+            if tree {
+                trees.push(path);
+            } else {
+                roots.push(path);
+            }
+        }
+    }
+    trees
+        .iter()
+        .any(|tree| dir.starts_with(resolved(tree)) || dir.starts_with(tree))
+        || roots
+            .iter()
+            .any(|root| dir == resolved(root) || dir == *root)
 }
 
 /// The policy's rows, as the settings page lists them: each kind of
@@ -1909,20 +2016,56 @@ fn line_bindings(line: &str) -> Vec<(String, Vec<String>)> {
     out
 }
 
-/// The longest existing part of `path` with its links resolved, then the
-/// rest: where a write lands.
+/// Where `path` lands: resolved part by part as the system does, each
+/// link followed where it stands before a `..` after it is applied (a
+/// `link/..` is the parent of the link's target, not the folder holding
+/// the link), then the part that does not exist yet as written. The
+/// existing part is then canonical (on Windows in its `\\?\` form).
 fn resolved(path: &Path) -> PathBuf {
-    let mut normal = PathBuf::new();
+    resolve_parts(path, 0)
+}
+
+fn resolve_parts(path: &Path, depth: usize) -> PathBuf {
+    let mut at = PathBuf::new();
+    let mut missing = false;
     for part in path.components() {
         match part {
-            Component::ParentDir => {
-                normal.pop();
-            }
+            Component::Prefix(_) | Component::RootDir => at.push(part),
             Component::CurDir => {}
-            other => normal.push(other),
+            Component::ParentDir => {
+                // `at` holds no link: its parent is the real one.
+                at.pop();
+            }
+            Component::Normal(name) => {
+                at.push(name);
+                if missing {
+                    continue;
+                }
+                match std::fs::symlink_metadata(&at) {
+                    Ok(meta) if meta.file_type().is_symlink() => {
+                        let Ok(target) = std::fs::read_link(&at) else {
+                            continue;
+                        };
+                        if depth >= 40 {
+                            // A loop: the system refuses it too.
+                            missing = true;
+                            continue;
+                        }
+                        at.pop();
+                        at = resolve_parts(&at.join(target), depth + 1);
+                        if std::fs::symlink_metadata(&at).is_err() {
+                            missing = true;
+                        }
+                    }
+                    Ok(_) => {}
+                    Err(_) => missing = true,
+                }
+            }
         }
     }
-    let mut existing = normal.clone();
+    // Canonical from its longest existing part (a junction on Windows,
+    // the `\\?\` form), the rest as it is.
+    let mut existing = at.clone();
     let mut rest = Vec::new();
     loop {
         if let Ok(real) = existing.canonicalize() {
@@ -1940,7 +2083,7 @@ fn resolved(path: &Path) -> PathBuf {
                 rest.push(name);
                 existing = parent.to_path_buf();
             }
-            _ => return normal,
+            _ => return at,
         }
     }
 }
@@ -2036,18 +2179,23 @@ impl<'a> Policy<'a> {
     }
 
     fn absolute(&self, text: &str, cwd: &Path) -> PathBuf {
+        resolved(&self.unresolved(text, cwd))
+    }
+
+    /// `text` as a path from `cwd`, `~` and `$HOME` expanded, its links
+    /// left as they are.
+    fn unresolved(&self, text: &str, cwd: &Path) -> PathBuf {
         let home = user_home();
         let text = text
             .strip_prefix("$HOME")
             .map(|rest| format!("~{rest}"))
             .unwrap_or_else(|| text.to_owned());
         let path = expand_home(&text, &home);
-        let path = if path.is_absolute() {
+        if path.is_absolute() {
             path
         } else {
             cwd.join(path)
-        };
-        resolved(&path)
+        }
     }
 
     /// In its home or scratch folders, compared as resolved as they are
@@ -2069,6 +2217,7 @@ impl<'a> Policy<'a> {
                 {
                     return paths.iter().fold(Verdict::Allow, |acc, p| {
                         acc.and(self.guard(&self.absolute(p, cwd), what))
+                            .and(self.link_guard(&self.unresolved(p, cwd), what))
                     });
                 }
                 Verdict::Ask(format!(
@@ -2085,9 +2234,12 @@ impl<'a> Policy<'a> {
                     },
                     None => text.clone(),
                 };
-                let path = self.absolute(&text, cwd);
+                let unresolved = self.unresolved(&text, cwd);
+                let path = resolved(&unresolved);
                 if self.is_free(&path) {
-                    return self.guard(&path, what);
+                    return self
+                        .guard(&path, what)
+                        .and(self.link_guard(&unresolved, what));
                 }
                 let shown = path.to_string_lossy();
                 if let Some(repo) = repository_of(&path) {
@@ -2123,6 +2275,31 @@ impl<'a> Policy<'a> {
             return Verdict::Ask(format!(
                 "{what} {shown}, in a repository's git folder (its hooks and settings run programs)"
             ));
+        }
+        Verdict::Allow
+    }
+
+    /// A write through a link, asked: a symbolic link may be pointed
+    /// elsewhere before the write, a file with other names (a hard link)
+    /// is changed where those are too.
+    fn link_guard(&self, path: &Path, what: &str) -> Verdict {
+        let Ok(meta) = std::fs::symlink_metadata(path) else {
+            return Verdict::Allow;
+        };
+        let shown = path.to_string_lossy();
+        if meta.file_type().is_symlink() {
+            return Verdict::Ask(format!(
+                "{what} {shown}, a link (where it lands may change)"
+            ));
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            if meta.is_file() && meta.nlink() > 1 {
+                return Verdict::Ask(format!(
+                    "{what} {shown}, a file with other names that may be outside its home"
+                ));
+            }
         }
         Verdict::Allow
     }

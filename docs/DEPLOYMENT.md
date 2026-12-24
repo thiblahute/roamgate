@@ -2268,10 +2268,13 @@ servers and claude.ai connectors are Claude Code's only.
 
 `home` (`<data>/companion-home` by default, made 0700 on the first job) is
 its working folder; `scratch` the other folders it may change alone (the
-system's temporary folder by default). On Claude Code it runs on `model`
-(Opus by default; `companion_mcp.model` is then not used) at `effort`
-(`low`, `medium`, `high` or `max`), for at most `minutes` (1 to 1440). Roamgate
-decides each built-in call by kind, not the model:
+system's temporary folder by default). Neither may be the system's root,
+the user's home or a folder holding it, or a system folder (`/etc`,
+`/usr`, `/var`, `/opt`, `/System`, `C:\Windows`...), however written.
+On Claude Code it runs on `model` (Opus by default; `companion_mcp.model`
+is then not used) at `effort` (`low`, `medium`, `high` or `max`), for at
+most `minutes` (1 to 1440). Roamgate decides each built-in call by kind,
+not the model:
 
 | Kind                   | Runs  | For example                                                                                                                             |
 | ---------------------- | ----- | --------------------------------------------------------------------------------------------------------------------------------------- |
@@ -2325,7 +2328,11 @@ foreach`, in a repository of its folders whose hooks or settings run
 programs, and for a write into a `.git` folder. A message read from a
 file (`git commit -F`, `gh pr create --body-file`) is checked for Claude
 attribution as one written on the line. A write to a harness's settings (a
-`.claude` folder, `.mcp.json`, a `.maki` folder) is asked wherever it is. What asks is held as an MCP `confirm` tool is,
+`.claude` folder, `.mcp.json`, a `.maki` folder) is asked wherever it is. A path is
+followed through its links as the system does (`link/..` is the parent
+of the link's target); a write through a symbolic link, to a file with
+other names (a hard link), a hard link to a file outside its folders,
+and a symbolic link made and used on one line are asked. What asks is held as an MCP `confirm` tool is,
 with a one-line `summary` of what it would do (`"Push to a remote: git
 push origin main"`) on the held call, in the job's steps and in what the
 front is told, and runs only as that exact call after the user's yes.

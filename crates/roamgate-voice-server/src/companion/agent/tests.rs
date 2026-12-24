@@ -983,3 +983,85 @@ fn a_harness_s_settings_are_asked_anywhere() {
         )
     )));
 }
+
+/// 2026-12-24's review: `..` was taken off before links were followed, and
+/// a link made or written through on the line was not seen.
+#[cfg(unix)]
+#[test]
+fn paths_go_through_their_links_as_the_system_does() {
+    use std::os::unix::fs::symlink;
+    let s = setup();
+    let deep = s.elsewhere.join("deep");
+    fs::create_dir_all(&deep).unwrap();
+    symlink(&deep, s.home.join("hop")).unwrap();
+    // hop/.. is elsewhere, not its home.
+    assert!(asks(&bash(&s, "rm hop/../old.txt"), "outside its home"));
+    assert!(asks(
+        &classify(
+            "Write",
+            &json!({"file_path": s.home.join("hop/../x.md")}),
+            &s.config
+        ),
+        "outside its home"
+    ));
+    // A link to a file of its own: written through, asked.
+    fs::write(s.home.join("notes.md"), "x").unwrap();
+    symlink(s.home.join("notes.md"), s.home.join("alias.md")).unwrap();
+    assert!(asks(&bash(&s, "echo y > alias.md"), "a link"));
+    assert!(is_allow(&bash(&s, "echo y > notes.md")));
+    // A link made on the line and used by it.
+    let target = s.elsewhere.join("t").to_string_lossy().to_string();
+    for command in [
+        format!("ln -s {target} out && echo x > out"),
+        format!("ln -sf {target} out; cp notes.md out"),
+        format!("cp -s {target} out && echo x > out"),
+    ] {
+        let verdict = bash(&s, &command);
+        assert!(asks(&verdict, "Make a link"), "{command}: {verdict:?}");
+    }
+    assert!(is_allow(&bash(&s, "ln -s notes.md n2")));
+    // A hard link to a file outside, or a file with other names.
+    let outside = s.elsewhere.join("secret.txt");
+    fs::write(&outside, "x").unwrap();
+    assert!(asks(
+        &bash(&s, &format!("ln {} mine.txt", outside.to_string_lossy())),
+        "Link to"
+    ));
+    fs::hard_link(&outside, s.home.join("twin.txt")).unwrap();
+    assert!(asks(&bash(&s, "echo y >> twin.txt"), "other names"));
+}
+
+#[test]
+fn its_folders_are_never_the_system_or_the_users_home() {
+    let user = user_home();
+    let mut bad = vec![
+        json!({"home": "/"}),
+        json!({"home": "~"}),
+        json!({"home": "/etc/companion"}),
+        json!({"home": "/usr/local/companion"}),
+        json!({"scratch": ["/var"]}),
+        json!({"scratch": ["/opt"]}),
+        json!({"home": "/var/../etc"}),
+    ];
+    if let Some(parent) = user.parent() {
+        bad.push(json!({"scratch": [parent.to_string_lossy()]}));
+    }
+    if cfg!(unix) {
+        bad.push(json!({"home": user.to_string_lossy()}));
+    }
+    for settings in bad {
+        let error = check_agent_settings(&settings);
+        assert!(
+            error
+                .as_deref()
+                .is_some_and(|e| e.contains("cannot be") && e.contains("system folder")),
+            "{settings}: {error:?}"
+        );
+    }
+    for good in [
+        json!({"home": "/srv/companion"}),
+        json!({"home": "~/companion-home", "scratch": ["/tmp", "/var/tmp/companion"]}),
+    ] {
+        assert_eq!(check_agent_settings(&good), None, "{good}");
+    }
+}

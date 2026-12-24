@@ -6,6 +6,25 @@ version with the inventory digest the check computes (`inventory: <sha256>`,
 also in `contract.json`), what changed, and the family it concerns, so the
 Rust owner of that family can take it over.
 
+## 1.149
+
+inventory: 527ca9b8785c89cc231ecc42a88003c4a54f1ea8eee009a9ea331c5eb80108cb
+
+The companion agent's paths are followed through their links, and its
+folders cannot be the system or the user's home.
+
+- A path is resolved part by part, each link followed before a `..` after
+  it (`link/..` is the parent of the link's target). A write through a
+  symbolic link, to a file with other names, a hard link to a file
+  outside its folders, and a symbolic link made and used on one command
+  line are held for the user's yes. Family: voice.
+- `companion_agent.home` and `scratch` are refused when they resolve to
+  the system's root, the user's home or a folder holding it, a system
+  root (`/var`, `/opt`, `/Users`...) or a folder in a system tree (`/etc`,
+  `/usr`, `/bin`, `/System`, `C:\Windows`...): `companion_agent.<key>
+  cannot be <dir>: the system's root, your home folder or one holding it,
+  or a system folder`. Family: voice.
+
 ## 1.148
 
 inventory: 527ca9b8785c89cc231ecc42a88003c4a54f1ea8eee009a9ea331c5eb80108cb
