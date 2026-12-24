@@ -2273,7 +2273,7 @@ decides each built-in call by kind, not the model:
 | Kind                   | Runs  | For example                                                                                                                             |
 | ---------------------- | ----- | --------------------------------------------------------------------------------------------------------------------------------------- |
 | Reading                | alone | any file, `git log`, `git diff`, listings, `gh pr list`                                                                                 |
-| Local work             | alone | commands, notes and edits in its home and scratch folders                                                                               |
+| Local work             | alone | notes and edits in its home and scratch folders, and there the programs known to change only the files they name (`gzip`, `split`...)   |
 | The web                | alone | web search, fetching a page, downloads into its home                                                                                    |
 | Its own helpers        | alone | subagents, its task list                                                                                                                |
 | CI                     | alone | `glab ci retry`, `gh run rerun`, `gh workflow run`                                                                                      |
@@ -2283,6 +2283,7 @@ decides each built-in call by kind, not the model:
 | Other repositories     | asks  | an edit, a git change or any other command in another repository or worktree                                                            |
 | The system             | asks  | `sudo`, `host-spawn`, `systemctl` changes, package installs, `ssh`, system settings                                                     |
 | Other processes        | asks  | `kill` of a process it did not start (`kill %1` and `$!` run), `pkill`, `killall`                                                       |
+| Other programs         | asks  | a program it does not know, in its home too: `python3 -c`, `node -e`, `nc`, `socat`, `rclone`, `make`, a script                         |
 | Pruning worktrees      | never | `git worktree prune`                                                                                                                    |
 | Force pushes           | never | `git push --force`, `-f`, `--force-with-lease`, `+refspec`                                                                              |
 | Claude attribution     | never | `Co-Authored-By: Claude`, "Generated with Claude Code" or a session link in a commit, a merge request or an issue                       |
@@ -2295,9 +2296,20 @@ and a name that says neither are asked. `companion_mcp.confirm` and the
 agent's `ask` hold a tool they name, its `never` refuses it, and
 `companion_mcp.allow` runs it as without the agent.
 
-A command line is judged whole: each command of a pipe or a list, what
-`$(...)`, backticks, `bash -c` and `xargs` run, and where each `cd` leads;
-the strongest kind wins. What asks is held as an MCP `confirm` tool is,
+A command line is judged whole: each command of a pipe or a list, of a
+loop, a condition or a function, what `$(...)` and backticks run (in an
+unquoted here-document too), what `bash -c`, `env` (`-S`, `-C`),
+`xargs` and `find -exec` run, and where each `cd` leads; the strongest
+kind wins. Reading commands with an option that writes or runs a program
+are judged by it: `sort -o`, `uniq IN OUT`, `tree -o`, `yq -i`, `xxd`
+and `pdftotext` with an output file, `man -P`, `rg --pre`, `exiftool`
+setting tags, `awk` with `system()`, a pipe or `print >`, `sed` with
+`e` or `w`; `curl` options in a cluster (`-sd @file`, `-sLo file`) as
+written apart. A variable that changes which programs run (`PATH`,
+`LD_PRELOAD`, a pager, an editor, `GIT_*`...), `cd -`, `pushd` and
+`popd`, `xargs` with a command that is not a plain reader (its words come
+from what it reads), and `dig`, `host`, `nslookup` or `ping` given a name
+built at run time are asked. What asks is held as an MCP `confirm` tool is,
 with a one-line `summary` of what it would do (`"Push to a remote: git
 push origin main"`) on the held call, in the job's steps and in what the
 front is told, and runs only as that exact call after the user's yes.

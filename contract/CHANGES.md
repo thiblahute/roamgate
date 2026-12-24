@@ -6,6 +6,33 @@ version with the inventory digest the check computes (`inventory: <sha256>`,
 also in `contract.json`), what changed, and the family it concerns, so the
 Rust owner of that family can take it over.
 
+## 1.146
+
+inventory: 527ca9b8785c89cc231ecc42a88003c4a54f1ea8eee009a9ea331c5eb80108cb
+
+The companion agent's policy judges every command a line runs, and asks
+before a program it does not know.
+
+- A program the policy does not know (an interpreter, a build, a network
+  tool, a script, `source`, `bash` without `-c`) is held for the user's
+  yes in its home too; only reading commands and a few programs that
+  change only the files they name (compressors, `split`) run alone there.
+  `awk` and `env` are no longer read-only: `awk` with `system()`, a pipe
+  or `print >` is held, `env` is judged by the command it runs (`-S`,
+  `-C`). Family: voice.
+- The commands of loops, conditions and functions, of an unquoted
+  here-document's substitutions, of `xargs`, `find -exec` and `fd -x` are
+  judged; `find -delete`, `-fprint`, `-fprintf`, `-fls` write where they
+  name. `xargs` with a command that is not a plain reader is held.
+  `sort -o`, `uniq IN OUT`, `tree -o`, `yq -i`, `xxd` and `pdftotext`
+  outputs are writes; `man -P`, `rg --pre`, `exiftool` writes, `sed` with
+  `e` or `w`, a variable that changes which programs run (`PATH`,
+  `LD_PRELOAD`, `GIT_*`...), `cd -`, `pushd`, `popd`, and `dig`, `host`,
+  `nslookup` or `ping` with a name built at run time are held. `curl`
+  short option clusters (`-sd @file`, `-sLo file`) and `gh api`/`glab
+  api` `-XPOST`, `-ffield=`, `graphql --input` are read as written apart.
+  Family: voice.
+
 ## 1.145
 
 inventory: 527ca9b8785c89cc231ecc42a88003c4a54f1ea8eee009a9ea331c5eb80108cb

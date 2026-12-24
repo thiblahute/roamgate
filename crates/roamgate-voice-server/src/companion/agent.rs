@@ -3,14 +3,16 @@
 //! a working directory of their own, and Roamgate decides each call those
 //! tools make, by kind of action ([`classify`]), not the model:
 //!
-//! - allowed alone: reading anything; commands and file edits in its home
-//!   and its scratch folders; web search and fetch; its own subagents;
+//! - allowed alone: reading anything; file edits in its home and its
+//!   scratch folders, and there the commands it knows to act only on the
+//!   files they name; web search and fetch; its own subagents;
 //! - asked each time, with a one-line summary read back to the user (the
 //!   held call of [`super::tools`]): anything public or sent as the user
 //!   (git push, a merge request, an issue or a comment, a mail, a message,
 //!   data posted to a site), money, deleting or overwriting files outside
 //!   its home, changes inside another repository, sudo and system changes,
-//!   stopping processes it did not start;
+//!   stopping processes it did not start, and any program it does not know
+//!   (an interpreter, a build, a network tool: it may do any of those);
 //! - never: pruning git worktrees, force pushes, Claude attribution in a
 //!   commit, a merge request or an issue.
 //!
@@ -360,7 +362,7 @@ pub fn policy_rules() -> Value {
         row(
             "Local work",
             "allow",
-            "Commands, notes and file edits in its home and scratch folders",
+            "Notes and file edits in its home and scratch folders, and there the commands it knows to change only the files they name",
         ),
         row("The web", "allow", "Web search, fetching pages"),
         row("Its own helpers", "allow", "Subagents, its task list"),
@@ -399,6 +401,11 @@ pub fn policy_rules() -> Value {
             "Other processes",
             "ask",
             "Stopping a process it did not start",
+        ),
+        row(
+            "Other programs",
+            "ask",
+            "A program it does not know, in its home too: python3 -c, node -e, nc, make, a script",
         ),
         row("Pruning worktrees", "never", "git worktree prune"),
         row(
@@ -476,7 +483,17 @@ pub fn classify(tool: &str, input: &Value, config: &CompanionAgentConfig) -> Ver
         }
         "Bash" | "Monitor" => {
             let command = text("command");
-            Policy::new(config).command(command, &config.home)
+            let policy = Policy::new(config);
+            let verdict = policy.command(command, &config.home);
+            // A link made by the line is not there when the rest of it
+            // is judged: what writes through it would land unseen.
+            if policy.links.get() && policy.segments.get() > 1 {
+                return verdict.and(Verdict::Ask(format!(
+                    "Make a link and use it in the same command: {}",
+                    short(command)
+                )));
+            }
+            verdict
         }
         _ => Verdict::Ask(format!("Use {tool}")),
     }
@@ -654,7 +671,9 @@ static PUBLISHES_TEXT: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"\bgit\s+(-C\s+\S+\s+)?(commit|tag|notes|commit-tree)\b|\bgh\s|\bglab\s").unwrap()
 });
 
-/// Read-only commands: run anywhere.
+/// Read-only commands: run anywhere. A command that reads but has an
+/// option that writes or runs a program (sort -o, tree -o, man -P, awk's
+/// system(), sed's e and w...) is judged by its own rule instead.
 const READ_ONLY: &[&str] = &[
     "ls",
     "cat",
@@ -673,38 +692,28 @@ const READ_ONLY: &[&str] = &[
     "stat",
     "du",
     "df",
-    "tree",
     "which",
     "whereis",
     "type",
     "echo",
-    "printf",
     "pwd",
-    "date",
     "printenv",
     "uname",
     "id",
     "whoami",
-    "hostname",
     "uptime",
     "ps",
     "free",
     "lsblk",
     "jq",
-    "yq",
-    "sort",
-    "uniq",
     "cut",
     "tr",
-    "awk",
     "diff",
     "cmp",
     "md5sum",
     "sha1sum",
     "sha256sum",
     "sha512sum",
-    "base64",
-    "xxd",
     "od",
     "strings",
     "realpath",
@@ -713,6 +722,11 @@ const READ_ONLY: &[&str] = &[
     "basename",
     "test",
     "[",
+    "[[",
+    "journalctl",
+    "date",
+    "hostname",
+    "ss",
     "true",
     "false",
     "sleep",
@@ -727,13 +741,7 @@ const READ_ONLY: &[&str] = &[
     "join",
     "paste",
     "expand",
-    "man",
     "help",
-    "ping",
-    "dig",
-    "host",
-    "nslookup",
-    "ss",
     "lscpu",
     "nproc",
     "sensors",
@@ -745,15 +753,12 @@ const READ_ONLY: &[&str] = &[
     "locale",
     "getent",
     "pgrep",
-    "journalctl",
     "lsof",
     "whatis",
     "zcat",
     "bzcat",
     "xzcat",
     "zgrep",
-    "pdftotext",
-    "exiftool",
     "identify",
     "ffprobe",
     "mediainfo",
@@ -762,12 +767,8 @@ const READ_ONLY: &[&str] = &[
     "last",
     "groups",
     "tty",
-    "env",
     "set",
-    "export",
     "unset",
-    "local",
-    "read",
     "wait",
     "jobs",
     "exit",
@@ -788,7 +789,6 @@ const WRAPPERS: &[&str] = &[
     "stdbuf",
     "setsid",
     "timeout",
-    "env",
     "unbuffer",
     "chronic",
     "caffeinate",
@@ -986,6 +986,36 @@ struct Word {
     op: bool,
 }
 
+/// What a `$( ... )` runs: its command, or, for an arithmetic `$(( ...
+/// ))`, the commands substituted in its expression.
+fn substitution(text: String, inner: &mut Vec<String>) {
+    if text.starts_with('(') {
+        // `$((a + 1))` is arithmetic when the paren it opens closes last;
+        // `$((cd x; ls) )` is a subshell's command.
+        let mut depth = 0;
+        let mut closes = None;
+        for (at, c) in text.char_indices() {
+            match c {
+                '(' => depth += 1,
+                ')' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        closes = Some(at);
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        if closes == Some(text.len() - 1) {
+            let (_, nested) = tokenize(&text[1..text.len() - 1]);
+            inner.extend(nested);
+            return;
+        }
+    }
+    inner.push(text);
+}
+
 /// The words of a command line, and the commands substituted in it (to
 /// be judged too).
 fn tokenize(line: &str) -> (Vec<Word>, Vec<String>) {
@@ -995,18 +1025,22 @@ fn tokenize(line: &str) -> (Vec<Word>, Vec<String>) {
     let mut current = String::new();
     let mut dynamic = false;
     let mut started = false;
-    let mut heredocs: Vec<String> = Vec::new();
+    // A here-document's delimiter, and whether it was quoted (its body
+    // then taken as it is, else expanded).
+    let mut heredocs: Vec<(String, bool)> = Vec::new();
     let mut want_heredoc = false;
+    let mut quoted = false;
     let mut i = 0;
     let push = |words: &mut Vec<Word>,
                 current: &mut String,
                 dynamic: &mut bool,
                 started: &mut bool,
                 want_heredoc: &mut bool,
-                heredocs: &mut Vec<String>| {
+                heredocs: &mut Vec<(String, bool)>,
+                quoted: &mut bool| {
         if *started {
             if *want_heredoc {
-                heredocs.push(current.clone());
+                heredocs.push((current.clone(), *quoted));
                 *want_heredoc = false;
             }
             words.push(Word {
@@ -1017,6 +1051,7 @@ fn tokenize(line: &str) -> (Vec<Word>, Vec<String>) {
         }
         *dynamic = false;
         *started = false;
+        *quoted = false;
     };
     // The text of a $( ... ) or ` ... ` from `start` (after its opening),
     // and the index after its closing.
@@ -1067,6 +1102,7 @@ fn tokenize(line: &str) -> (Vec<Word>, Vec<String>) {
                     &mut started,
                     &mut want_heredoc,
                     &mut heredocs,
+                    &mut quoted,
                 );
                 words.push(Word {
                     text: ";".into(),
@@ -1074,14 +1110,42 @@ fn tokenize(line: &str) -> (Vec<Word>, Vec<String>) {
                     op: true,
                 });
                 i += 1;
-                // A here-document's lines are its text, not commands.
-                for delimiter in std::mem::take(&mut heredocs) {
+                // A here-document's lines are its text, not commands; but
+                // an unquoted delimiter's body is expanded: what its
+                // $(...) and backticks run is judged.
+                for (delimiter, quoted) in std::mem::take(&mut heredocs) {
+                    let start = i;
+                    let mut end_of_body = chars.len();
                     loop {
+                        let line_start = i;
                         let end = chars[i..].iter().position(|c| *c == '\n').map(|p| p + i);
                         let line: String = chars[i..end.unwrap_or(chars.len())].iter().collect();
                         i = end.map(|e| e + 1).unwrap_or(chars.len());
-                        if line.trim() == delimiter || i >= chars.len() {
+                        if line.trim() == delimiter {
+                            end_of_body = line_start;
                             break;
+                        }
+                        if i >= chars.len() {
+                            break;
+                        }
+                    }
+                    if !quoted {
+                        let mut j = start;
+                        while j < end_of_body {
+                            match chars[j] {
+                                '\\' => j += 2,
+                                '$' if chars.get(j + 1) == Some(&'(') => {
+                                    let (text, next) = balanced(j + 2, false);
+                                    substitution(text, &mut inner);
+                                    j = next;
+                                }
+                                '`' => {
+                                    let (text, next) = balanced(j + 1, true);
+                                    inner.push(text);
+                                    j = next;
+                                }
+                                _ => j += 1,
+                            }
                         }
                     }
                 }
@@ -1094,6 +1158,7 @@ fn tokenize(line: &str) -> (Vec<Word>, Vec<String>) {
                     &mut started,
                     &mut want_heredoc,
                     &mut heredocs,
+                    &mut quoted,
                 );
                 i += 1;
             }
@@ -1103,6 +1168,7 @@ fn tokenize(line: &str) -> (Vec<Word>, Vec<String>) {
                 {
                     current.push(*next);
                     started = true;
+                    quoted = true;
                 }
                 i += 2;
             }
@@ -1114,10 +1180,12 @@ fn tokenize(line: &str) -> (Vec<Word>, Vec<String>) {
                 let end = end.unwrap_or(chars.len());
                 current.extend(&chars[i + 1..end]);
                 started = true;
+                quoted = true;
                 i = end + 1;
             }
             '"' => {
                 started = true;
+                quoted = true;
                 i += 1;
                 while i < chars.len() && chars[i] != '"' {
                     match chars[i] {
@@ -1129,7 +1197,7 @@ fn tokenize(line: &str) -> (Vec<Word>, Vec<String>) {
                         }
                         '$' if chars.get(i + 1) == Some(&'(') => {
                             let (text, next) = balanced(i + 2, false);
-                            inner.push(text);
+                            substitution(text, &mut inner);
                             dynamic = true;
                             i = next;
                         }
@@ -1154,7 +1222,7 @@ fn tokenize(line: &str) -> (Vec<Word>, Vec<String>) {
             }
             '$' if chars.get(i + 1) == Some(&'(') => {
                 let (text, next) = balanced(i + 2, false);
-                inner.push(text);
+                substitution(text, &mut inner);
                 dynamic = true;
                 started = true;
                 i = next;
@@ -1187,6 +1255,7 @@ fn tokenize(line: &str) -> (Vec<Word>, Vec<String>) {
                         &mut started,
                         &mut want_heredoc,
                         &mut heredocs,
+                        &mut quoted,
                     );
                 }
                 let mut op = String::from(c);
@@ -1241,6 +1310,7 @@ fn tokenize(line: &str) -> (Vec<Word>, Vec<String>) {
         &mut started,
         &mut want_heredoc,
         &mut heredocs,
+        &mut quoted,
     );
     (words, inner)
 }
@@ -1251,6 +1321,447 @@ fn is_redirect(op: &str) -> bool {
     op.starts_with('>') || op.starts_with("&>") || op == "<" || op.starts_with("<<") || op == "<>"
 }
 
+/// Shell keywords that open or go on with a compound command: the command
+/// after them is judged as any other.
+const KEYWORDS: &[&str] = &[
+    "if", "then", "else", "elif", "fi", "do", "done", "while", "until", "esac", "{", "}", "!",
+];
+
+/// Programs that change only the files they are given or the folder they
+/// run in, and run no other program: run alone in its folders, the files
+/// they name judged as writes (a compressor's output lands beside its
+/// input). Any other program the policy does not know is asked, in its
+/// home too, as it may write anywhere, run anything or reach the network
+/// (`python3 -c`, `node -e`, `nc`, `socat`, `rclone`, `make`...).
+const KNOWN_LOCAL: &[&str] = &[
+    "gzip", "gunzip", "bzip2", "bunzip2", "xz", "unxz", "zstd", "unzstd", "lz4", "unlz4",
+    "dos2unix", "unix2dos", "split", "csplit",
+];
+
+/// Reading commands whose arguments xargs may give from what it reads:
+/// none has an option that writes or runs a program.
+const XARGS_SAFE: &[&str] = &[
+    "cat",
+    "head",
+    "tail",
+    "wc",
+    "grep",
+    "egrep",
+    "fgrep",
+    "ls",
+    "stat",
+    "file",
+    "du",
+    "md5sum",
+    "sha1sum",
+    "sha256sum",
+    "sha512sum",
+    "echo",
+    "basename",
+    "dirname",
+    "realpath",
+    "readlink",
+    "test",
+    "[",
+    "true",
+    "false",
+    "strings",
+];
+
+/// The name a `NAME=value` word sets, when it is one.
+fn assignment_name(word: &str) -> Option<&str> {
+    let (name, _) = word.split_once('=')?;
+    let valid = !name.is_empty()
+        && !name.starts_with(|c: char| c.is_ascii_digit())
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+    valid.then_some(name)
+}
+
+/// Whether a variable changes which programs run or what they load
+/// (`PATH`, `LD_PRELOAD`, a pager or an editor, git's own...).
+fn steers_programs(name: &str) -> bool {
+    const NAMES: &[&str] = &[
+        "PATH",
+        "BASH_ENV",
+        "ENV",
+        "IFS",
+        "PS4",
+        "PROMPT_COMMAND",
+        "SHELLOPTS",
+        "BASHOPTS",
+        "HOME",
+        "XDG_CONFIG_HOME",
+        "ZDOTDIR",
+        "PAGER",
+        "MANPAGER",
+        "MANOPT",
+        "BROWSER",
+        "EDITOR",
+        "VISUAL",
+        "LESSOPEN",
+        "LESSCLOSE",
+        "SSH_ASKPASS",
+        "SUDO_ASKPASS",
+        "PERL5OPT",
+        "PERL5LIB",
+        "PERLLIB",
+        "PYTHONPATH",
+        "PYTHONSTARTUP",
+        "PYTHONHOME",
+        "NODE_OPTIONS",
+        "NODE_PATH",
+        "RUBYOPT",
+        "RUBYLIB",
+        "CURL_HOME",
+        "WGETRC",
+        "TMPDIR",
+        "RIPGREP_CONFIG_PATH",
+        "TAR_OPTIONS",
+        "CLAUDE_CONFIG_DIR",
+    ];
+    NAMES.contains(&name)
+        || name.starts_with("LD_")
+        || name.starts_with("DYLD_")
+        || name.starts_with("GIT_")
+}
+
+/// A word as the shell reads it again: quoted unless built at run time.
+fn shell_word(word: &Word) -> String {
+    if word.dynamic {
+        word.text.clone()
+    } else {
+        format!("'{}'", word.text.replace('\'', r"'\''"))
+    }
+}
+
+/// An argument of a command: an option (`-o`, `--output`) with the value
+/// it takes, or an operand.
+#[derive(Debug, Clone)]
+enum Arg {
+    Opt(String, Option<Word>),
+    Operand(Word),
+}
+
+/// A command's arguments, short option clusters split (`-sLo file` is
+/// `-s`, `-L`, `-o file`): a letter of `short_values` takes the rest of
+/// its cluster, else the next word; a long option of `long_values` the
+/// next word unless written `--name=value`.
+fn parse_args(args: &[Word], short_values: &str, long_values: &[&str]) -> Vec<Arg> {
+    let mut out = Vec::new();
+    let mut ended = false;
+    let mut i = 0;
+    while i < args.len() {
+        let word = &args[i];
+        let t = word.text.as_str();
+        if ended || t == "-" || !t.starts_with('-') {
+            out.push(Arg::Operand(word.clone()));
+            i += 1;
+            continue;
+        }
+        if t == "--" {
+            ended = true;
+            i += 1;
+            continue;
+        }
+        let value_of = |text: &str| Word {
+            text: text.to_owned(),
+            dynamic: word.dynamic,
+            op: false,
+        };
+        if t.starts_with("--") {
+            match t.split_once('=') {
+                Some((name, value)) => out.push(Arg::Opt(name.to_owned(), Some(value_of(value)))),
+                None if long_values.contains(&t) => {
+                    out.push(Arg::Opt(t.to_owned(), args.get(i + 1).cloned()));
+                    i += 1;
+                }
+                None => out.push(Arg::Opt(t.to_owned(), None)),
+            }
+            i += 1;
+            continue;
+        }
+        for (k, letter) in t.char_indices().skip(1) {
+            if short_values.contains(letter) {
+                let rest = &t[k + letter.len_utf8()..];
+                let value = if rest.is_empty() {
+                    i += 1;
+                    args.get(i).cloned()
+                } else {
+                    Some(value_of(rest))
+                };
+                out.push(Arg::Opt(format!("-{letter}"), value));
+                break;
+            }
+            out.push(Arg::Opt(format!("-{letter}"), None));
+        }
+        i += 1;
+    }
+    out
+}
+
+/// The value of the first of `names` given (`Some(None)` for one without
+/// a value).
+fn option<'w>(parsed: &'w [Arg], names: &[&str]) -> Option<&'w Option<Word>> {
+    parsed.iter().find_map(|arg| match arg {
+        Arg::Opt(name, value) if names.contains(&name.as_str()) => Some(value),
+        _ => None,
+    })
+}
+
+fn operands(parsed: &[Arg]) -> Vec<&Word> {
+    parsed
+        .iter()
+        .filter_map(|arg| match arg {
+            Arg::Operand(word) => Some(word),
+            Arg::Opt(..) => None,
+        })
+        .collect()
+}
+
+/// The operands of a command whose options are single words, those of
+/// `values` followed by their value.
+fn operands_after<'w>(args: &'w [Word], values: &[&str]) -> Vec<&'w Word> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < args.len() {
+        let t = args[i].text.as_str();
+        if values.contains(&t) {
+            i += 2;
+            continue;
+        }
+        if !t.starts_with('-') || t == "-" {
+            out.push(&args[i]);
+        }
+        i += 1;
+    }
+    out
+}
+
+/// `command` with each placeholder replaced by `path` (find's `{}`), and
+/// the path put last when none is there and `append` says so (fd).
+fn with_paths(command: &[Word], path: &Word, placeholders: &[&str], append: bool) -> Vec<Word> {
+    let mut found = false;
+    let mut words: Vec<Word> = command
+        .iter()
+        .map(|word| {
+            let mut out = word.clone();
+            for placeholder in placeholders {
+                if out.text.contains(placeholder) {
+                    out.text = out.text.replace(placeholder, &path.text);
+                    out.dynamic |= path.dynamic;
+                    found = true;
+                }
+            }
+            out
+        })
+        .collect();
+    if append && !found && !words.is_empty() {
+        words.push(path.clone());
+    }
+    words
+}
+
+/// The command string a shell is given with `-c` (in a cluster too:
+/// `-ec`, `-euc`), None when it runs a script or reads its input.
+fn shell_command(args: &[Word]) -> Option<&Word> {
+    let mut at = 0;
+    let mut command = false;
+    while at < args.len() {
+        let t = args[at].text.as_str();
+        if t == "--" {
+            at += 1;
+            break;
+        }
+        if (t.starts_with('-') || t.starts_with('+')) && t.len() > 1 && !t.starts_with("--") {
+            if t[1..].contains('c') && t.starts_with('-') {
+                command = true;
+            }
+            // `-o pipefail`: the option's name.
+            if t[1..].ends_with('o') {
+                at += 1;
+            }
+            at += 1;
+            continue;
+        }
+        if t.starts_with("--") {
+            at += 1;
+            continue;
+        }
+        break;
+    }
+    command.then(|| args.get(at)).flatten()
+}
+
+/// Whether an awk program runs commands, writes files or reaches the
+/// network (`system()`, a pipe, `print >`, `/inet`), or is read from a
+/// file or loads extensions.
+fn awk_acts(args: &[Word]) -> bool {
+    static PIPE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(^|[^|])\|([^|]|$)").unwrap());
+    static PRINT_TO: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"\bprintf?\b[^;{}\n]*>").unwrap());
+    let mut program: Option<String> = None;
+    let mut at = 0;
+    while at < args.len() {
+        let t = args[at].text.as_str();
+        match t {
+            "-f" | "--file" | "-i" | "--include" | "-l" | "--load" | "-E" | "--exec" | "-W" => {
+                return true;
+            }
+            "-v" | "-F" | "--assign" | "--field-separator" => at += 2,
+            "-e" | "--source" => {
+                program = args.get(at + 1).map(|w| w.text.clone());
+                at += 2;
+            }
+            "--" => {
+                at += 1;
+                break;
+            }
+            _ if t.starts_with("-f")
+                || t.starts_with("-i")
+                || t.starts_with("-l")
+                || t.starts_with("-E")
+                || t.starts_with("-W")
+                || t.starts_with("--file")
+                || t.starts_with("--include")
+                || t.starts_with("--load")
+                || t.starts_with("--exec")
+                || t.starts_with("-o")
+                || t.starts_with("--pretty-print")
+                || t.starts_with("-p")
+                || t.starts_with("--profile")
+                || t.starts_with("-d")
+                || t.starts_with("--dump-variables") =>
+            {
+                return true;
+            }
+            _ if t.starts_with('-') && t != "-" => at += 1,
+            _ => break,
+        }
+    }
+    let program = match program {
+        Some(program) => program,
+        None => match args.get(at) {
+            Some(word) if word.dynamic => return true,
+            Some(word) => word.text.clone(),
+            None => return false,
+        },
+    };
+    program.contains("system")
+        || program.contains("/inet")
+        || program.contains("@load")
+        || program.contains("@include")
+        || PIPE.is_match(&program)
+        || PRINT_TO.is_match(&program)
+}
+
+/// Whether a sed script runs commands (`e`, the `e` flag of `s`) or
+/// writes files (`w`, `W`, the `w` flag), as far as its text shows: an
+/// `e` or a `w` outside the patterns of `s` and `y` and the addresses
+/// counts, and so does one where brackets make the patterns unclear.
+fn sed_script_acts(script: &str) -> bool {
+    let chars: Vec<char> = script.chars().collect();
+    let acting = |c: char| matches!(c, 'e' | 'w' | 'W');
+    if script.contains('[') && chars.iter().any(|c| acting(*c)) {
+        return true;
+    }
+    let mut i = 0;
+    // Skips a delimited part from `i` (after its opening): false when it
+    // does not close.
+    let skip = |i: &mut usize, delimiter: char| -> bool {
+        while *i < chars.len() {
+            match chars[*i] {
+                '\\' => *i += 2,
+                c if c == delimiter => {
+                    *i += 1;
+                    return true;
+                }
+                _ => *i += 1,
+            }
+        }
+        false
+    };
+    while i < chars.len() {
+        let c = chars[i];
+        match c {
+            '\\' => {
+                // `\%regex%`: an address with its own delimiter.
+                let Some(&delimiter) = chars.get(i + 1) else {
+                    return true;
+                };
+                i += 2;
+                if !skip(&mut i, delimiter) {
+                    return true;
+                }
+            }
+            '/' => {
+                i += 1;
+                if !skip(&mut i, '/') {
+                    return true;
+                }
+            }
+            's' | 'y'
+                if chars
+                    .get(i + 1)
+                    .is_some_and(|d| !d.is_alphanumeric() && !d.is_whitespace() && *d != '\\') =>
+            {
+                let delimiter = chars[i + 1];
+                i += 2;
+                if !skip(&mut i, delimiter) || !skip(&mut i, delimiter) {
+                    return true;
+                }
+                if c == 's' {
+                    while i < chars.len() && chars[i].is_alphanumeric() {
+                        if acting(chars[i]) {
+                            return true;
+                        }
+                        i += 1;
+                    }
+                }
+            }
+            c if acting(c) => return true,
+            _ => i += 1,
+        }
+    }
+    false
+}
+
+/// Whether exiftool writes (a tag set, an output file, a restore), or
+/// runs code (`-if`, `-p` formats, `-config`, `${...}`), or reads its
+/// arguments from a file.
+fn exiftool_acts(args: &[Word]) -> bool {
+    const PREFIXES: &[&str] = &[
+        "-if",
+        "-config",
+        "-printformat",
+        "-api",
+        "-userparam",
+        "-tagsfromfile",
+        "-execute",
+        "-geotag",
+        "-geosync",
+        "-geotime",
+        "-overwrite_original",
+        "-delete_original",
+        "-restore_original",
+        "-srcfile",
+        "-stay_open",
+        "-efile",
+        "-textout",
+        "-tagout",
+        "-@",
+    ];
+    const EXACT: &[&str] = &[
+        "-o", "-out", "-w", "-w!", "-w+", "-p", "-p-", "-W", "-W!", "-W+",
+    ];
+    args.iter().any(|w| {
+        let lower = w.text.to_lowercase();
+        lower.contains('=')
+            || lower.contains("${")
+            || EXACT.contains(&w.text.as_str())
+            || PREFIXES.iter().any(|prefix| lower.starts_with(prefix))
+    })
+}
+
 struct Policy<'a> {
     config: &'a CompanionAgentConfig,
     free: Vec<PathBuf>,
@@ -1258,6 +1769,12 @@ struct Policy<'a> {
     /// (`f=day/x.json`, `for f in proactive/*.md`): a path built from one
     /// of them lands where its values do.
     bindings: std::cell::RefCell<Vec<(String, Vec<String>)>>,
+    /// The functions the line defines: calling one runs what was judged.
+    functions: std::cell::RefCell<Vec<String>>,
+    /// A symbolic link is made on the line (`ln -s`, `cp -s`).
+    links: std::cell::Cell<bool>,
+    /// The simple commands judged on the line.
+    segments: std::cell::Cell<usize>,
 }
 
 /// A shell variable the line sets: `NAME=value` or `for NAME in values`.
@@ -1265,6 +1782,15 @@ static ASSIGNMENT: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#"(?:^|[;&|(\s])([A-Za-z_][A-Za-z0-9_]*)=("[^"$`]*"|'[^']*'|[^\s;&|$`()]+)"#)
         .unwrap()
 });
+/// Arithmetic on the line: `$((...))`, `((...))`, `[[ ]]`, `let`, an
+/// integer variable.
+static ARITHMETIC: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"\(\(|\[\[|(^|[;&|(\s])let\s|\b(declare|typeset|local)\s+-[A-Za-z]*i").unwrap()
+});
+/// A substitution the shell does not run where it is written: in single
+/// quotes, or with its `$` escaped.
+static HIDDEN_SUBSTITUTION: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"'[^']*(\$\(|`)[^']*'|\\\$\(|\\`").unwrap());
 static FOR_IN: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#"(?:^|[;&|(\s])for\s+([A-Za-z_][A-Za-z0-9_]*)\s+in\s+([^;&|$`()]*?)\s*;"#).unwrap()
 });
@@ -1381,6 +1907,9 @@ impl<'a> Policy<'a> {
             config,
             free,
             bindings: Default::default(),
+            functions: Default::default(),
+            links: Default::default(),
+            segments: Default::default(),
         }
     }
 
@@ -1498,6 +2027,15 @@ impl<'a> Policy<'a> {
                     .into(),
             );
         }
+        // Arithmetic evaluates the text of the variables it names, and
+        // their array subscripts run what they substitute: a substitution
+        // kept from the shell by quotes is then run all the same.
+        if ARITHMETIC.is_match(line) && HIDDEN_SUBSTITUTION.is_match(line) {
+            verdict = Verdict::Ask(format!(
+                "Run a command hidden in arithmetic: {}",
+                short(line)
+            ));
+        }
         self.bindings.borrow_mut().extend(line_bindings(line));
         let (words, inner) = tokenize(line);
         for sub in &inner {
@@ -1517,6 +2055,7 @@ impl<'a> Policy<'a> {
                 .collect::<Vec<_>>()
                 .join(" ");
             if !segment.is_empty() {
+                self.segments.set(self.segments.get() + 1);
                 let found = self.segment(segment, cwd, &text);
                 *verdict = std::mem::replace(verdict, Verdict::Allow).and(found);
             }
@@ -1527,8 +2066,21 @@ impl<'a> Policy<'a> {
             segment.clear();
             redirects.clear();
         };
-        for word in words {
+        let mut words = words.into_iter().peekable();
+        while let Some(word) = words.next() {
             if word.op {
+                // `name() {`: a function's definition, its body judged
+                // as the commands it holds.
+                if word.text == "("
+                    && segment.len() == 1
+                    && redirects.is_empty()
+                    && words.peek().is_some_and(|next| next.op && next.text == ")")
+                {
+                    words.next();
+                    let name = segment.remove(0);
+                    self.functions.borrow_mut().push(name.text);
+                    continue;
+                }
                 if SEPARATORS.contains(&word.text.as_str()) {
                     flush(&mut segment, &mut redirects, &mut cwd, &mut verdict);
                 } else if is_redirect(&word.text) {
@@ -1574,14 +2126,18 @@ impl<'a> Policy<'a> {
     }
 
     fn builtin_kinds(&self, words: &[Word], cwd: &mut PathBuf, text: &str) -> Verdict {
+        let mut extra = Verdict::Allow;
         let mut at = 0;
-        // Variable assignments, then wrappers and their options.
+        // Variable assignments, shell keywords, then wrappers and their
+        // options.
         while at < words.len() {
             let word = &words[at].text;
-            let assignment = word.split_once('=').is_some_and(|(name, _)| {
-                !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
-            });
-            if assignment || word == "{" || word == "}" || word == "!" {
+            if let Some(name) = assignment_name(word) {
+                extra = extra.and(self.sets_variable(name, text));
+                at += 1;
+                continue;
+            }
+            if KEYWORDS.contains(&word.as_str()) {
                 at += 1;
                 continue;
             }
@@ -1589,6 +2145,9 @@ impl<'a> Policy<'a> {
                 .file_name()
                 .and_then(|n| n.to_str())
                 .unwrap_or(word);
+            if name == "env" {
+                return extra.and(self.env(&words[at + 1..], cwd, text));
+            }
             if WRAPPERS.contains(&name) {
                 at += 1;
                 // Their options and values: -n 10, -u NAME, a duration.
@@ -1610,7 +2169,6 @@ impl<'a> Policy<'a> {
                         at += 2;
                     } else if next.starts_with('-')
                         || next.chars().next().is_some_and(|c| c.is_ascii_digit())
-                        || next.contains('=') && name == "env"
                     {
                         at += 1;
                     } else {
@@ -1621,7 +2179,123 @@ impl<'a> Policy<'a> {
             }
             break;
         }
-        let words = &words[at..];
+        extra.and(self.program(&words[at..], cwd, text))
+    }
+
+    /// A variable the line sets (`NAME=value`, `export NAME`, `read
+    /// NAME`): one that changes which program runs or what it loads is
+    /// asked.
+    fn sets_variable(&self, name: &str, text: &str) -> Verdict {
+        if steers_programs(name) {
+            Verdict::Ask(format!(
+                "Run with {name} set, which changes what programs run: {}",
+                short(text)
+            ))
+        } else {
+            Verdict::Allow
+        }
+    }
+
+    /// `env`'s options and assignments, then the command it runs: in the
+    /// folder `-C` names, the string `-S` splits judged as a command line.
+    fn env(&self, args: &[Word], cwd: &Path, text: &str) -> Verdict {
+        let mut extra = Verdict::Allow;
+        let mut dir: Option<PathBuf> = None;
+        let mut split: Option<Word> = None;
+        let mut at = 0;
+        while at < args.len() && split.is_none() {
+            let word = &args[at];
+            let t = word.text.as_str();
+            if t == "--" {
+                at += 1;
+                break;
+            }
+            if let Some(name) = assignment_name(t) {
+                extra = extra.and(self.sets_variable(name, text));
+                at += 1;
+                continue;
+            }
+            if !t.starts_with('-') || t == "-" {
+                break;
+            }
+            let value = |rest: &str, at: &mut usize| -> Option<Word> {
+                if rest.is_empty() {
+                    *at += 1;
+                    args.get(*at).cloned()
+                } else {
+                    Some(Word {
+                        text: rest.to_owned(),
+                        dynamic: word.dynamic,
+                        op: false,
+                    })
+                }
+            };
+            let mut chdir = None;
+            if let Some(long) = t.strip_prefix("--") {
+                let (option, attached) = match long.split_once('=') {
+                    Some((option, rest)) => (option, Some(rest)),
+                    None => (long, None),
+                };
+                let takes = matches!(option, "chdir" | "split-string" | "unset");
+                let found = match attached {
+                    Some(rest) => Some(Word {
+                        text: rest.to_owned(),
+                        dynamic: word.dynamic,
+                        op: false,
+                    }),
+                    None if takes => value("", &mut at),
+                    None => None,
+                };
+                match option {
+                    "chdir" => chdir = found,
+                    "split-string" => split = found,
+                    _ => {}
+                }
+            } else {
+                for (k, letter) in t.char_indices().skip(1) {
+                    if matches!(letter, 'u' | 'C' | 'S') {
+                        let found = value(&t[k + 1..], &mut at);
+                        match letter {
+                            'C' => chdir = found,
+                            'S' => split = found,
+                            _ => {}
+                        }
+                        break;
+                    }
+                }
+            }
+            if let Some(folder) = chdir {
+                if folder.dynamic {
+                    return Verdict::Ask(format!(
+                        "Run in a folder only known when it runs: {}",
+                        short(text)
+                    ));
+                }
+                let base = dir.clone().unwrap_or_else(|| cwd.to_path_buf());
+                dir = Some(self.absolute(&folder.text, &base));
+            }
+            at += 1;
+        }
+        let mut here = dir.unwrap_or_else(|| cwd.to_path_buf());
+        if let Some(split) = split {
+            if split.dynamic {
+                return Verdict::Ask(format!(
+                    "Run a command only known when it runs: {}",
+                    short(text)
+                ));
+            }
+            // The string's words, then the rest as they were.
+            let line = std::iter::once(split.text.clone())
+                .chain(args[at.min(args.len())..].iter().map(shell_word))
+                .collect::<Vec<_>>()
+                .join(" ");
+            return extra.and(self.command(&line, &here));
+        }
+        extra.and(self.builtin_kinds(&args[at.min(args.len())..], &mut here, text))
+    }
+
+    /// The command after its prefixes.
+    fn program(&self, words: &[Word], cwd: &mut PathBuf, text: &str) -> Verdict {
         let Some(first) = words.first() else {
             return Verdict::Allow;
         };
@@ -1645,8 +2319,15 @@ impl<'a> Policy<'a> {
                 acc.and(self.write_verdict(&Self::target(w), cwd, what))
             })
         };
+        let unknown = || self.unknown_program(name, cwd, text);
         match name {
-            "cd" | "pushd" => {
+            "cd" => {
+                if args.iter().any(|w| w.text == "-") {
+                    return Verdict::Ask(format!(
+                        "Run in the folder it was in before: {}",
+                        short(text)
+                    ));
+                }
                 let target = positional.first().map(|w| w.text.as_str()).unwrap_or("~");
                 if positional
                     .first()
@@ -1657,12 +2338,42 @@ impl<'a> Policy<'a> {
                         short(text)
                     ));
                 }
-                if target != "-" {
-                    *cwd = self.absolute(target, cwd);
-                }
+                *cwd = self.absolute(target, cwd);
                 Verdict::Allow
             }
-            "popd" => Verdict::Allow,
+            // The directory stack's folders are not followed.
+            "pushd" | "popd" => Verdict::Ask(format!(
+                "Change folders through the directory stack: {}",
+                short(text)
+            )),
+            "for" | "select" => match positional.first() {
+                Some(var) => self.sets_variable(&var.text, text),
+                None => Verdict::Allow,
+            },
+            "case" => Verdict::Allow,
+            "function" => {
+                // `function name { body`: the body's first command.
+                if let Some(name) = positional.first() {
+                    self.functions.borrow_mut().push(name.text.clone());
+                }
+                match args.iter().position(|w| w.text == "{") {
+                    Some(open) => self.builtin_kinds(&args[open + 1..], cwd, text),
+                    None => Verdict::Allow,
+                }
+            }
+            "export" | "declare" | "typeset" | "readonly" | "local" => positional
+                .iter()
+                .map(|w| w.text.split('=').next().unwrap_or(""))
+                .fold(Verdict::Allow, |acc, var| {
+                    acc.and(self.sets_variable(var, text))
+                }),
+            "read" => positional.iter().fold(Verdict::Allow, |acc, w| {
+                acc.and(self.sets_variable(&w.text, text))
+            }),
+            "printf" => match args.windows(2).find(|pair| pair[0].text == "-v") {
+                Some(pair) => self.sets_variable(&pair[1].text, text),
+                None => Verdict::Allow,
+            },
             "sudo" | "su" | "doas" | "pkexec" | "run0" => {
                 Verdict::Ask(format!("Run as root: {}", short(text)))
             }
@@ -1715,6 +2426,29 @@ impl<'a> Policy<'a> {
                 }) || has("-w") =>
             {
                 Verdict::Ask(format!("Change a system setting: {}", short(text)))
+            }
+            "date" if has("-s") || has_prefix("--set") => {
+                Verdict::Ask(format!("Change the system: {}", short(text)))
+            }
+            "hostname" if !positional.is_empty() => {
+                Verdict::Ask(format!("Change the system: {}", short(text)))
+            }
+            "journalctl"
+                if args.iter().any(|w| {
+                    let t = w.text.as_str();
+                    t.starts_with("--vacuum")
+                        || t.starts_with("--rotate")
+                        || t.starts_with("--flush")
+                        || t.starts_with("--sync")
+                        || t.contains("relinquish-var")
+                        || t.starts_with("--setup-keys")
+                        || t.starts_with("--update-catalog")
+                }) =>
+            {
+                Verdict::Ask(format!("Change the system's logs: {}", short(text)))
+            }
+            "ss" if has("-K") || has("--kill") => {
+                Verdict::Ask(format!("Stop network connections: {}", short(text)))
             }
             _ if SYSTEM_PROGRAMS.contains(&name) || name.starts_with("mkfs") => {
                 Verdict::Ask(format!("Change the system: {}", short(text)))
@@ -1783,6 +2517,17 @@ impl<'a> Policy<'a> {
             "ssh" | "mosh" | "et" => {
                 Verdict::Ask(format!("Run a command on another machine: {}", short(text)))
             }
+            // A name or a payload built at run time is data sent out.
+            "ping" | "dig" | "host" | "nslookup" => {
+                if args.iter().any(|w| w.dynamic) {
+                    Verdict::Ask(format!(
+                        "Reach the network with words only known when it runs: {}",
+                        short(text)
+                    ))
+                } else {
+                    Verdict::Allow
+                }
+            }
             "scp" | "rsync" | "sftp" => {
                 let remote = positional.iter().any(|w| {
                     w.text
@@ -1810,7 +2555,9 @@ impl<'a> Policy<'a> {
                     verdict
                 }
             }
-            "curl" | "wget" | "http" | "https" | "xh" => self.web_call(name, args, cwd, text),
+            "curl" => self.curl(args, cwd, text),
+            "wget" => self.wget(args, cwd, text),
+            "http" | "https" | "xh" => self.web_call(name, args, cwd, text),
             "git" => self.git(args, cwd, text),
             "gh" | "glab" | "tea" | "hub" => self.forge(name, args, text),
             "rm" | "rmdir" | "shred" | "unlink" | "trash" | "trash-put" | "gio" => {
@@ -1831,16 +2578,7 @@ impl<'a> Policy<'a> {
                 writes_all(&list, cwd, "Delete")
             }
             "mv" => writes_all(&positional, cwd, "Move"),
-            "cp" | "install" | "ln" => {
-                let target = args
-                    .windows(2)
-                    .find(|pair| pair[0].text == "-t" || pair[0].text == "--target-directory")
-                    .map(|pair| &pair[1])
-                    .or_else(|| positional.last().copied());
-                target
-                    .map(|w| self.write_verdict(&Self::target(w), cwd, "Overwrite"))
-                    .unwrap_or(Verdict::Allow)
-            }
+            "cp" | "install" | "ln" => self.copy_or_link(name, args, cwd),
             "touch" | "mkdir" | "tee" | "truncate" | "mkfifo" => {
                 writes_all(&positional, cwd, "Write")
             }
@@ -1859,20 +2597,239 @@ impl<'a> Policy<'a> {
                 .fold(Verdict::Allow, |acc, w| {
                     acc.and(self.write_verdict(&Self::target(&w), cwd, "Overwrite"))
                 }),
-            "sed" | "perl"
-                if has_prefix("--in-place")
-                    || args.iter().any(|w| {
-                        w.text.starts_with('-') && !w.text.starts_with("--") && w.text.contains('i')
-                    }) =>
-            {
-                let scripted = has("-e") || has("-f") || has_prefix("--expression");
-                let files = if scripted {
-                    &positional[..]
+            "sed" | "gsed" => self.sed(args, cwd, text),
+            "awk" | "gawk" | "mawk" | "nawk" | "busybox-awk" => {
+                if awk_acts(args) {
+                    Verdict::Ask(format!(
+                        "Run an awk program that runs commands or writes files: {}",
+                        short(text)
+                    ))
                 } else {
-                    positional.get(1..).unwrap_or(&[])
-                };
-                writes_all(files, cwd, "Edit")
+                    Verdict::Allow
+                }
             }
+            "sort" => {
+                let parsed = parse_args(
+                    args,
+                    "kotST",
+                    &[
+                        "--key",
+                        "--output",
+                        "--field-separator",
+                        "--buffer-size",
+                        "--temporary-directory",
+                        "--compress-program",
+                        "--files0-from",
+                        "--parallel",
+                        "--batch-size",
+                        "--sort",
+                    ],
+                );
+                if option(&parsed, &["--compress-program"]).is_some() {
+                    return Verdict::Ask(format!(
+                        "Run a program to compress sort's files: {}",
+                        short(text)
+                    ));
+                }
+                self.option_writes(&parsed, &["-o", "--output"], cwd, "Write")
+            }
+            "uniq" => {
+                let parsed = parse_args(
+                    args,
+                    "fsw",
+                    &["--skip-fields", "--skip-chars", "--check-chars", "--group"],
+                );
+                match operands(&parsed).get(1) {
+                    Some(out) => self.write_verdict(&Self::target(out), cwd, "Write"),
+                    None => Verdict::Allow,
+                }
+            }
+            "tree" => {
+                let parsed = parse_args(
+                    args,
+                    "LPIoHT",
+                    &[
+                        "--charset",
+                        "--filelimit",
+                        "--timefmt",
+                        "--sort",
+                        "--gitfile",
+                        "--infile",
+                        "--hintro",
+                        "--houtro",
+                    ],
+                );
+                let mut verdict = self.option_writes(&parsed, &["-o"], cwd, "Write");
+                if option(&parsed, &["-R"]).is_some() {
+                    let dirs = operands(&parsed);
+                    verdict = verdict.and(if dirs.is_empty() {
+                        self.write_verdict(&Target::Path(".".into()), cwd, "Write in")
+                    } else {
+                        dirs.iter().fold(Verdict::Allow, |acc, w| {
+                            acc.and(self.write_verdict(&Self::target(w), cwd, "Write in"))
+                        })
+                    });
+                }
+                verdict
+            }
+            "yq" => {
+                let parsed = parse_args(
+                    args,
+                    "opIs",
+                    &[
+                        "--output-format",
+                        "--input-format",
+                        "--indent",
+                        "--split-exp",
+                        "--from-file",
+                        "--expression",
+                    ],
+                );
+                let mut verdict = Verdict::Allow;
+                if option(&parsed, &["-s", "--split-exp"]).is_some() {
+                    verdict = self.write_verdict(&Target::Path(".".into()), cwd, "Write in");
+                }
+                if option(&parsed, &["-i", "--inplace"]).is_some() {
+                    let mut files = operands(&parsed);
+                    if files.first().is_some_and(|w| {
+                        matches!(w.text.as_str(), "eval" | "e" | "eval-all" | "ea")
+                    }) {
+                        files.remove(0);
+                    }
+                    if option(&parsed, &["--from-file", "--expression"]).is_none()
+                        && !files.is_empty()
+                    {
+                        files.remove(0);
+                    }
+                    verdict = verdict.and(files.iter().fold(Verdict::Allow, |acc, w| {
+                        acc.and(self.write_verdict(&Self::target(w), cwd, "Edit"))
+                    }));
+                }
+                verdict
+            }
+            "man" => {
+                let runs = args.iter().any(|w| {
+                    let t = w.text.as_str();
+                    t.starts_with("-P")
+                        || t.starts_with("-H")
+                        || t.starts_with("-C")
+                        || t.starts_with("--pager")
+                        || t.starts_with("--html")
+                        || t.starts_with("--config-file")
+                });
+                if runs {
+                    Verdict::Ask(format!("Run man with another program: {}", short(text)))
+                } else {
+                    Verdict::Allow
+                }
+            }
+            "exiftool" => {
+                if exiftool_acts(args) {
+                    Verdict::Ask(format!(
+                        "Change files or run code with exiftool: {}",
+                        short(text)
+                    ))
+                } else {
+                    Verdict::Allow
+                }
+            }
+            "pdftotext" => {
+                let files = operands_after(
+                    args,
+                    &[
+                        "-f", "-l", "-r", "-x", "-y", "-W", "-H", "-enc", "-eol", "-opw", "-upw",
+                        "-fixed",
+                    ],
+                );
+                match files.get(1) {
+                    Some(out) if out.text != "-" => {
+                        self.write_verdict(&Self::target(out), cwd, "Write")
+                    }
+                    _ => Verdict::Allow,
+                }
+            }
+            "xxd" => {
+                let files = operands_after(
+                    args,
+                    &[
+                        "-c",
+                        "-g",
+                        "-l",
+                        "-o",
+                        "-s",
+                        "-n",
+                        "-cols",
+                        "-len",
+                        "-seek",
+                        "-groupsize",
+                        "-offset",
+                        "-name",
+                    ],
+                );
+                match files.get(1) {
+                    Some(out) if out.text != "-" => {
+                        self.write_verdict(&Self::target(out), cwd, "Write")
+                    }
+                    _ => Verdict::Allow,
+                }
+            }
+            "base64" | "iconv" => {
+                let parsed = parse_args(
+                    args,
+                    "ofti",
+                    &["--output", "--from-code", "--to-code", "--input"],
+                );
+                self.option_writes(&parsed, &["-o", "--output"], cwd, "Write")
+            }
+            "rg" if args
+                .iter()
+                .any(|w| w.text == "--pre" || w.text.starts_with("--pre=")) =>
+            {
+                Verdict::Ask(format!("Run a program on each file: {}", short(text)))
+            }
+            "mktemp" => {
+                let parsed = parse_args(args, "p", &["--tmpdir", "--suffix"]);
+                if option(&parsed, &["-u", "--dry-run"]).is_some() {
+                    return Verdict::Allow;
+                }
+                let template = operands(&parsed).first().map(|w| (*w).clone());
+                let dir = option(&parsed, &["-p", "--tmpdir"]).and_then(|v| v.clone());
+                match (dir, template) {
+                    (Some(dir), _) => {
+                        let mut dir = dir;
+                        dir.text.push_str("/x");
+                        self.write_verdict(&Self::target(&dir), cwd, "Write")
+                    }
+                    (None, Some(template))
+                        if template.text.contains('/') && option(&parsed, &["-t"]).is_none() =>
+                    {
+                        self.write_verdict(&Self::target(&template), cwd, "Write")
+                    }
+                    _ => self.write_verdict(
+                        &Target::Path(std::env::temp_dir().join("x").to_string_lossy().into()),
+                        cwd,
+                        "Write",
+                    ),
+                }
+            }
+            _ if KNOWN_LOCAL.contains(&name) => {
+                // In its folders, its files judged as the writes they are
+                // (a compressor's output beside its input, a split's
+                // pieces); its standard output alone changes nothing.
+                let to_stdout = args.iter().any(|w| {
+                    let t = w.text.as_str();
+                    matches!(t, "--stdout" | "--to-stdout" | "--test" | "--list")
+                        || (t.starts_with('-')
+                            && !t.starts_with("--")
+                            && t[1..].chars().any(|c| matches!(c, 'c' | 't' | 'l')))
+                });
+                if to_stdout && name != "split" && name != "csplit" {
+                    return Verdict::Allow;
+                }
+                self.in_folder(cwd, text)
+                    .and(writes_all(&positional, cwd, "Change"))
+            }
+            "patch" => self.write_verdict(&Target::Path(".".into()), cwd, "Patch files in"),
             "tar" | "bsdtar" | "unzip" | "7z" | "unrar" => {
                 let dir = args
                     .windows(2)
@@ -1891,6 +2848,23 @@ impl<'a> Policy<'a> {
                     })
                 };
                 let tar = name == "tar" || name == "bsdtar";
+                // A program run on the archive: --to-command, --use-compress-program,
+                // --checkpoint-action, --info-script, -I, -F.
+                if tar
+                    && args.iter().any(|w| {
+                        let t = w.text.as_str();
+                        t.starts_with("--to-command")
+                            || t.starts_with("--use-compress-program")
+                            || t.starts_with("--checkpoint-action")
+                            || t.starts_with("--info-script")
+                            || t.starts_with("--new-volume-script")
+                            || t.starts_with("--rsh-command")
+                            || t == "-I"
+                            || t == "-F"
+                    })
+                {
+                    return Verdict::Ask(format!("Run a program on an archive: {}", short(text)));
+                }
                 let extracts = !tar || has("--extract") || has("--get") || cluster('x');
                 let creates = tar && (has("--create") || cluster('c'));
                 let mut verdict = if extracts {
@@ -1911,78 +2885,356 @@ impl<'a> Policy<'a> {
                 }
                 verdict
             }
-            "patch" => self.write_verdict(&Target::Path(".".into()), cwd, "Patch files in"),
-            "find" | "fd" => {
-                let acts = args.iter().any(|w| {
-                    matches!(
-                        w.text.as_str(),
-                        "-delete"
-                            | "-exec"
-                            | "-execdir"
-                            | "-ok"
-                            | "-okdir"
-                            | "-fprint"
-                            | "-x"
-                            | "--exec"
-                            | "-X"
-                            | "--exec-batch"
-                    )
-                });
-                if !acts {
-                    return Verdict::Allow;
+            "find" => self.find(args, cwd, text),
+            "fd" | "fdfind" => self.fd(args, cwd, text),
+            "xargs" => self.xargs(args, cwd, text),
+            "parallel" => Verdict::Ask(format!(
+                "Run commands on words only known when it runs: {}",
+                short(text)
+            )),
+            "bash" | "sh" | "zsh" | "dash" | "fish" | "ksh" => match shell_command(args) {
+                Some(script) if script.dynamic => {
+                    Verdict::Ask(format!("Run text built when it runs: {}", short(text)))
                 }
-                let roots: Vec<&Word> = if name == "find" {
-                    args.iter()
-                        .take_while(|w| !w.text.starts_with('-') && w.text != "(" && w.text != "!")
-                        .collect()
-                } else {
-                    positional.get(1..).unwrap_or(&[]).to_vec()
-                };
-                if roots.is_empty() {
-                    self.write_verdict(&Target::Path(".".into()), cwd, "Change files under")
-                } else {
-                    writes_all(&roots, cwd, "Change files under")
+                Some(script) => self.command(&script.text, cwd),
+                None => Verdict::Ask(format!("Run a shell script: {}", short(text))),
+            },
+            "eval" => Verdict::Ask(format!("Run text built when it runs: {}", short(text))),
+            "source" | "." => Verdict::Ask(format!("Run a shell script: {}", short(text))),
+            _ if READ_ONLY.contains(&name) => Verdict::Allow,
+            _ if self.functions.borrow().iter().any(|f| f == name) => Verdict::Allow,
+            _ => unknown(),
+        }
+    }
+
+    /// cp, install and ln: where they write; a link made on the line is
+    /// noted, a hard link to a file outside its folders asked.
+    fn copy_or_link(&self, name: &str, args: &[Word], cwd: &Path) -> Verdict {
+        let positional: Vec<&Word> = args.iter().filter(|w| !w.text.starts_with('-')).collect();
+        let explicit = args
+            .windows(2)
+            .find(|pair| pair[0].text == "-t" || pair[0].text == "--target-directory")
+            .map(|pair| &pair[1]);
+        let target = explicit.or_else(|| positional.last().copied());
+        let mut verdict = target
+            .map(|w| self.write_verdict(&Self::target(w), cwd, "Overwrite"))
+            .unwrap_or(Verdict::Allow);
+        let short_has = |letter: char| {
+            args.iter().any(|w| {
+                let t = w.text.as_str();
+                t.starts_with('-') && !t.starts_with("--") && t[1..].contains(letter)
+            })
+        };
+        let (symbolic, hard) = match name {
+            "ln" => {
+                let symbolic = short_has('s') || args.iter().any(|w| w.text == "--symbolic");
+                (symbolic, !symbolic)
+            }
+            "cp" => (
+                short_has('s') || args.iter().any(|w| w.text == "--symbolic-link"),
+                short_has('l') || args.iter().any(|w| w.text == "--link"),
+            ),
+            _ => (false, false),
+        };
+        if symbolic {
+            self.links.set(true);
+        }
+        if hard {
+            let sources: Vec<&&Word> = positional
+                .iter()
+                .filter(|w| explicit.is_some() || !std::ptr::eq(**w, *positional.last().unwrap()))
+                .collect();
+            for source in sources {
+                let path = self.absolute(&source.text, cwd);
+                if source.dynamic || !self.is_free(&path) {
+                    verdict = verdict.and(Verdict::Ask(format!(
+                        "Link to {}, outside its home",
+                        path.to_string_lossy()
+                    )));
                 }
             }
-            "xargs" | "parallel" => {
-                // Its command gets the arguments read: where it acts is
-                // not known.
-                let rest: Vec<&Word> = args
-                    .iter()
-                    .skip_while(|w| w.text.starts_with('-'))
-                    .collect();
-                match rest.first() {
-                    None => Verdict::Allow,
-                    Some(inner) if READ_ONLY.contains(&inner.text.as_str()) => Verdict::Allow,
-                    Some(_) => {
-                        let inner: Vec<Word> = rest.iter().map(|w| (*w).clone()).collect();
-                        let found = self.builtin_kinds(&inner, &mut cwd.clone(), text);
-                        if found == Verdict::Allow && self.is_free(cwd) {
-                            Verdict::Allow
+        }
+        verdict
+    }
+
+    /// sed: a script that runs commands (`e`) or writes files (`w`), or one
+    /// read from a file, is asked; `-i` edits its files.
+    fn sed(&self, args: &[Word], cwd: &Path, text: &str) -> Verdict {
+        let parsed = parse_args(args, "efl", &["--expression", "--file", "--line-length"]);
+        if option(&parsed, &["-f", "--file"]).is_some() {
+            return Verdict::Ask(format!("Run a sed script from a file: {}", short(text)));
+        }
+        let mut scripts: Vec<&Word> = parsed
+            .iter()
+            .filter_map(|arg| match arg {
+                Arg::Opt(name, Some(value)) if name == "-e" || name == "--expression" => {
+                    Some(value)
+                }
+                _ => None,
+            })
+            .collect();
+        let mut files = operands(&parsed);
+        if scripts.is_empty() && !files.is_empty() {
+            scripts.push(files.remove(0));
+        }
+        // A script built at run time may hold anything.
+        if scripts
+            .iter()
+            .any(|script| script.dynamic || sed_script_acts(&script.text))
+        {
+            return Verdict::Ask(format!(
+                "Run a sed script that runs commands or writes files: {}",
+                short(text)
+            ));
+        }
+        let in_place = args.iter().any(|w| {
+            let t = w.text.as_str();
+            t.starts_with("--in-place")
+                || (t.starts_with('-') && !t.starts_with("--") && t.contains('i'))
+        });
+        if !in_place {
+            return Verdict::Allow;
+        }
+        files.iter().fold(Verdict::Allow, |acc, w| {
+            acc.and(self.write_verdict(&Self::target(w), cwd, "Edit"))
+        })
+    }
+
+    /// The writes of options naming a file (`-o FILE`).
+    fn option_writes(&self, parsed: &[Arg], names: &[&str], cwd: &Path, what: &str) -> Verdict {
+        parsed
+            .iter()
+            .filter_map(|arg| match arg {
+                Arg::Opt(name, value) if names.contains(&name.as_str()) => Some(value),
+                _ => None,
+            })
+            .fold(Verdict::Allow, |acc, value| {
+                acc.and(match value {
+                    Some(file) if file.text != "-" => {
+                        self.write_verdict(&Self::target(file), cwd, what)
+                    }
+                    Some(_) => Verdict::Allow,
+                    None => Verdict::Ask(format!("{what} a file it does not name")),
+                })
+            })
+    }
+
+    /// find: what its actions do, under its roots: `-delete` deletes
+    /// there, `-fprint` and the like write their file, the command of
+    /// `-exec`, `-execdir`, `-ok` and `-okdir` is judged on those paths.
+    fn find(&self, args: &[Word], cwd: &Path, text: &str) -> Verdict {
+        let mut at = 0;
+        // -H, -L, -P, -D debugopts, -Olevel come before the roots.
+        while at < args.len() {
+            match args[at].text.as_str() {
+                "-H" | "-L" | "-P" => at += 1,
+                "-D" => at += 2,
+                t if t.starts_with("-O") => at += 1,
+                _ => break,
+            }
+        }
+        let roots: Vec<Word> = args[at..]
+            .iter()
+            .take_while(|w| !w.text.starts_with('-') && w.text != "(" && w.text != "!")
+            .cloned()
+            .collect();
+        at += roots.len();
+        let roots = if roots.is_empty() {
+            vec![Word {
+                text: ".".into(),
+                dynamic: false,
+                op: false,
+            }]
+        } else {
+            roots
+        };
+        let mut verdict = Verdict::Allow;
+        while at < args.len() {
+            let t = args[at].text.as_str();
+            match t {
+                "-delete" => {
+                    for root in &roots {
+                        verdict = verdict.and(self.write_verdict(
+                            &Self::target(root),
+                            cwd,
+                            "Delete files under",
+                        ));
+                    }
+                    at += 1;
+                }
+                "-fprint" | "-fprint0" | "-fls" | "-fprintf" => {
+                    verdict = verdict.and(match args.get(at + 1) {
+                        Some(file) => self.write_verdict(&Self::target(file), cwd, "Write"),
+                        None => Verdict::Allow,
+                    });
+                    at += if t == "-fprintf" { 3 } else { 2 };
+                }
+                "-exec" | "-execdir" | "-ok" | "-okdir" => {
+                    let end = args[at + 1..]
+                        .iter()
+                        .position(|w| w.text == ";" || w.text == "+")
+                        .map(|p| p + at + 1)
+                        .unwrap_or(args.len());
+                    let command = &args[at + 1..end];
+                    for root in &roots {
+                        let words = with_paths(command, root, &["{}"], false);
+                        let mut dir = if t.ends_with("dir") {
+                            if root.dynamic {
+                                verdict = verdict.and(Verdict::Ask(format!(
+                                    "Run in a folder only known when it runs: {}",
+                                    short(text)
+                                )));
+                            }
+                            self.absolute(&root.text, cwd)
                         } else {
-                            found.and(Verdict::Ask(format!(
-                                "Run on paths only known when it runs: {}",
-                                short(text)
-                            )))
-                        }
+                            cwd.to_path_buf()
+                        };
+                        verdict = verdict.and(self.builtin_kinds(&words, &mut dir, text));
+                    }
+                    at = end + 1;
+                }
+                _ => at += 1,
+            }
+        }
+        verdict
+    }
+
+    /// fd: its `-x` and `-X` command judged on its search paths.
+    fn fd(&self, args: &[Word], cwd: &Path, text: &str) -> Verdict {
+        let exec = args
+            .iter()
+            .position(|w| matches!(w.text.as_str(), "-x" | "--exec" | "-X" | "--exec-batch"));
+        let Some(exec) = exec else {
+            return Verdict::Allow;
+        };
+        let values = [
+            "-e",
+            "--extension",
+            "-t",
+            "--type",
+            "-E",
+            "--exclude",
+            "-d",
+            "--max-depth",
+            "--min-depth",
+            "--exact-depth",
+            "-S",
+            "--size",
+            "-c",
+            "--color",
+            "-j",
+            "--threads",
+            "--changed-within",
+            "--changed-before",
+            "-o",
+            "--owner",
+            "--max-results",
+            "--base-directory",
+            "--search-path",
+            "--path-separator",
+            "--ignore-file",
+        ];
+        let before = &args[..exec];
+        let mut operands = Vec::new();
+        let mut paths = Vec::new();
+        let mut base = cwd.to_path_buf();
+        let mut i = 0;
+        while i < before.len() {
+            let t = before[i].text.as_str();
+            if values.contains(&t) {
+                if let Some(value) = before.get(i + 1) {
+                    if t == "--search-path" {
+                        paths.push(value.clone());
+                    } else if t == "--base-directory" {
+                        base = self.absolute(&value.text, cwd);
                     }
                 }
+                i += 2;
+            } else {
+                if !t.starts_with('-') {
+                    operands.push(before[i].clone());
+                }
+                i += 1;
             }
-            "bash" | "sh" | "zsh" | "dash" | "fish" | "ksh" => {
-                match args.windows(2).find(|pair| {
-                    pair[0].text == "-c" || pair[0].text == "-lc" || pair[0].text == "-ec"
-                }) {
-                    Some(pair) => self.command(&pair[1].text, cwd),
-                    None => self.in_folder(cwd, text),
+        }
+        paths.extend(operands.into_iter().skip(1));
+        if paths.is_empty() {
+            paths.push(Word {
+                text: ".".into(),
+                dynamic: false,
+                op: false,
+            });
+        }
+        let end = args[exec + 1..]
+            .iter()
+            .position(|w| w.text == ";")
+            .map(|p| p + exec + 1)
+            .unwrap_or(args.len());
+        let command = &args[exec + 1..end];
+        let mut verdict = Verdict::Allow;
+        for path in &paths {
+            let words = with_paths(command, path, &["{}", "{/}", "{//}", "{.}", "{/.}"], true);
+            verdict = verdict.and(self.builtin_kinds(&words, &mut base.clone(), text));
+        }
+        verdict
+    }
+
+    /// xargs: its command judged, then, as it gets words it reads, asked
+    /// unless it is a reading command those words cannot turn into a write.
+    fn xargs(&self, args: &[Word], cwd: &Path, text: &str) -> Verdict {
+        let mut at = 0;
+        while at < args.len() {
+            let t = args[at].text.as_str();
+            if t == "--" {
+                at += 1;
+                break;
+            }
+            if !t.starts_with('-') || t == "-" {
+                break;
+            }
+            if let Some(long) = t.strip_prefix("--") {
+                let separate = matches!(
+                    long,
+                    "arg-file"
+                        | "delimiter"
+                        | "max-args"
+                        | "max-procs"
+                        | "max-chars"
+                        | "process-slot-var"
+                );
+                at += if separate { 2 } else { 1 };
+                continue;
+            }
+            let mut skip = 1;
+            for (k, letter) in t.char_indices().skip(1) {
+                if "adEILnPs".contains(letter) {
+                    if t.len() == k + 1 {
+                        skip = 2;
+                    }
+                    break;
+                }
+                if "eil".contains(letter) {
+                    break;
                 }
             }
-            "eval" | "source" | "." => self.in_folder(cwd, text).and(if name == "eval" {
-                Verdict::Ask(format!("Run text built when it runs: {}", short(text)))
-            } else {
-                Verdict::Allow
-            }),
-            _ if READ_ONLY.contains(&name) => Verdict::Allow,
-            _ => self.in_folder(cwd, text),
+            at += skip;
+        }
+        let command = &args[at.min(args.len())..];
+        let Some(first) = command.first() else {
+            return Verdict::Allow;
+        };
+        let inner = self.builtin_kinds(command, &mut cwd.to_path_buf(), text);
+        let name = Path::new(&first.text)
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or(&first.text);
+        if XARGS_SAFE.contains(&name) && !first.dynamic {
+            inner
+        } else {
+            inner.and(Verdict::Ask(format!(
+                "Run on paths only known when it runs: {}",
+                short(text)
+            )))
         }
     }
 
@@ -1993,8 +3245,20 @@ impl<'a> Policy<'a> {
             || cwd.join("venv").exists()
     }
 
-    /// Any other command: run alone in its folders, asked elsewhere (it may
-    /// change the repository or folder it runs in).
+    /// A program the policy does not know: it may run anything, write
+    /// anywhere or reach the network, so it is asked, in its home too.
+    fn unknown_program(&self, name: &str, cwd: &Path, text: &str) -> Verdict {
+        if !self.is_free(cwd) {
+            return self.in_folder(cwd, text);
+        }
+        Verdict::Ask(format!(
+            "Run {name}, a program that may act outside its home: {}",
+            short(text)
+        ))
+    }
+
+    /// A program of [`KNOWN_LOCAL`]: run alone in its folders, asked
+    /// elsewhere (it may change the repository or folder it runs in).
     fn in_folder(&self, cwd: &Path, text: &str) -> Verdict {
         if self.is_free(cwd) {
             return Verdict::Allow;
@@ -2013,6 +3277,183 @@ impl<'a> Policy<'a> {
         }
     }
 
+    /// curl: data sent (a body, a form, an upload, a method other than GET
+    /// or HEAD, a config file, mail, FTP commands) is asked; what it saves
+    /// is a write.
+    fn curl(&self, args: &[Word], cwd: &Path, text: &str) -> Verdict {
+        let parsed = parse_args(
+            args,
+            "AbcCdDeEFHKmoPQrtTuUwxXYyz",
+            &[
+                "--data",
+                "--data-raw",
+                "--data-binary",
+                "--data-urlencode",
+                "--data-ascii",
+                "--form",
+                "--form-string",
+                "--upload-file",
+                "--json",
+                "--output",
+                "--output-dir",
+                "--request",
+                "--header",
+                "--user",
+                "--user-agent",
+                "--referer",
+                "--cookie",
+                "--cookie-jar",
+                "--config",
+                "--max-time",
+                "--proxy",
+                "--range",
+                "--write-out",
+                "--dump-header",
+                "--trace",
+                "--trace-ascii",
+                "--stderr",
+                "--libcurl",
+                "--etag-save",
+                "--etag-compare",
+                "--hsts",
+                "--alt-svc",
+                "--mail-rcpt",
+                "--mail-from",
+                "--mail-auth",
+                "--quote",
+                "--url",
+                "--connect-timeout",
+                "--retry",
+                "--cacert",
+                "--cert",
+                "--key",
+                "--resolve",
+                "--connect-to",
+                "--url-query",
+                "--variable",
+                "--telnet-option",
+            ],
+        );
+        let sends = parsed.iter().any(|arg| match arg {
+            Arg::Opt(name, value) => {
+                let n = name.as_str();
+                matches!(n, "-d" | "-F" | "-T" | "-K" | "-Q" | "-t" | "--config")
+                    || n.starts_with("--data")
+                    || n.starts_with("--form")
+                    || n.starts_with("--json")
+                    || n.starts_with("--upload")
+                    || n.starts_with("--post")
+                    || n.starts_with("--mail-rcpt")
+                    || n.starts_with("--mail-from")
+                    || n.starts_with("--quote")
+                    || n.starts_with("--expand-")
+                    || n.starts_with("--telnet")
+                    || ((n == "-X" || n == "--request")
+                        && value.as_ref().is_none_or(|m| {
+                            let m = m.text.to_uppercase();
+                            m != "GET" && m != "HEAD"
+                        }))
+            }
+            Arg::Operand(_) => false,
+        });
+        if sends {
+            return Verdict::Ask(format!("Send data to a website: {}", short(text)));
+        }
+        let mut verdict = self.option_writes(
+            &parsed,
+            &[
+                "-o",
+                "--output",
+                "-D",
+                "--dump-header",
+                "-c",
+                "--cookie-jar",
+                "--trace",
+                "--trace-ascii",
+                "--stderr",
+                "--libcurl",
+                "--etag-save",
+                "--hsts",
+                "--alt-svc",
+            ],
+            cwd,
+            "Download into",
+        );
+        if let Some(Some(dir)) = option(&parsed, &["--output-dir"]) {
+            verdict = verdict.and(self.write_verdict(&Self::target(dir), cwd, "Download into"));
+        } else if option(&parsed, &["-O", "--remote-name", "--remote-name-all"]).is_some() {
+            verdict =
+                verdict.and(self.write_verdict(&Target::Path(".".into()), cwd, "Download into"));
+        }
+        verdict
+    }
+
+    /// wget: a body, a method other than GET or HEAD, wgetrc commands or a
+    /// config file are asked; where it saves (and logs) is a write.
+    fn wget(&self, args: &[Word], cwd: &Path, text: &str) -> Verdict {
+        let parsed = parse_args(
+            args,
+            "OoaPeitTwUQlARDXIB",
+            &[
+                "--output-document",
+                "--output-file",
+                "--append-output",
+                "--directory-prefix",
+                "--execute",
+                "--input-file",
+                "--post-data",
+                "--post-file",
+                "--body-data",
+                "--body-file",
+                "--method",
+                "--config",
+                "--header",
+                "--user-agent",
+                "--tries",
+                "--timeout",
+                "--wait",
+                "--level",
+                "--accept",
+                "--reject",
+                "--domains",
+            ],
+        );
+        let sends = parsed.iter().any(|arg| match arg {
+            Arg::Opt(name, value) => {
+                let n = name.as_str();
+                matches!(n, "-e" | "--execute" | "--config")
+                    || n.starts_with("--post")
+                    || n.starts_with("--body")
+                    || (n == "--method"
+                        && value.as_ref().is_none_or(|m| {
+                            let m = m.text.to_uppercase();
+                            m != "GET" && m != "HEAD"
+                        }))
+            }
+            Arg::Operand(_) => false,
+        });
+        if sends {
+            return Verdict::Ask(format!("Send data to a website: {}", short(text)));
+        }
+        let mut verdict = self.option_writes(
+            &parsed,
+            &["-o", "--output-file", "-a", "--append-output"],
+            cwd,
+            "Write",
+        );
+        let document = option(&parsed, &["-O", "--output-document"]);
+        let prefix = option(&parsed, &["-P", "--directory-prefix"]);
+        verdict = verdict.and(match (document, prefix) {
+            (Some(Some(file)), _) if file.text == "-" => Verdict::Allow,
+            (Some(Some(file)), _) => self.write_verdict(&Self::target(file), cwd, "Download into"),
+            (_, Some(Some(dir))) => self.write_verdict(&Self::target(dir), cwd, "Download into"),
+            _ => self.write_verdict(&Target::Path(".".into()), cwd, "Download into"),
+        });
+        verdict
+    }
+
+    /// httpie and xh: a method that writes, data items or a form are sent;
+    /// `-o` writes its file.
     fn web_call(&self, name: &str, args: &[Word], cwd: &Path, text: &str) -> Verdict {
         let sends = args.iter().enumerate().any(|(i, w)| {
             let t = w.text.as_str();
@@ -2029,53 +3470,33 @@ impl<'a> Policy<'a> {
                     | "-T"
                     | "--upload-file"
                     | "--json"
-                    | "--post-data"
-                    | "--post-file"
-                    | "--body-data"
-                    | "--body-file"
+                    | "--raw"
             ) || t.starts_with("--data")
-                || t.starts_with("--post")
-                || t.starts_with("--json")
-                || t.starts_with("-d") && t.len() > 2 && name == "curl"
+                || t.starts_with("--raw")
                 || ((t == "-X" || t == "--request" || t == "--method")
                     && next.is_some_and(|m| m != "GET" && m != "HEAD"))
-                || t.starts_with("-X") && t.len() > 2 && !t.ends_with("GET") && !t.ends_with("HEAD")
                 || t.starts_with("--method=") && !t.to_uppercase().ends_with("GET")
-                || (matches!(name, "http" | "https" | "xh")
-                    && i == 0
+                || (i == 0
                     && matches!(
                         t.to_uppercase().as_str(),
                         "POST" | "PUT" | "PATCH" | "DELETE"
                     ))
-                || (matches!(name, "http" | "https" | "xh")
-                    && (t.contains(":=")
-                        || (t.contains('=') && !t.starts_with('-') && !t.contains("://"))))
+                || t.contains(":=")
+                || t.contains("=@")
+                || t.contains("@") && !t.starts_with('-') && !t.contains("://") && i > 0
+                || (t.contains('=') && !t.starts_with('-') && !t.contains("://"))
         });
+        let _ = name;
         if sends {
             return Verdict::Ask(format!("Send data to a website: {}", short(text)));
         }
         let output = args
             .windows(2)
-            .find(|pair| {
-                matches!(
-                    pair[0].text.as_str(),
-                    "-o" | "--output" | "-O" | "--output-document"
-                )
-            })
+            .find(|pair| matches!(pair[0].text.as_str(), "-o" | "--output"))
             .map(|pair| &pair[1]);
         match output {
             Some(file) if file.text != "-" && file.text != "/dev/null" => {
                 self.write_verdict(&Self::target(file), cwd, "Download into")
-            }
-            _ if args
-                .iter()
-                .any(|w| w.text == "-O" || w.text == "--remote-name")
-                && name == "curl" =>
-            {
-                self.write_verdict(&Target::Path(".".into()), cwd, "Download into")
-            }
-            _ if name == "wget" && output.is_none() => {
-                self.write_verdict(&Target::Path(".".into()), cwd, "Download into")
             }
             _ => Verdict::Allow,
         }
@@ -2295,27 +3716,50 @@ impl<'a> Policy<'a> {
             .map(|w| w.text.as_str())
             .collect();
         if positional.first() == Some(&"api") {
-            let method = args
-                .windows(2)
-                .find(|pair| matches!(pair[0].text.as_str(), "-X" | "--method"))
-                .map(|pair| pair[1].text.to_uppercase())
-                .or_else(|| {
-                    args.iter()
-                        .find_map(|w| w.text.strip_prefix("--method=").map(str::to_uppercase))
-                });
-            let fields = args.iter().any(|w| {
-                matches!(
-                    w.text.as_str(),
-                    "-f" | "-F" | "--field" | "--raw-field" | "--input"
-                ) || w.text.starts_with("--field=")
-                    || w.text.starts_with("--raw-field=")
-            });
+            let parsed = parse_args(
+                args,
+                "XfFHpqt",
+                &[
+                    "--method",
+                    "--field",
+                    "--raw-field",
+                    "--input",
+                    "--header",
+                    "--preview",
+                    "--jq",
+                    "--template",
+                    "--hostname",
+                    "--cache",
+                ],
+            );
+            let method = option(&parsed, &["-X", "--method"])
+                .map(|value| value.as_ref().map(|m| m.text.to_uppercase()));
+            let fields: Vec<Option<&Word>> = parsed
+                .iter()
+                .filter_map(|arg| match arg {
+                    Arg::Opt(name, value)
+                        if matches!(name.as_str(), "-f" | "-F" | "--field" | "--raw-field") =>
+                    {
+                        Some(value.as_ref())
+                    }
+                    _ => None,
+                })
+                .collect();
+            let input = option(&parsed, &["--input"]).is_some();
+            let graphql = operands(&parsed).iter().any(|w| w.text == "graphql");
+            // A query read from a file or the input is not seen: it may be
+            // a mutation.
+            let hidden_query = input
+                || fields
+                    .iter()
+                    .any(|value| value.is_none_or(|v| v.text.contains("=@") || v.dynamic));
             let graphql_mutation =
-                positional.get(1) == Some(&"graphql") && text.to_lowercase().contains("mutation");
-            let writes = match method.as_deref() {
-                Some("GET") | Some("HEAD") => graphql_mutation,
+                graphql && (text.to_lowercase().contains("mutation") || hidden_query);
+            let writes = match method {
+                Some(Some(m)) if m == "GET" || m == "HEAD" => graphql_mutation,
                 Some(_) => true,
-                None => fields && positional.get(1) != Some(&"graphql") || graphql_mutation,
+                None if graphql => graphql_mutation,
+                None => !fields.is_empty() || input,
             };
             return if writes {
                 Verdict::Ask(format!("Send to {forge} as you: {}", short(text)))
