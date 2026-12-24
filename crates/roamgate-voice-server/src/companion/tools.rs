@@ -557,6 +557,9 @@ pub fn tool_args(
     agent: Option<&CompanionAgentConfig>,
 ) -> Vec<String> {
     let mut ask = ask_rules(policy);
+    // A server no list names is asked of Roamgate too, whatever allow
+    // rule a settings file has for it.
+    ask.push("mcp__*".to_owned());
     let settings = match agent {
         None => json!({
             "disableAllHooks": true,
@@ -614,6 +617,11 @@ pub fn tool_args(
             "host",
             "--permission-prompt-tool",
             "stdio",
+            // The user's settings only: none of the folder it runs in
+            // (the agent's home, where it writes), whose permissions or
+            // MCP servers would widen what it may do.
+            "--setting-sources",
+            "user",
             "--no-session-persistence",
         ]
         .map(str::to_owned),

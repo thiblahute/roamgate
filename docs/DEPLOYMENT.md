@@ -2150,9 +2150,8 @@ appended as its own line and folded into its entry on load, and the page's
 `reacted` count tells the other pages to read their entries again.
 
 With `"companion_mcp"`, the companion also uses the MCP tools Claude Code
-has on this machine: the servers `claude mcp list` shows (user and project
-scope) and the claude.ai connectors of the account Claude Code is logged
-into. Roamgate names no server itself; the configuration lists the tools:
+has on this machine: the servers `claude mcp list` shows in user scope
+and the claude.ai connectors of the account Claude Code is logged into. Roamgate names no server itself; the configuration lists the tools:
 
 ```json
 "companion_mcp": {
@@ -2180,8 +2179,10 @@ in the companion's conversation. Each job is a headless Claude Code with
 only `ToolSearch` built in, no hooks, in the `default` permission mode, and
 Roamgate answers its every permission prompt over the stream-json control
 protocol (`--permission-prompts host --permission-prompt-tool stdio`; its
-settings add an `ask` rule for each server named, so an `allow` rule in a
-settings file cannot skip Roamgate):
+settings add an `ask` rule for each server named and `mcp__*` for any
+other, so an `allow` rule in a settings file cannot skip Roamgate, and
+`--setting-sources user` keeps out the settings and `.mcp.json` servers
+of the folder it runs in):
 
 - a tool `allow` matches runs;
 - a tool `confirm` matches, and any allowed tool whose own name says it
@@ -2219,7 +2220,9 @@ with its built-in tools (`Bash`, `Read`, `Edit`, `Write`, `NotebookEdit`,
 `Monitor`, `ToolSearch`) besides the MCP tools above, in its own working
 folder, with the agent's system prompt. Its settings add `ask` rules for
 `Bash`, `Edit`, `Write`, `NotebookEdit`, `Monitor` and `WebFetch`, so
-every command and edit comes to Roamgate whatever a settings file allows;
+every command and edit comes to Roamgate whatever a settings file allows,
+and only the user's own settings are read, never those of its home
+(where it writes);
 each command starts in the home (`CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR`),
 and Claude Code's own attribution is off. voice.json's
 `"companion_agent"` sets it (all optional; `false` turns it off, the jobs
@@ -2289,10 +2292,13 @@ decides each built-in call by kind, not the model:
 | Claude attribution     | never | `Co-Authored-By: Claude`, "Generated with Claude Code" or a session link in a commit, a merge request or an issue                       |
 
 An MCP tool `companion_mcp` lists nowhere is decided by its name the
-same way: a read (get, list, search, read, context, screenshot, a
-browser's tab list...) runs alone; money, a write or a send, an action on
-a page or an app (browser control: navigate, click, type, javascript...)
-and a name that says neither are asked. `companion_mcp.confirm` and the
+same way: a read, named by a verb (get, list, search, read, find, fetch,
+show, view, describe, count, lookup...), runs alone; money, a write or a
+send (a word starting with `un`, or holding label, mark, trash, move,
+send, post, create, update, delete, set, add, remove, reply, forward or
+share), an action on a page or an app (browser control: navigate, click,
+type, javascript...) and a name that says neither (a noun alone:
+`tabs_context`, `homework`) are asked. `companion_mcp.confirm` and the
 agent's `ask` hold a tool they name, its `never` refuses it, and
 `companion_mcp.allow` runs it as without the agent.
 
@@ -2318,7 +2324,8 @@ config`), for a subcommand it does not know (an alias, `send-email`,
 foreach`, in a repository of its folders whose hooks or settings run
 programs, and for a write into a `.git` folder. A message read from a
 file (`git commit -F`, `gh pr create --body-file`) is checked for Claude
-attribution as one written on the line. What asks is held as an MCP `confirm` tool is,
+attribution as one written on the line. A write to a harness's settings (a
+`.claude` folder, `.mcp.json`, a `.maki` folder) is asked wherever it is. What asks is held as an MCP `confirm` tool is,
 with a one-line `summary` of what it would do (`"Push to a remote: git
 push origin main"`) on the held call, in the job's steps and in what the
 front is told, and runs only as that exact call after the user's yes.

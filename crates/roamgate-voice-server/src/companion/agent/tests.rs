@@ -941,3 +941,45 @@ fn attribution_in_a_message_file_is_never_published() {
         "not there yet"
     ));
 }
+
+/// 2026-12-24's review: a settings file in its home could widen what its
+/// own Claude Code lets run.
+#[test]
+fn a_harness_s_settings_are_asked_anywhere() {
+    let s = setup();
+    for path in [
+        s.home.join(".claude/settings.json"),
+        s.home.join(".claude/settings.local.json"),
+        s.home.join("sub/.claude/agents/x.md"),
+        s.home.join(".mcp.json"),
+        s.home.join(".maki/permissions.toml"),
+        s.config.scratch[0].join(".mcp.json"),
+    ] {
+        let verdict = classify("Write", &json!({"file_path": path}), &s.config);
+        assert!(
+            asks(&verdict, "a harness's settings"),
+            "{path:?}: {verdict:?}"
+        );
+    }
+    for command in [
+        "echo '{}' > .mcp.json",
+        "mkdir -p .claude && cp x.json .claude/settings.json",
+        "sed -i 's/a/b/' .claude/settings.json",
+    ] {
+        let verdict = bash(&s, command);
+        assert!(
+            asks(&verdict, "a harness's settings"),
+            "{command}: {verdict:?}"
+        );
+    }
+    // Claude Code's own output of its sessions is no setting.
+    let output = harness_output_dirs(&s.home);
+    let results = output.last().unwrap().join("x").join("tool-results");
+    assert!(is_allow(&bash(
+        &s,
+        &format!(
+            "cd {}/; sed -n 1,5p a.txt > b.txt",
+            results.to_string_lossy()
+        )
+    )));
+}

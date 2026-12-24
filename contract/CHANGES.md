@@ -6,6 +6,29 @@ version with the inventory digest the check computes (`inventory: <sha256>`,
 also in `contract.json`), what changed, and the family it concerns, so the
 Rust owner of that family can take it over.
 
+## 1.148
+
+inventory: 527ca9b8785c89cc231ecc42a88003c4a54f1ea8eee009a9ea331c5eb80108cb
+
+The companion's Claude Code reads only the user's settings, and asks
+Roamgate for every MCP tool.
+
+- A companion job's Claude Code runs with `--setting-sources user`: the
+  settings and `.mcp.json` servers of the folder it runs in (the agent's
+  home, where it writes) are not read. Its settings add an `ask` rule for
+  `mcp__*`, so a server no list names comes to Roamgate whatever `allow`
+  rule the user's settings have. Family: voice.
+- The agent's writes to a `.claude` folder, `.mcp.json` or a `.maki`
+  folder are held for the user's yes wherever they are, Claude Code's own
+  session output excepted. Family: voice.
+- An unlisted MCP tool runs alone only when its name holds a reading verb
+  (get, list, search, read, find, fetch, show, view, describe, count,
+  lookup, inspect, whoami, screenshot, snapshot); a noun alone (message,
+  thread, text, query, context, homework...) is held. A word starting with
+  `un` (unlabel, untrash...) or holding label, mark, trash, move, send,
+  post, create, update, delete, set, add, remove, reply, forward or share
+  is a write. Family: voice.
+
 ## 1.147
 
 inventory: 527ca9b8785c89cc231ecc42a88003c4a54f1ea8eee009a9ea331c5eb80108cb

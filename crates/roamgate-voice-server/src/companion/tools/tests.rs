@@ -357,9 +357,12 @@ fn only_toolsearch_built_in_no_hooks_every_call_asked_of_roamgate() {
         json!([
             "mcp__spotify",
             "mcp__claude_ai_Youtube",
-            "mcp__claude_ai_WhatsApp"
+            "mcp__claude_ai_WhatsApp",
+            "mcp__*"
         ])
     );
+    // No project or local settings of the folder it runs in.
+    assert_eq!(after(&args, "--setting-sources"), "user");
     // A long MCP result (a whole transcript) reaches the job whole.
     assert_eq!(
         settings["env"]["MAX_MCP_OUTPUT_TOKENS"],
@@ -1941,9 +1944,12 @@ fn the_agent_has_the_built_in_tools_its_effort_and_every_command_asked() {
     let settings: Value = serde_json::from_str(after(&args, "--settings")).unwrap();
     assert_eq!(settings["disableAllHooks"], json!(true));
     let ask = settings["permissions"]["ask"].as_array().unwrap();
-    for tool in ["Bash", "Edit", "Write", "mcp__spotify"] {
+    for tool in ["Bash", "Edit", "Write", "mcp__spotify", "mcp__*"] {
         assert!(ask.contains(&json!(tool)), "{tool}");
     }
+    // Its home's own settings and .mcp.json, which it may write, are
+    // not read.
+    assert_eq!(after(&args, "--setting-sources"), "user");
     assert_eq!(settings["includeCoAuthoredBy"], json!(false));
     assert_eq!(settings["attribution"], json!({"commit": "", "pr": ""}));
     assert_eq!(
@@ -2125,10 +2131,11 @@ fn the_agent_decides_an_unlisted_mcp_tool_by_its_kind() {
     let decide = |tool: &str| job_decision(tool, &json!({}), &policy, Some(&agent), None);
     // Reading runs alone, as for the built-in tools.
     for read in [
-        "mcp__zen-browser__tabs_context",
         "mcp__zen-browser__read_page",
         "mcp__claude_ai_Gmail__search_threads",
-        "mcp__pronote__homework",
+        "mcp__claude_ai_Gmail__list_labels",
+        "mcp__claude_ai_Google_Drive__list_shared_drives",
+        "mcp__mail__get_message_text",
     ] {
         assert_eq!(decide(read), (ToolDecision::Allow, None), "{read}");
     }
@@ -2153,6 +2160,31 @@ fn the_agent_decides_an_unlisted_mcp_tool_by_its_kind() {
         ),
         ("mcp__shop__checkout", "Spend money: shop checkout"),
         ("mcp__thing__frobnicate", "Use thing frobnicate"),
+        // 2026-12-24's review: a noun says nothing of what is done with
+        // it, and an `un...` or a write hidden in a word is a write.
+        (
+            "mcp__zen-browser__tabs_context",
+            "Use zen-browser tabs_context",
+        ),
+        ("mcp__pronote__homework", "Use pronote homework"),
+        ("mcp__mail__message_thread", "Use mail message_thread"),
+        ("mcp__mail__query", "Use mail query"),
+        (
+            "mcp__claude_ai_Gmail__unlabel_message",
+            "Change or send something: Gmail unlabel_message",
+        ),
+        (
+            "mcp__claude_ai_Gmail__untrash_thread",
+            "Change or send something: Gmail untrash_thread",
+        ),
+        (
+            "mcp__mail__list_and_sendMessage",
+            "Change or send something: mail list_and_sendMessage",
+        ),
+        (
+            "mcp__mail__get_and_label_message",
+            "Change or send something: mail get_and_label_message",
+        ),
     ] {
         assert_eq!(
             decide(held),

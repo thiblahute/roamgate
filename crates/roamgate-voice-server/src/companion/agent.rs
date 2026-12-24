@@ -513,68 +513,80 @@ pub fn spends_by_name(tool: &str) -> bool {
         .any(|word| MONEY_WORDS.contains(&word))
 }
 
-/// Words in an MCP tool's name that mean it only reads: run alone by the
+/// Verbs in an MCP tool's name that mean it only reads: run alone by the
 /// agent when the tool is in no list and nothing else in its name acts.
-pub const READ_WORDS: [&str; 58] = [
+/// Only verbs: a noun (message, thread, text, content, status...) says
+/// nothing of what the tool does with it.
+pub const READ_WORDS: [&str; 15] = [
     "get",
     "list",
     "search",
     "read",
     "find",
     "fetch",
-    "query",
-    "context",
-    "status",
-    "screenshot",
-    "snapshot",
     "show",
     "view",
-    "info",
     "describe",
     "count",
     "lookup",
-    "check",
-    "history",
     "inspect",
     "whoami",
-    "recent",
-    "saved",
-    "top",
-    "devices",
-    "contacts",
-    "messages",
-    "message",
-    "threads",
-    "thread",
-    "labels",
-    "logs",
-    "events",
-    "calendar",
-    "calendars",
-    "homework",
-    "grades",
-    "timetable",
-    "news",
-    "rooms",
-    "playlists",
-    "items",
-    "playing",
-    "played",
-    "children",
-    "discussions",
-    "discussion",
-    "absences",
-    "evaluations",
-    "files",
-    "content",
-    "metadata",
-    "permissions",
-    "revisions",
-    "chats",
-    "receipts",
-    "results",
-    "text",
+    "screenshot",
+    "snapshot",
 ];
+
+/// Parts of an MCP tool's name's words that mean it changes something,
+/// wherever they are in a word (`unlabel`, `sendMessage`, `bookmark`): held
+/// like a write.
+pub const WRITE_PARTS: [&str; 15] = [
+    "label", "mark", "trash", "move", "send", "post", "create", "update", "delete", "set", "add",
+    "remove", "reply", "forward", "share",
+];
+
+/// Words holding one of [`WRITE_PARTS`] that only name things read.
+const READ_NOUNS: &[&str] = &[
+    "labels",
+    "settings",
+    "setting",
+    "assets",
+    "asset",
+    "address",
+    "addresses",
+    "shared",
+    "posts",
+    "bookmarks",
+    "markdown",
+    "dataset",
+    "datasets",
+    "offset",
+    "subset",
+    "preset",
+    "presets",
+];
+
+/// Words starting with `un` that undo nothing.
+const UN_WORDS: &[&str] = &[
+    "unread",
+    "unique",
+    "unit",
+    "units",
+    "until",
+    "under",
+    "unicode",
+    "universal",
+    "unanswered",
+];
+
+/// Whether an MCP tool's name says it changes something by a part of its
+/// words: an `un...` word (unlabel, untrash, unmark...), or a word holding
+/// one of [`WRITE_PARTS`].
+fn writes_by_parts(words: &[String]) -> bool {
+    words.iter().any(|word| {
+        let w = word.as_str();
+        (w.len() > 2 && w.starts_with("un") && !UN_WORDS.contains(&w))
+            || (WRITE_PARTS.iter().any(|part| w.contains(part)) && !READ_NOUNS.contains(&w))
+    })
+}
 
 /// Words in an MCP tool's name that mean it acts, on a page (browser
 /// control) or on something running: held like a write.
@@ -646,7 +658,7 @@ pub fn classify_mcp(tool: &str) -> Verdict {
     if spends_by_name(tool) {
         return Verdict::Ask(format!("Spend money: {label}"));
     }
-    if super::tools::writes_by_name(tool) {
+    if super::tools::writes_by_name(tool) || writes_by_parts(&words) {
         return Verdict::Ask(format!("Change or send something: {label}"));
     }
     if words.iter().any(|word| ACT_WORDS.contains(&word.as_str())) {
@@ -1851,6 +1863,8 @@ struct Policy<'a> {
     links: std::cell::Cell<bool>,
     /// The simple commands judged on the line.
     segments: std::cell::Cell<usize>,
+    /// Claude Code's output folders of its sessions, resolved.
+    output: Vec<PathBuf>,
 }
 
 /// A shell variable the line sets: `NAME=value` or `for NAME in values`.
@@ -1979,7 +1993,9 @@ impl<'a> Policy<'a> {
             .chain(output.iter())
             .map(|dir| resolved(dir))
             .collect();
+        let output = output.iter().map(|dir| resolved(dir)).collect();
         Self {
+            output,
             config,
             free,
             bindings: Default::default(),
@@ -2087,9 +2103,22 @@ impl<'a> Policy<'a> {
     }
 
     /// A write in its folders that is asked all the same: into a git
-    /// folder (its hooks and settings run programs).
+    /// folder (its hooks and settings run programs), or a harness's
+    /// settings (`.claude/`, `.mcp.json`, `.maki/`), whose permissions,
+    /// hooks or MCP servers would widen what it may do. Claude Code's own
+    /// session output is no setting.
     fn guard(&self, path: &Path, what: &str) -> Verdict {
         let shown = path.to_string_lossy();
+        let output = self.output.iter().any(|dir| path.starts_with(dir));
+        let settings = path.components().any(|part| {
+            let part = part.as_os_str();
+            part == ".claude" || part == ".maki" || part == ".mcp.json"
+        });
+        if settings && !output {
+            return Verdict::Ask(format!(
+                "{what} {shown}, a harness's settings (they decide what it may do)"
+            ));
+        }
         if path.components().any(|part| part.as_os_str() == ".git") {
             return Verdict::Ask(format!(
                 "{what} {shown}, in a repository's git folder (its hooks and settings run programs)"
