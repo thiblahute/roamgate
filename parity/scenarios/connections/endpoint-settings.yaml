@@ -1,0 +1,139 @@
+name: a Claude profile's endpoint offers settings that Settings draws under it and changes through it
+family: settings
+description: >
+  Gateway's endpoint (ANTHROPIC_BASE_URL, the fake gateway) answers GET
+  /roamgate/settings with a switch, a number in minutes and a choice;
+  settings.profiles.endpoint_settings.get gives them, asked by the server.
+  A change is checked against those fields (a number out of range never
+  reaches the endpoint), sent as PUT {key: value}, and the reply is the
+  fields the endpoint answers; a change it refuses comes back with its
+  message. A profile without an endpoint, one whose endpoint never
+  answered and an unknown profile have nothing to draw.
+server:
+  openai:
+    models: [claude-opus-parity]
+    roamgate_settings:
+      fields:
+        - {
+            key: cache.enabled,
+            label: Cache answers,
+            type: bool,
+            value: true,
+            help: "Off: every request is sent upstream.",
+          }
+        - {
+            key: retry.wait_minutes,
+            label: Wait before a retry,
+            type: number,
+            value: 30,
+            min: 0,
+            max: 600,
+            unit: min,
+          }
+        - {
+            key: log.level,
+            label: Log level,
+            type: choice,
+            value: info,
+            choices: [info, { value: debug, label: Debug }],
+          }
+        - { key: later, label: A later kind, type: color, value: "#fff" }
+      refuse:
+        log.level: The log level is read at start only
+  files:
+    .config/roamgate/settings.json:
+      mode: "0600"
+      json:
+        version: 1
+        profiles:
+          list:
+            - {
+                name: Gateway,
+                agent: claude,
+                env: { ANTHROPIC_BASE_URL: "${FAKE_HTTP}/" },
+              }
+            - {
+                name: Silent,
+                agent: claude,
+                env: { ANTHROPIC_BASE_URL: "http://127.0.0.1:9" },
+              }
+            - { name: Work, agent: claude }
+          default: Claude
+          launch: Gateway
+steps:
+  - login: {}
+  - connect: {}
+  - call: settings.profiles.endpoint_settings.get
+    params: { name: Gateway }
+    reply:
+      state: ok
+      fields:
+        - {
+            key: cache.enabled,
+            label: Cache answers,
+            type: bool,
+            value: true,
+            help: "Off: every request is sent upstream.",
+          }
+        - {
+            key: retry.wait_minutes,
+            label: Wait before a retry,
+            type: number,
+            value: 30,
+            min: 0,
+            max: 600,
+            unit: min,
+          }
+        - {
+            key: log.level,
+            label: Log level,
+            type: choice,
+            value: info,
+            choices:
+              [{ value: info, label: info }, { value: debug, label: Debug }],
+          }
+  - http_fake_calls: { fake: openai, path: /roamgate/settings, min: 1, max: 1 }
+  - call: settings.profiles.endpoint_settings.update
+    params: { name: Gateway, values: { cache.enabled: false } }
+    reply:
+      state: ok
+      error: "{{absent}}"
+      fields:
+        {
+          $contains:
+            [
+              { key: cache.enabled, value: false },
+              { key: retry.wait_minutes, value: 30 },
+            ],
+        }
+  - http_fake_calls:
+      fake: openai
+      path: /roamgate/settings
+      where: { method: PUT, body: { $exact: true, cache.enabled: false } }
+      min: 1
+      max: 1
+  # Out of the field's range: refused here, the endpoint not asked.
+  - call: settings.profiles.endpoint_settings.update
+    params: { name: Gateway, values: { retry.wait_minutes: 900 } }
+    error: { message: "Wait before a retry must be a number from 0 to 600" }
+  - call: settings.profiles.endpoint_settings.update
+    params: { name: Gateway, values: { nope: 1 } }
+    error: { message: "The endpoint offers no setting nope" }
+  - http_fake_calls:
+      { fake: openai, path: /roamgate/settings, where: { method: PUT }, max: 1 }
+  # The endpoint refuses: its message, and the fields it has now.
+  - call: settings.profiles.endpoint_settings.update
+    params: { name: Gateway, values: { log.level: debug } }
+    reply:
+      state: ok
+      error: The log level is read at start only
+      fields: { $contains: [{ key: log.level, value: info }] }
+  - call: settings.profiles.endpoint_settings.get
+    params: { name: Silent }
+    reply: { $exact: true, state: none }
+  - call: settings.profiles.endpoint_settings.get
+    params: { name: Work }
+    reply: { $exact: true, state: none }
+  - call: settings.profiles.endpoint_settings.get
+    params: { name: Nobody }
+    reply: { $exact: true, state: none }

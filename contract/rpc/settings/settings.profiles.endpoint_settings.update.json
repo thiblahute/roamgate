@@ -1,0 +1,92 @@
+{
+  "method": "settings.profiles.endpoint_settings.update",
+  "family": "settings",
+  "scope": "connection",
+  "handler": "crates/roamgate/src/families/standalone/browser.rs",
+  "description": "A change of the settings a profile's endpoint offers: checked against its fields, sent as PUT <base>/roamgate/settings {key: value}; the reply is the fields it answers",
+  "params": {
+    "type": "object",
+    "properties": {
+      "name": {
+        "type": "string"
+      },
+      "values": {
+        "type": "object"
+      }
+    },
+    "required": ["name", "values"]
+  },
+  "reply": {
+    "type": "object",
+    "properties": {
+      "state": {
+        "enum": ["ok", "none", "unreachable"],
+        "description": "ok: the endpoint's fields; none: nothing to draw (no endpoint, no such route); unreachable: it answered before and does not now"
+      },
+      "fields": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "key": {
+              "type": "string"
+            },
+            "label": {
+              "type": "string"
+            },
+            "type": {
+              "enum": ["bool", "number", "choice"]
+            },
+            "value": {
+              "type": ["boolean", "number", "string"]
+            },
+            "min": {
+              "type": "number"
+            },
+            "max": {
+              "type": "number"
+            },
+            "unit": {
+              "type": "string"
+            },
+            "help": {
+              "type": "string"
+            },
+            "choices": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "value": {
+                    "type": "string"
+                  },
+                  "label": {
+                    "type": "string"
+                  }
+                },
+                "required": ["value", "label"]
+              }
+            }
+          },
+          "required": ["key", "label", "type", "value"]
+        }
+      },
+      "error": {
+        "type": "string",
+        "description": "the endpoint's refusal of a change, or that it did not answer"
+      }
+    },
+    "required": ["state"]
+  },
+  "error": {
+    "type": "object",
+    "properties": {
+      "message": {
+        "type": "string"
+      }
+    },
+    "required": ["message"]
+  },
+  "status": "typed",
+  "x-typed-from": "crates/roamgate-connections/src/agent_profiles/endpoint_settings.rs"
+}

@@ -554,6 +554,32 @@ async fn settings(
                 .models(&profile, params.get("refresh") == Some(&Value::Bool(true)))
                 .await
         }
+        "settings.profiles.endpoint_settings.get"
+        | "settings.profiles.endpoint_settings.update" => {
+            // The profile's endpoint is asked from here, the home, as its
+            // health check is: never from the browser.
+            use roamgate_connections::agent_profiles::endpoint_settings;
+            let name = text(params, "name").unwrap_or("");
+            let settings = super::super::settings::read_shared(cx).await;
+            let raw = Value::Object(settings.as_map().clone());
+            let Some(endpoint) = endpoint_settings::endpoint_for(Some(&raw), name) else {
+                return Reply::ok(json!({"state": "none"}), method);
+            };
+            let Some(client) =
+                roamgate_connections::agent_profiles::endpoint::client(endpoint_settings::TIMEOUT)
+            else {
+                return fail("No HTTP client".into());
+            };
+            if method.ends_with(".get") {
+                endpoint_settings::get(&client, &endpoint).await
+            } else {
+                let values = params.get("values").cloned().unwrap_or(Value::Null);
+                match endpoint_settings::update(&client, &endpoint, &values).await {
+                    Ok(reply) => reply,
+                    Err(error) => return fail(error),
+                }
+            }
+        }
         _ => return fail(format!("unknown settings method: {method}")),
     };
     if !is_current() {

@@ -11,6 +11,7 @@
 //! | [`store`] | commands of profiles, secret files, the session choices, the launch registry (profiles/profiles.ts) |
 //! | [`discovery`] | the models a profile's server lists (profiles/models.ts) |
 //! | [`endpoint`] | a profile's endpoint as its health check last said: the direct path while it fails, and the sessions the chain leaves to an endpoint that handles limits |
+//! | [`endpoint_settings`] | the settings a profile's endpoint offers under it in Settings (`<base>/roamgate/settings`), held to their schema |
 //! | [`account_usage`] | which sessions ran on each account, and the tokens they spent there |
 //! | [`chain`] | the account chain over the settings: its members, and the account a session of another agent starts on |
 //! | [`clauth_import`] | importing clauth's profiles as account profiles |
@@ -26,6 +27,7 @@ pub mod clauth_import;
 pub mod current_account;
 pub mod discovery;
 pub mod endpoint;
+pub mod endpoint_settings;
 pub mod machines;
 pub mod model_step;
 pub mod own_account;

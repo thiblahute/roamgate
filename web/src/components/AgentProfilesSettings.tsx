@@ -33,6 +33,7 @@ import {
 } from "../usageView";
 import { AUTH_WORDS, AccountLogin } from "./AccountSignIn";
 import { ThemedSelect } from "./ThemedSelect";
+import { EndpointSettings } from "./EndpointSettings";
 import "./AgentProfilesSettings.css";
 
 /** A profile as settings.profiles.get shows it: secret files by path. */
@@ -159,6 +160,16 @@ export function takenOverWords(
   }
   for (const each of refused) lines.push(`${each.profile}: ${each.reason}`);
   return lines.length ? lines.join(" ") : null;
+}
+
+/** The endpoint a Claude profile sends its requests to (its
+ * ANTHROPIC_BASE_URL), whose settings show under it. */
+export function profileEndpoint(profile: ProfileRow): string | null {
+  if (profile.agent !== "claude") return null;
+  const base = profile.env
+    .find((each) => each.name === "ANTHROPIC_BASE_URL")
+    ?.value?.trim();
+  return base || null;
 }
 
 function blankProfile(): ProfileRow {
@@ -521,6 +532,13 @@ export function AgentProfilesSettings() {
                     profile={profile.name}
                     usage={usage.get(OWN_AGY_KEY)}
                     sessions={false}
+                  />
+                ) : null}
+                {profileEndpoint(profile) ? (
+                  <EndpointSettings
+                    client={client}
+                    profile={profile.name}
+                    endpoint={profileEndpoint(profile)!}
                   />
                 ) : null}
                 {signingIn === profile.name ? (

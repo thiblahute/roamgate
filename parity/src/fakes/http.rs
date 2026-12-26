@@ -7,6 +7,10 @@
 //!   events when asked, else one JSON) and `GET /v1/models`, answering
 //!   from the scenario's script, as OpenAI-compatible
 //!   endpoints do.
+//! - fake-gateway settings: `GET`/`PUT /roamgate/settings` answer the
+//!   fields of the script's `roamgate_settings` (`{fields, refuse}`), a
+//!   PUT setting the values it names (or answering 400 with `refuse`'s
+//!   message for a key it names); 404 without `roamgate_settings`.
 //! - fake-push: `POST /push/<id>` is a push service: it checks the VAPID
 //!   authorization (ES256 JWT, `k` the server's public key), decrypts the
 //!   aes128gcm body (RFC 8291) with the subscription's keys, which
@@ -280,6 +284,61 @@ async fn openai_models(State(state): State<AppState>, headers: HeaderMap) -> Res
         .body(Body::from(
             json!({"object": "list", "data": data}).to_string(),
         ))
+        .expect("response")
+}
+
+/// fake-gateway's settings (`openai.roamgate_settings`): the fields, a PUT
+/// changing the values it names.
+async fn gateway_settings(
+    State(state): State<AppState>,
+    method: Method,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    let sent: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+    let (status, answer) = {
+        let mut shared = state.lock().expect("http fake state");
+        match shared.openai.get_mut("roamgate_settings") {
+            None => (404, Value::Null),
+            Some(settings) if method == Method::PUT => {
+                let refused = sent.as_object().and_then(|sent| {
+                    sent.keys()
+                        .find_map(|key| settings["refuse"].get(key).cloned())
+                });
+                match (refused, sent.as_object()) {
+                    (Some(message), _) => (400, json!({"error": message})),
+                    (None, None) => (400, json!({"error": "not an object"})),
+                    (None, Some(sent)) => {
+                        for field in settings["fields"].as_array_mut().into_iter().flatten() {
+                            if let Some(value) = field["key"].as_str().and_then(|key| sent.get(key))
+                            {
+                                field["value"] = value.clone();
+                            }
+                        }
+                        (200, json!({"fields": settings["fields"]}))
+                    }
+                }
+            }
+            Some(settings) => (200, json!({"fields": settings["fields"]})),
+        }
+    };
+    record(
+        &state,
+        "openai",
+        &method,
+        "/roamgate/settings",
+        &headers,
+        sent,
+        status,
+    );
+    Response::builder()
+        .status(StatusCode::from_u16(status).unwrap_or(StatusCode::NOT_FOUND))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(if answer.is_null() {
+            Body::empty()
+        } else {
+            Body::from(answer.to_string())
+        })
         .expect("response")
 }
 
@@ -723,6 +782,10 @@ impl FakeHttp {
             // A node page's health, for the node setup's checks.
             .route("/healthz", get(|| async { "Ok" }))
             .route("/v1/models", get(openai_models))
+            .route(
+                "/roamgate/settings",
+                get(gateway_settings).put(gateway_settings),
+            )
             .route("/v1/chat/completions", post(openai_chat))
             .route("/v1/messages", post(anthropic_messages))
             .route("/agent", post(agent_rpc))
