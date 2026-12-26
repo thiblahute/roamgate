@@ -907,9 +907,6 @@ pub fn profiles_reply(settings: &Settings, home: &std::path::Path) -> Value {
     if let Some(chain) = profiles.get("chain") {
         reply["chain"] = chain.clone();
     }
-    if let Some(proxy) = profiles.get("proxy") {
-        reply["proxy"] = proxy.clone();
-    }
     // The account each agent's own sign-in follows (roamgate_accounts::own).
     reply["own"] = roamgate_connections::agent_profiles::own_account::own_reply(Some(&raw), home);
     reply
@@ -999,7 +996,7 @@ pub fn profiles_update(params: &Value) -> Result<Value, String> {
             },
         );
     }
-    for key in ["default", "launch", "return_after_reset", "chain", "proxy"] {
+    for key in ["default", "launch", "return_after_reset", "chain"] {
         if let Some(value) = params.get(key) {
             raw.insert(key.into(), value.clone());
         }
@@ -1008,11 +1005,11 @@ pub fn profiles_update(params: &Value) -> Result<Value, String> {
     if params.keys().any(|key| {
         !matches!(
             key.as_str(),
-            "list" | "default" | "launch" | "return_after_reset" | "chain" | "proxy"
+            "list" | "default" | "launch" | "return_after_reset" | "chain"
         )
     }) {
         return Err(
-            "settings.profiles.update takes list, default, launch, return_after_reset, chain and proxy"
+            "settings.profiles.update takes list, default, launch, return_after_reset and chain"
                 .into(),
         );
     }

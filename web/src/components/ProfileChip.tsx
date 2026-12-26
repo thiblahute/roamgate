@@ -10,7 +10,6 @@ import {
 } from "lucide-react";
 import { shortModelName } from "../../../shared/agentModels";
 import { ModelLabel } from "./ModelChip";
-import { ModelStepChip, providerName } from "./ModelStepChip";
 import type { ConnectionClient } from "../api";
 import {
   activeLimit,
@@ -22,7 +21,6 @@ import {
   refreshSessionProfile,
   retrySession,
   queuedSwitchWords,
-  type ModelStepOffer,
   type SessionProfile,
   usageSummary,
   useSessionProfile,
@@ -222,7 +220,6 @@ export function ProfileChip({
         void profile.switchTo({ account: null }, null, false).then(report),
       pin: (pinned) => void profile.pin(pinned).then(report),
       move: (name) => void profile.switchTo(name, null, true).then(report),
-      modelStep: (step) => void profile.modelStep(step).then(report),
       openUsage: openUsageView,
       signIn: (each) =>
         setSigningIn({
@@ -428,9 +425,6 @@ export type ProfileMenuInput = {
     ownSignIn?: () => void;
     pin: (pinned: boolean) => void;
     move: (name: string) => void;
-    /** Runs the chat on a model step (Claude Code stays), or back on its
-     * account's Claude with null. */
-    modelStep?: (step: string | null) => void;
     openUsage: () => void;
     /** Starts an account profile's sign-in. */
     signIn: (profile: OfferedProfile) => void;
@@ -795,23 +789,7 @@ function otherAgentLabel(profile: OfferedProfile): string {
   return `${agent} (${profile.name})`;
 }
 
-/** The model step the session is on, as it can take it now. */
-function onStep(data: SessionProfile): ModelStepOffer | null {
-  const steps = data.model_steps;
-  if (!steps?.on) return null;
-  return (
-    steps.steps.find((each) => each.step === steps.on) ?? {
-      step: steps.on,
-      family: steps.on.slice("model:".length),
-      model: data.model ?? steps.on,
-      provider: "codex",
-    }
-  );
-}
-
-/** Subtitle for the "Running now" header: agent, model, account, and who
- * chose it ("Claude Code · Opus 5.5 on perso", "Claude Code · GPT 6.3
- * astra via Codex"). */
+/** Subtitle for the "Running now" header: agent, account, and who chose it. */
 function headerSubtitle(
   data: SessionProfile,
   current: string,
@@ -820,21 +798,7 @@ function headerSubtitle(
   usage: string,
 ): string {
   let base: string;
-  const claude = (account?.agent ?? currentProfile?.agent) === "claude";
-  const step = onStep(data);
-  if (claude && step) {
-    // A model step: the model first, and who answers it.
-    base = `Claude Code · ${shortModelName(step.model)} via ${providerName(step.provider)}`;
-  } else if (claude) {
-    // The model first, then the account it runs on.
-    const who = account
-      ? account.account
-      : currentProfile?.account
-        ? currentProfile.name
-        : null;
-    const model = data.model ? shortModelName(data.model) : "";
-    base = `Claude Code${model ? ` · ${model}` : ""}${who ? ` on ${who}` : ""}`;
-  } else if (account) {
+  if (account) {
     const agent = agentName(account.agent);
     const repeats =
       !!account.account &&
@@ -883,11 +847,8 @@ function headerSubtitle(
  * - Header ("Running now"): current agent/account, who chose it, and the ONLY
  *   full 5h/7d usage bars in the menu.
  * - "Usage limit" (when stopped on a limit): Retry action without duplicating bars.
- * - "Anthropic accounts" ("Continue this conversation on…" for another
- *   agent): same-agent accounts with compact 5h · 7d percentages,
- *   plain-word states, and the pin toggle below.
- * - "Other models (Claude Code stays)": the chain's model steps
- *   (otherModels).
+ * - "Continue this conversation on…": same-agent accounts with compact 5h · 7d
+ *   percentages, plain-word states, and the pin toggle below.
  * - "Hand it to another agent…": other agents' profiles in chat mode, or a
  *   muted note in terminal mode.
  * - "Start a new session with…": collapsible submenu of every profile, no bars.
@@ -950,9 +911,6 @@ export function profileMenu({
     runningAccountName !== null
       ? each.name === runningAccountName
       : each.name === current;
-  // On a model step, the session's account is not what answers: its row
-  // takes it back to the account's Claude.
-  const step = runningAgent === "claude" ? onStep(data) : null;
   // Place the current account first so the user sees it at the top of the list.
   const sameAgentAccounts = [
     ...rawSameAgentAccounts.filter(isCurrentAccount),
@@ -1052,15 +1010,11 @@ export function profileMenu({
       ? [
           {
             key: "continue-on",
-            label:
-              runningAgent === "claude"
-                ? "Anthropic accounts"
-                : "Continue this conversation on…",
+            label: "Continue this conversation on…",
             description: `Same conversation, another ${agentName(runningAgent)} account.`,
             items: [
               ...sameAgentAccounts.map((each): ActionsMenuItem => {
-                const home = isCurrentAccount(each);
-                const active = home && !step;
+                const active = isCurrentAccount(each);
                 const info = accountRowInfo(
                   each,
                   usageForProfile(board, each),
@@ -1089,15 +1043,10 @@ export function profileMenu({
                         close();
                         actions.signIn(each);
                       }
-                    : home && step
-                      ? () => {
-                          close();
-                          actions.modelStep?.(null);
-                        }
-                      : () => {
-                          close();
-                          actions.move(each.name);
-                        },
+                    : () => {
+                        close();
+                        actions.move(each.name);
+                      },
                 };
               }),
               ...ownSignInItem,
@@ -1114,16 +1063,6 @@ export function profileMenu({
             },
           ]
         : []),
-    ...otherModels({
-      data,
-      runningAgent,
-      step,
-      board,
-      now,
-      switching,
-      close,
-      actions,
-    }),
     ...(launchProfiles.length > 1 && actions.launch
       ? [
           {
@@ -1282,111 +1221,6 @@ export function profileMenu({
     },
     groups,
   };
-}
-
-const OTHER_MODELS = "Other models (Claude Code stays)";
-
-/**
- * "Other models (Claude Code stays)": the chain's model steps a Claude
- * chat can run on, each a model (its name, its provider as a badge), not
- * an account: the usage of the sign-in it bills, and picking one pins the
- * chat to it through the proxy. Without the proxy, or in a terminal, a
- * one-line note instead; nothing when the chain has no model step.
- */
-function otherModels({
-  data,
-  runningAgent,
-  step,
-  board,
-  now,
-  switching,
-  close,
-  actions,
-}: {
-  data: SessionProfile;
-  runningAgent: string;
-  step: ModelStepOffer | null;
-  board: AccountUsageBoard;
-  now: Date;
-  switching: boolean;
-  close: () => void;
-  actions: ProfileMenuInput["actions"];
-}): ActionsMenuGroup[] {
-  const offer = data.model_steps;
-  if (runningAgent !== "claude" || !offer?.chained.length || !actions.modelStep)
-    return [];
-  const note = (description: string): ActionsMenuGroup[] => [
-    {
-      key: "other-models",
-      label: OTHER_MODELS,
-      hideTitle: true,
-      description,
-      className: "profile-menu-terminal-note",
-      items: [],
-    },
-  ];
-  if (!offer.proxy) return note("Other models need the proxy.");
-  if (!offer.conversation)
-    return note("Only chat sessions can run another model.");
-  const bills = offer.bills;
-  const billed = bills
-    ? data.profiles.find((each) => each.name === bills.profile)
-    : undefined;
-  const usage = bills?.usage_key ? board.get(bills.usage_key) : undefined;
-  return [
-    {
-      key: "other-models",
-      label: OTHER_MODELS,
-      description: offer.steps.length
-        ? "Same conversation and agent; another provider's model answers."
-        : "The proxy lists none of the chain's models now.",
-      items: offer.steps.map((each): ActionsMenuItem => {
-        const active = step?.step === each.step;
-        const name = shortModelName(each.model);
-        const info = billed
-          ? accountRowInfo(billed, usage, now, active)
-          : undefined;
-        const use = info
-          ? rowUse(info, active, switching)
-          : { disabled: switching || active };
-        return {
-          key: `model-${each.step}`,
-          leading: (
-            <span
-              className={`profile-menu-dot${active ? " is-current" : ""}`}
-              aria-hidden="true"
-            >
-              {active ? "●" : ""}
-            </span>
-          ),
-          label: `${name} via ${providerName(each.provider)}`,
-          labelNode: <ModelStepChip label={name} provider={each.provider} />,
-          meta:
-            info && (info.state || info.compact) ? (
-              <AccountRowMeta info={info} />
-            ) : undefined,
-          ...use,
-          title: `${each.model}${bills ? `, billed to ${bills.profile}` : ""}${use.title ? `\n${use.title}` : ""}`,
-          extra: use.extra ?? (
-            <span className="profile-menu-item-sub">
-              Claude Code, answered by {name}
-            </span>
-          ),
-          className: active ? "is-current" : undefined,
-          action:
-            info?.signIn && billed
-              ? () => {
-                  close();
-                  actions.signIn(billed);
-                }
-              : () => {
-                  close();
-                  actions.modelStep?.(each.step);
-                },
-        };
-      }),
-    },
-  ];
 }
 
 /** Rough widths (px) of what the profile adds to the pane's toolbar. */

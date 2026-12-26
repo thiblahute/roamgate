@@ -169,7 +169,6 @@ pub const PROFILE_RPC_METHODS: &[&str] = &[
     "agent_profile.launch",
     "agent_profile.retry",
     "agent_profile.pin",
-    "agent_profile.model_step",
     "agent_profile.account.login.start",
     "agent_profile.account.login.complete",
     "agent_profile.account.logout",

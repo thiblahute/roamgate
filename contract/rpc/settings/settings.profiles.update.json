@@ -64,10 +64,6 @@
         "type": "object",
         "description": "the account chain (shared/agentProfiles.ts AccountChain)"
       },
-      "proxy": {
-        "type": "object",
-        "description": "Roamgate's Claude proxy (shared/agentProfiles.ts ProxySettings): enabled, hold_when_full_minutes"
-      },
       "launch": {
         "type": "string",
         "description": "the default launch profile"
@@ -150,10 +146,6 @@
       "chain": {
         "type": "object",
         "description": "the account chain (shared/agentProfiles.ts AccountChain)"
-      },
-      "proxy": {
-        "type": "object",
-        "description": "Roamgate's Claude proxy (shared/agentProfiles.ts ProxySettings): enabled, hold_when_full_minutes"
       },
       "own": {
         "type": "object",

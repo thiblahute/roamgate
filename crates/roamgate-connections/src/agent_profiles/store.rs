@@ -169,26 +169,6 @@ pub fn data_root_for(home: &Path) -> PathBuf {
     })
 }
 
-/// The data root of the user of `home` as the machine's own: a node's
-/// process names its own data root (`ROAMGATE_DATA_ROOT`), but the
-/// machine's accounts and settings, the ones `roamgate node accounts` and
-/// the proxy's pool use, are in the user's.
-pub fn machine_data_root(home: &Path) -> PathBuf {
-    machine_data_root_with(home, &|name| std::env::var(name).ok())
-}
-
-pub fn machine_data_root_with(
-    home: &Path,
-    var: &(dyn Fn(&str) -> Option<String> + Send + Sync),
-) -> PathBuf {
-    roamgate_accounts::data_root_of(home, &|name| {
-        if name == roamgate_base::node::DATA_ROOT_ENV {
-            return None;
-        }
-        var(name)
-    })
-}
-
 /// An account profile's directory: `<data>/accounts/<agent>/<id>`; None
 /// for any other profile.
 pub fn account_dir_of(profile: &Value, home: &Path) -> Option<(AccountAgent, PathBuf)> {
@@ -319,17 +299,6 @@ fn command_with(
         }
         unset.retain(|name| !env.contains_key(name));
         unset.sort_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
-    }
-    // The proxy off or down: the direct path (the pane's own account).
-    if super::proxy::direct()
-        && env
-            .get("ANTHROPIC_BASE_URL")
-            .is_some_and(|url| super::proxy::proxy_port(url).is_some())
-    {
-        env.shift_remove("ANTHROPIC_BASE_URL");
-        if !unset.iter().any(|name| name == "ANTHROPIC_BASE_URL") {
-            unset.push("ANTHROPIC_BASE_URL".into());
-        }
     }
     Ok(AgentCommand {
         profile: profile_name(profile).into(),

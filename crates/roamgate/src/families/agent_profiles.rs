@@ -37,7 +37,6 @@ use tokio::sync::{mpsc, watch};
 use super::limit_resume::scoped_logger;
 
 mod model_step;
-pub mod proxy;
 
 pub const FAMILY: &str = "agent_profiles";
 
@@ -178,12 +177,10 @@ fn running_store(cx: &FamilyContext) -> Running {
             }
         })
     };
-    // Roamgate's Claude proxy, while the launch profile goes through it.
-    let proxy = proxy::spawn(cx.clone(), scoped_logger(cx, "proxy"));
     Running {
         store,
         notifier,
-        tasks: Arc::new(vec![teller, returns, usage, mcp_share, queued, proxy]),
+        tasks: Arc::new(vec![teller, returns, usage, mcp_share, queued]),
         logger,
     }
 }
@@ -550,9 +547,7 @@ async fn move_session(
     let mut fields = LogFields::new();
     fields.insert("pane".into(), json!(session.pane_id));
     fields.insert("session".into(), json!(session.session_id));
-    // Where it was in the chain: its model step when on one (a move off
-    // `model:astra` onto its account read "perso -> perso").
-    fields.insert("from".into(), json!(session.at()));
+    fields.insert("from".into(), json!(session.profile));
     fields.insert("to".into(), json!(movement.to));
     fields.insert("why".into(), json!(why));
     fields.insert("reading".into(), json!(crossing));
@@ -637,8 +632,7 @@ async fn chain_tick(cx: &FamilyContext, store: &Arc<SessionProfiles>, logger: &L
         .and_then(Value::as_str)
         .unwrap_or_default()
         .to_owned();
-    let mut sessions = live_sessions(cx, &settings, store, logger).await;
-    pooled_out(&settings, &mut sessions);
+    let sessions = live_sessions(cx, &settings, store, logger).await;
     let steps = step_members(&chain, Some(&settings), &home, &USAGE);
     let (moved, mut moves) = proactive(
         &chain,
@@ -707,27 +701,6 @@ async fn chain_tick(cx: &FamilyContext, store: &Arc<SessionProfiles>, logger: &L
         .await;
     }
     own_tick(cx, &chain, &members, &settings, &home, returning, logger).await;
-}
-
-/// Claude sessions the proxy's pool serves are not the chain's to move:
-/// the pool picks their account per request.
-fn pooled_out(
-    settings: &Value,
-    sessions: &mut Vec<roamgate_connections::agent_profiles::chain::LiveSession>,
-) {
-    if !roamgate_connections::agent_profiles::proxy::serves_claude(Some(settings)) {
-        return;
-    }
-    sessions.retain(|session| !pooled(settings, &session.profile));
-}
-
-/// Whether a session on `profile` is a Claude one the pool serves.
-fn pooled(settings: &Value, profile: &str) -> bool {
-    use roamgate_connections::agent_profiles::shared::{profile_agent, profile_named};
-    use roamgate_connections::agent_profiles::store::{profiles_list, profiles_of};
-    roamgate_connections::agent_profiles::proxy::serves_claude(Some(settings))
-        && profile_named(&profiles_list(&profiles_of(Some(settings))), Some(profile))
-            .is_none_or(|profile| profile_agent(&profile) == "claude")
 }
 
 /// With `return_after_reset` on: what the chain moved off an account (the
@@ -1080,16 +1053,6 @@ async fn chain_switch(
                 json!({"pane": pane_id, "session": session_id, "account": run.account}).as_object(),
             );
             return json!({"applies": true, "ok": true});
-        }
-        if pooled(
-            &settings,
-            roamgate_connections::agent_profiles::shared::profile_name(&profile),
-        ) {
-            logger.info(
-                "accounts: a usage limit of a session the proxy's pool serves left to the pool",
-                json!({"pane": pane_id, "session": session_id}).as_object(),
-            );
-            return json!({"applies": false});
         }
         let members = members(&chain, &home, &USAGE);
         let steps = step_members(&chain, Some(&settings), &home, &USAGE);
@@ -1991,178 +1954,6 @@ impl AgentProfilesFamily {
     }
 }
 
-/// What the pane's account menu offers beyond accounts
-/// (`agent_profile.get`'s `model_steps`): the chain's model steps the
-/// session can take, Claude Code staying, each answered by another
-/// provider's model through the proxy. `proxy`: the proxy serves Claude
-/// (the steps need it); `conversation`: the session is a chat (a live
-/// model switch); `on`: the step it is on.
-async fn model_steps_view(
-    cx: &FamilyContext,
-    store: &Arc<SessionProfiles>,
-    host: &ReverseHost,
-    pane_id: &str,
-) -> Option<Value> {
-    use roamgate_connections::agent_profiles::chain::chain_settings;
-    use roamgate_connections::agent_profiles::rpc::pane_session_of;
-    use roamgate_connections::agent_profiles::store::profile_for_session;
-    let settings = cx
-        .reverse("profiles.host", json!({"op": "settings"}))
-        .await
-        .ok()?;
-    let chain = chain_settings(Some(&settings))?;
-    let (session_id, conversation) = pane_session_of(host, pane_id).await?;
-    let profile = profile_for_session(Some(&settings), Some(&session_id), Some(store));
-    let proxy =
-        roamgate_connections::agent_profiles::proxy::through_proxy(Some(&settings), &profile);
-    let (on, steps) =
-        model_step::session_steps(cx, &chain, store, &session_id, conversation, &profile).await;
-    // The sign-in Codex's answers bill: the user's own Codex account.
-    let home = std::env::var_os("HOME")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_default();
-    let bills = roamgate_connections::agent_profiles::own_account::own_profile(
-        Some(&settings),
-        &home,
-        roamgate_accounts::AccountAgent::Codex,
-    )
-    .map(|own| {
-        json!({
-            "profile": roamgate_connections::agent_profiles::shared::profile_name(&own),
-            "usage_key": roamgate_connections::agent_profiles::shared::usage_key(&own),
-        })
-    });
-    Some(json!({
-        "bills": bills,
-        "proxy": proxy,
-        "conversation": conversation,
-        "chained": chain.steps,
-        "on": on,
-        "steps": steps
-            .iter()
-            .map(|(step, model)| model_step::step_view(step, model))
-            .collect::<Vec<_>>(),
-    }))
-}
-
-/// `agent_profile.model_step {pane_id, step}`: the menu's pick of a model
-/// step for a chat (Claude Code stays, its model switched live, the
-/// session pinned there), or, with `step` null, back to its account's
-/// Claude model.
-async fn model_step_rpc(
-    cx: &FamilyContext,
-    store: &Arc<SessionProfiles>,
-    host: &ReverseHost,
-    logger: &Logger,
-    connection_id: &str,
-    params: &Value,
-) -> Result<Value, RpcError> {
-    use roamgate_connections::agent_profiles::chain::{SessionMove, chain_settings};
-    use roamgate_connections::agent_profiles::model_step::is_model_step;
-    use roamgate_connections::agent_profiles::rpc::pane_session_of;
-    use roamgate_connections::agent_profiles::store::profile_for_session;
-    let pane_id = params
-        .get("pane_id")
-        .and_then(Value::as_str)
-        .filter(|pane| !pane.is_empty())
-        .ok_or_else(|| RpcError::new("agent_profile.model_step needs a pane_id"))?;
-    let step = params.get("step").and_then(Value::as_str);
-    if step.is_some_and(|step| !is_model_step(step)) {
-        return Err(RpcError::new("step is not a model step (model:<family>)"));
-    }
-    let refused = |reason: &str| Ok(json!({"ok": false, "reason": reason}));
-    let settings = cx
-        .reverse("profiles.host", json!({"op": "settings"}))
-        .await
-        .map_err(|error| RpcError::new(error.message))?;
-    let Some(chain) = chain_settings(Some(&settings)) else {
-        return refused("The account chain has no model steps");
-    };
-    let Some((session_id, conversation)) = pane_session_of(host, pane_id).await else {
-        return refused("No session runs in this pane");
-    };
-    if !conversation {
-        return refused("Only a chat can run another model");
-    }
-    let profile = profile_for_session(Some(&settings), Some(&session_id), Some(store));
-    if step.is_some()
-        && !roamgate_connections::agent_profiles::proxy::through_proxy(Some(&settings), &profile)
-    {
-        return refused("Other models need the proxy");
-    }
-    let session = live_session(
-        cx,
-        Some(&chain),
-        &settings,
-        store,
-        (connection_id, pane_id, &session_id),
-        conversation,
-        &profile,
-    )
-    .await;
-    if step.is_none() && session.step.is_none() {
-        return Ok(json!({"ok": true, "session_id": session_id, "step": null}));
-    }
-    let account = session.profile.clone();
-    let movement = SessionMove {
-        to: step.map_or_else(|| account.clone(), str::to_owned),
-        to_agent: "claude".into(),
-        cross_agent: false,
-        crossing: None,
-        returning: None,
-        session,
-    };
-    let why = if step.is_some() {
-        "picked in the account menu"
-    } else {
-        "back to Claude from the account menu"
-    };
-    match move_session(cx, store, logger, &movement, why).await {
-        Ok(()) => {
-            if step.is_some() {
-                store.set_pinned(&session_id, &account, true);
-            }
-            Ok(json!({"ok": true, "session_id": session_id, "step": step}))
-        }
-        Err(reason) => refused(&reason),
-    }
-}
-
-/// Off its model step first when the user picks an account for a session
-/// on one: its Claude model given back, then the account switch.
-async fn leave_step_for_switch(
-    cx: &FamilyContext,
-    store: &Arc<SessionProfiles>,
-    host: &ReverseHost,
-    logger: &Logger,
-    connection_id: &str,
-    params: &Map<String, Value>,
-) {
-    let Some(pane_id) = params.get("pane_id").and_then(Value::as_str) else {
-        return;
-    };
-    if params.get("cancel") == Some(&Value::Bool(true)) {
-        return;
-    }
-    let Some((session_id, true)) =
-        roamgate_connections::agent_profiles::rpc::pane_session_of(host, pane_id).await
-    else {
-        return;
-    };
-    if model_step::stepped_at(&session_id).is_none() {
-        return;
-    }
-    let _ = model_step_rpc(
-        cx,
-        store,
-        host,
-        logger,
-        connection_id,
-        &json!({"pane_id": pane_id, "step": null}),
-    )
-    .await;
-}
-
 fn not_owner() -> RpcError {
     RpcError::with_code("the agent_profiles family is not served here", "not_owner")
 }
@@ -2229,41 +2020,9 @@ impl CoreFamily for AgentProfilesFamily {
             let params = call.params.as_object().unwrap_or(&empty);
             let host =
                 ReverseHost::new(&cx, call.ctx.connection_id.clone(), running.logger.clone());
-            let connection_id = call.ctx.connection_id.clone().unwrap_or_default();
-            if call.method == "agent_profile.model_step" {
-                let reply = model_step_rpc(
-                    &cx,
-                    &running.store,
-                    &host,
-                    &running.logger,
-                    &connection_id,
-                    &call.params,
-                )
-                .await;
-                running.notifier.flush().await;
-                return reply;
-            }
-            if call.method == "agent_profile.switch" {
-                leave_step_for_switch(
-                    &cx,
-                    &running.store,
-                    &host,
-                    &running.logger,
-                    &connection_id,
-                    params,
-                )
-                .await;
-            }
             let mut context = rpc_context(&cx, running.store.clone());
             context.connection_id = call.ctx.connection_id.clone();
-            let mut result = handle_profile_rpc(&call.method, params, &host, &context).await;
-            if call.method == "agent_profile.get"
-                && let Ok(Value::Object(reply)) = &mut result
-                && let Some(pane_id) = params.get("pane_id").and_then(Value::as_str)
-                && let Some(view) = model_steps_view(&cx, &running.store, &host, pane_id).await
-            {
-                reply.insert("model_steps".into(), view);
-            }
+            let result = handle_profile_rpc(&call.method, params, &host, &context).await;
             // The front's store hears each write before the answer goes out.
             running.notifier.flush().await;
             // As Bun's `<method>-error` reply: the message alone.

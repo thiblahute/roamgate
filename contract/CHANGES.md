@@ -6,6 +6,26 @@ version with the inventory digest the check computes (`inventory: <sha256>`,
 also in `contract.json`), what changed, and the family it concerns, so the
 Rust owner of that family can take it over.
 
+## 1.175
+
+inventory: ff4651463f5a3b43f25ba065c771e8e1fd16f5cf4b30f4ea97540dac819d04e3
+
+- The Claude proxy leaves Roamgate; the account chain is upstream's
+  again. Gone: the `roamgate proxy` command (its help golden and
+  completions), the proxy supervisor of the agent_profiles family and of
+  a node, `ROAMGATE_PROXY_HANDOVER`, the exec entries of the proxy's
+  start and stop, `profiles.proxy` (ProxySettings) in
+  `settings.profiles.get` / `.update` and its Settings section, and the
+  `proxy-pool-pin` scenario. The account chain no longer spreads its
+  moves over the accounts with room, moves a session on at each new
+  limit, or waits for a reset to go back (vectors `account-chain.json`
+  and the `account-chain-stale-skip` scenario as upstream's); a limit no
+  longer asks a session to resume the background agents it stopped (the
+  `stopped-agents-note` scenario; `limit-resume.json` drops
+  `tasks_noted`). `agent_profile.model_step` and the account menu's model
+  steps go too, back with the endpoint-health version in a later entry.
+  Families: agent_profiles, limit_resume, settings, cli.
+
 ## 1.174
 
 inventory: d675a90b709e3106353bcd9d13e434e4af3f7c770ca445ec38dfa2a696cd00eb
