@@ -534,6 +534,18 @@ fn control(character: char) -> bool {
     matches!(character, '\u{0}'..='\u{1f}' | '\u{7f}')
 }
 
+/// A profile's `health` URL: `http://` or `https://`, one word of at most
+/// 2048 characters.
+fn health_url_valid(url: &str) -> bool {
+    let url = js_trim(url);
+    (url.starts_with("http://") || url.starts_with("https://"))
+        && utf16_len(url) > "https://".len()
+        && utf16_len(url) <= 2048
+        && !url
+            .chars()
+            .any(|character| control(character) || character.is_whitespace())
+}
+
 /// `/^[^\x00-\x1f\x7f]{1,40}$/`, counted in UTF-16 units as JS does.
 fn profile_name_valid(name: &str) -> bool {
     let units = utf16_len(name);
@@ -652,6 +664,16 @@ pub fn profile_error(raw: &Value) -> Option<String> {
             ));
         }
     }
+    if raw.contains_key("health") && raw.get("agent").and_then(Value::as_str) != Some("claude") {
+        return Some(format!(
+            "{name}: only a Claude profile checks its endpoint's health"
+        ));
+    }
+    if let Some(health) = raw.get("health")
+        && !health.as_str().is_some_and(health_url_valid)
+    {
+        return Some(format!("{name}: health must be an http:// or https:// URL"));
+    }
     if raw.contains_key("account") && raw.get("agent").and_then(Value::as_str) == Some("maki") {
         return Some(format!(
             "{name}: maki has no accounts (it runs on its providers' keys)"
@@ -717,6 +739,9 @@ pub fn normalize_profile(raw: &Value) -> Option<Value> {
     }
     if let Some(model) = raw.get("model").and_then(Value::as_str) {
         out.insert("model".into(), js_trim(model).into());
+    }
+    if let Some(health) = raw.get("health").and_then(Value::as_str) {
+        out.insert("health".into(), js_trim(health).into());
     }
     Some(Value::Object(out))
 }

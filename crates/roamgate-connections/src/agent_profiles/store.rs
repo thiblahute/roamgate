@@ -287,6 +287,17 @@ fn command_with(
             env.insert(name.clone(), value);
         }
     }
+    // Its endpoint's health check fails: the direct path, on the
+    // account's own sign-in (super::endpoint).
+    if env
+        .get("ANTHROPIC_BASE_URL")
+        .is_some_and(|url| super::endpoint::is_down(url))
+    {
+        env.shift_remove("ANTHROPIC_BASE_URL");
+        if !unset.iter().any(|name| name == "ANTHROPIC_BASE_URL") {
+            unset.push("ANTHROPIC_BASE_URL".into());
+        }
+    }
     if let Some(account) = account {
         // The account's directory wins over the profile's own variables.
         for (name, value) in account.set {

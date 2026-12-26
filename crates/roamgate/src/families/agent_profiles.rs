@@ -36,6 +36,7 @@ use tokio::sync::{mpsc, watch};
 
 use super::limit_resume::scoped_logger;
 
+mod endpoint_health;
 mod model_step;
 
 pub const FAMILY: &str = "agent_profiles";
@@ -177,10 +178,11 @@ fn running_store(cx: &FamilyContext) -> Running {
             }
         })
     };
+    let endpoints = endpoint_health::spawn(cx.clone(), scoped_logger(cx, "profiles.endpoints"));
     Running {
         store,
         notifier,
-        tasks: Arc::new(vec![teller, returns, usage, mcp_share, queued]),
+        tasks: Arc::new(vec![teller, returns, usage, mcp_share, queued, endpoints]),
         logger,
     }
 }

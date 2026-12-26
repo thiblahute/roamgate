@@ -6,6 +6,20 @@ version with the inventory digest the check computes (`inventory: <sha256>`,
 also in `contract.json`), what changed, and the family it concerns, so the
 Rust owner of that family can take it over.
 
+## 1.176
+
+inventory: ff4651463f5a3b43f25ba065c771e8e1fd16f5cf4b30f4ea97540dac819d04e3
+
+- A Claude profile may name its endpoint's health check, `health` (an
+  `http://` or `https://` URL; `settings.profiles.get` and `.update` carry
+  it in the profile's view). Roamgate fetches it every 10 s; after two
+  failed checks in a row its endpoint (the profile's
+  `ANTHROPIC_BASE_URL`) is down: new panes of a profile with that endpoint
+  start without it (the variable unset), on the account's own sign-in, and
+  one answer brings it back. The vectors
+  (`contract/vectors/agent-profiles.json`) cover its validation. Family:
+  agent_profiles.
+
 ## 1.175
 
 inventory: ff4651463f5a3b43f25ba065c771e8e1fd16f5cf4b30f4ea97540dac819d04e3

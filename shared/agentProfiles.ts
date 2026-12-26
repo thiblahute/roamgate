@@ -45,6 +45,12 @@ export type AgentProfile = {
    * providers' keys, so a maki launch profile is the model it starts on.
    */
   model?: string;
+  /**
+   * A Claude profile's endpoint health check (`http://` or `https://`):
+   * while it does not answer, the profile's panes start without its
+   * `ANTHROPIC_BASE_URL`, on the account's own path.
+   */
+  health?: string;
 };
 
 export type ProfilesSettings = {
@@ -190,6 +196,10 @@ export function profileError(raw: unknown): string | null {
     if (raw.agent !== "maki")
       return `${name}: only a maki profile names its model (Claude's go in its model slots)`;
   }
+  if (raw.health !== undefined && raw.agent !== "claude")
+    return `${name}: only a Claude profile checks its endpoint's health`;
+  if (raw.health !== undefined && !healthUrlValid(raw.health))
+    return `${name}: health must be an http:// or https:// URL`;
   if (raw.account !== undefined && raw.agent === "maki")
     return `${name}: maki has no accounts (it runs on its providers' keys)`;
   if (raw.account !== undefined) {
@@ -202,6 +212,19 @@ export function profileError(raw: unknown): string | null {
       return `${name}: account must be {"id": "<1 to 40 lower-case letters, digits, - or _>"}`;
   }
   return null;
+}
+
+/** A profile's `health` URL: `http://` or `https://`, one word of at
+ * most 2048 characters. */
+function healthUrlValid(raw: unknown): boolean {
+  if (typeof raw !== "string") return false;
+  const url = raw.trim();
+  return (
+    /^https?:\/\//.test(url) &&
+    url.length > "https://".length &&
+    url.length <= 2048 &&
+    !/[\x00-\x1f\x7f\s]/.test(url)
+  );
 }
 
 /** A valid profile, normalized, or null. */
@@ -233,6 +256,9 @@ export function normalizeProfile(raw: unknown): AgentProfile | null {
       ? { account: { id: value.account.id as string } }
       : {}),
     ...(typeof value.model === "string" ? { model: value.model.trim() } : {}),
+    ...(typeof value.health === "string"
+      ? { health: value.health.trim() }
+      : {}),
   };
 }
 
@@ -617,6 +643,8 @@ export type ProfileView = {
   account?: ProfileAccountView;
   /** maki's `provider/model`. */
   model?: string;
+  /** A Claude profile's endpoint health check (AgentProfile.health). */
+  health?: string;
 };
 
 /** Whether an account's sign-in is there, as far as the server can tell. */
@@ -651,6 +679,7 @@ export function profileView(
     unset: profile.unset ?? [],
     ...(profile.account ? { account: { id: profile.account.id } } : {}),
     ...(profile.model ? { model: profile.model } : {}),
+    ...(profile.health ? { health: profile.health } : {}),
   };
 }
 

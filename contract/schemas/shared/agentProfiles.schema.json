@@ -100,6 +100,10 @@
         "model": {
           "type": "string",
           "description": "maki's model, `provider/model` (its `--model`): maki runs on its providers' keys, so a maki launch profile is the model it starts on."
+        },
+        "health": {
+          "type": "string",
+          "description": "A Claude profile's endpoint health check (`http://` or `https://`): while it does not answer, the profile's panes start without its `ANTHROPIC_BASE_URL`, on the account's own path."
         }
       },
       "required": ["name", "agent"],
@@ -253,6 +257,10 @@
         "model": {
           "type": "string",
           "description": "maki's `provider/model`."
+        },
+        "health": {
+          "type": "string",
+          "description": "A Claude profile's endpoint health check (AgentProfile.health)."
         }
       },
       "required": ["name", "agent", "builtin", "env", "unset"],

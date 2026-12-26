@@ -1051,6 +1051,13 @@ or under `profiles` in `settings.json`:
   Bearer` and `x-api-key`, kept an hour, embedding models left out) as
   choices for the model slots, and warn about a configured model the server
   no longer offers. The built-in Claude offers its aliases.
+- `health` (a Claude profile with `ANTHROPIC_BASE_URL`): a URL Roamgate
+  fetches every 10 seconds (a local gateway's `/healthz`, say). After two
+  failed checks in a row the endpoint is down: new panes of a profile with
+  that `ANTHROPIC_BASE_URL` start without it, on the account's own
+  sign-in (the direct path), and model steps that need the endpoint are
+  not offered; one answer brings it back. The settings keep it as the
+  file says it.
 - A usage limit is read from the end of the session's transcript: the
   newest assistant record, when it is Claude Code's limit message (or an
   API 429), and only until its reset time (Claude Code's `resetsAt` when
