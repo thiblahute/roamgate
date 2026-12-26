@@ -1058,6 +1058,12 @@ or under `profiles` in `settings.json`:
   sign-in (the direct path), and model steps that need the endpoint are
   not offered; one answer brings it back. The settings keep it as the
   file says it.
+- `handles_limits: true` (a Claude profile): its endpoint handles usage
+  limits itself (a gateway that picks the account or upstream per
+  request). While it answers, the account chain leaves the sessions
+  launched through this profile on their account: it neither moves them
+  past a line nor at a usage limit, and a limit of theirs is paused and
+  resumed as without a chain.
 - A usage limit is read from the end of the session's transcript: the
   newest assistant record, when it is Claude Code's limit message (or an
   API 429), and only until its reset time (Claude Code's `resetsAt` when

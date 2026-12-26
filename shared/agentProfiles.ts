@@ -51,6 +51,12 @@ export type AgentProfile = {
    * `ANTHROPIC_BASE_URL`, on the account's own path.
    */
   health?: string;
+  /**
+   * The profile's endpoint handles usage limits itself (it chooses the
+   * account per request): while it answers, the account chain leaves the
+   * sessions this launch profile starts on their account.
+   */
+  handles_limits?: true;
 };
 
 export type ProfilesSettings = {
@@ -196,10 +202,18 @@ export function profileError(raw: unknown): string | null {
     if (raw.agent !== "maki")
       return `${name}: only a maki profile names its model (Claude's go in its model slots)`;
   }
-  if (raw.health !== undefined && raw.agent !== "claude")
-    return `${name}: only a Claude profile checks its endpoint's health`;
+  if (
+    (raw.health !== undefined || raw.handles_limits !== undefined) &&
+    raw.agent !== "claude"
+  )
+    return `${name}: only a Claude profile checks its endpoint's health or leaves its limits to it`;
   if (raw.health !== undefined && !healthUrlValid(raw.health))
     return `${name}: health must be an http:// or https:// URL`;
+  if (
+    raw.handles_limits !== undefined &&
+    typeof raw.handles_limits !== "boolean"
+  )
+    return `${name}: handles_limits must be true or false`;
   if (raw.account !== undefined && raw.agent === "maki")
     return `${name}: maki has no accounts (it runs on its providers' keys)`;
   if (raw.account !== undefined) {
@@ -259,6 +273,7 @@ export function normalizeProfile(raw: unknown): AgentProfile | null {
     ...(typeof value.health === "string"
       ? { health: value.health.trim() }
       : {}),
+    ...(value.handles_limits === true ? { handles_limits: true as const } : {}),
   };
 }
 
@@ -645,6 +660,8 @@ export type ProfileView = {
   model?: string;
   /** A Claude profile's endpoint health check (AgentProfile.health). */
   health?: string;
+  /** Its endpoint handles usage limits (AgentProfile.handles_limits). */
+  handles_limits?: true;
 };
 
 /** Whether an account's sign-in is there, as far as the server can tell. */
@@ -680,6 +697,7 @@ export function profileView(
     ...(profile.account ? { account: { id: profile.account.id } } : {}),
     ...(profile.model ? { model: profile.model } : {}),
     ...(profile.health ? { health: profile.health } : {}),
+    ...(profile.handles_limits ? { handles_limits: true as const } : {}),
   };
 }
 

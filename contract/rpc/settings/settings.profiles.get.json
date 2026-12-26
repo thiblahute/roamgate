@@ -52,6 +52,10 @@
               "type": "string",
               "description": "a Claude profile's endpoint health check (http:// or https://): while it fails, the profile's new panes start without its ANTHROPIC_BASE_URL"
             },
+            "handles_limits": {
+              "type": "boolean",
+              "description": "the profile's endpoint handles usage limits itself: while it answers, the account chain leaves the sessions it starts on their account"
+            },
             "env": {
               "type": "array"
             },

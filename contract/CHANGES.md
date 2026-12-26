@@ -6,6 +6,20 @@ version with the inventory digest the check computes (`inventory: <sha256>`,
 also in `contract.json`), what changed, and the family it concerns, so the
 Rust owner of that family can take it over.
 
+## 1.177
+
+inventory: ff4651463f5a3b43f25ba065c771e8e1fd16f5cf4b30f4ea97540dac819d04e3
+
+- A Claude profile may say its endpoint handles usage limits itself,
+  `handles_limits: true` (it picks the account per request;
+  `settings.profiles.get` and `.update` carry it in the profile's view).
+  While that endpoint answers (no failing `health` check), the account
+  chain leaves the sessions launched through the profile (their launch
+  choice, else the default launch profile) on their account: no move past
+  a line, no return, and a usage limit of theirs gets `applies: false`
+  from the chain (limit_resume's pause and fallback agent as without a
+  chain). Family: agent_profiles.
+
 ## 1.176
 
 inventory: ff4651463f5a3b43f25ba065c771e8e1fd16f5cf4b30f4ea97540dac819d04e3

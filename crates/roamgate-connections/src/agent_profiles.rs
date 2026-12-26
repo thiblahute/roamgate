@@ -10,7 +10,7 @@
 //! | [`shared`] | the profiles offered, a profile's program and unset variables, the usage limits and models of a transcript (shared/agentProfiles.ts) |
 //! | [`store`] | commands of profiles, secret files, the session choices, the launch registry (profiles/profiles.ts) |
 //! | [`discovery`] | the models a profile's server lists (profiles/models.ts) |
-//! | [`endpoint`] | a profile's endpoint as its health check last said: the direct path while it fails |
+//! | [`endpoint`] | a profile's endpoint as its health check last said: the direct path while it fails, and the sessions the chain leaves to an endpoint that handles limits |
 //! | [`account_usage`] | which sessions ran on each account, and the tokens they spent there |
 //! | [`chain`] | the account chain over the settings: its members, and the account a session of another agent starts on |
 //! | [`clauth_import`] | importing clauth's profiles as account profiles |

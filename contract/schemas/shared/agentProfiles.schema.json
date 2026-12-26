@@ -104,6 +104,11 @@
         "health": {
           "type": "string",
           "description": "A Claude profile's endpoint health check (`http://` or `https://`): while it does not answer, the profile's panes start without its `ANTHROPIC_BASE_URL`, on the account's own path."
+        },
+        "handles_limits": {
+          "type": "boolean",
+          "const": true,
+          "description": "The profile's endpoint handles usage limits itself (it chooses the account per request): while it answers, the account chain leaves the sessions this launch profile starts on their account."
         }
       },
       "required": ["name", "agent"],
@@ -261,6 +266,11 @@
         "health": {
           "type": "string",
           "description": "A Claude profile's endpoint health check (AgentProfile.health)."
+        },
+        "handles_limits": {
+          "type": "boolean",
+          "const": true,
+          "description": "Its endpoint handles usage limits (AgentProfile.handles_limits)."
         }
       },
       "required": ["name", "agent", "builtin", "env", "unset"],
