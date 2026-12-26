@@ -6,6 +6,28 @@ version with the inventory digest the check computes (`inventory: <sha256>`,
 also in `contract.json`), what changed, and the family it concerns, so the
 Rust owner of that family can take it over.
 
+## 1.179
+
+inventory: 01b21793d144dcafd027a2e8de5611bd48ca1244b14405ebd4bfc2f8e4dc7f3f
+
+A Claude profile's endpoint may offer settings, drawn under the profile in
+Settings and changed through it.
+
+- New methods `settings.profiles.endpoint_settings.get {name}` and
+  `settings.profiles.endpoint_settings.update {name, values}`: the home
+  asks the profile's endpoint (`ANTHROPIC_BASE_URL`) `GET
+  <base>/roamgate/settings` (3 s, at most 64 KiB) for
+  `{fields: [{key, label, type: bool|number|choice, value, min?, max?,
+  unit?, choices?, help?}]}`, held to the limits of
+  `contract/vectors/endpoint-settings.json` (at most 32 fields, a field
+  of an unknown type left out, one wrong field refuses the answer). The
+  reply is `state` (`ok` with `fields`; `none`: no endpoint, no such
+  route; `unreachable`: it answered before and does not now). A change is
+  checked against the fields (known keys, their type, range and choices),
+  sent as `PUT <base>/roamgate/settings {key: value}`, and the reply is the
+  fields the endpoint answers, with `error` when it refused. Family:
+  settings.
+
 ## 1.178
 
 inventory: ab33f40d44098ebb720e7db1e627f776a0d08871778d8b934616c6183b19b9e4

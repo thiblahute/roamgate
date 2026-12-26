@@ -1,0 +1,251 @@
+{
+  "description": "Not in the call format: the settings a Claude profile's endpoint offers under it in Settings (GET <ANTHROPIC_BASE_URL>/roamgate/settings), as roamgate_connections::agent_profiles::endpoint_settings holds them. schemas: an endpoint's answer and the fields Roamgate draws (`{fields}`) or why it draws none (`{error}`); a field of a type Roamgate does not know is left out, a wrong field of a known type refuses the whole answer. changes: a schema, the values the browser asks to set (settings.profiles.endpoint_settings.update) and the values sent to the endpoint (`{values}`) or the refusal (`{error}`). Replayed by the tests of crates/roamgate-connections/src/agent_profiles/endpoint_settings.rs.",
+  "schemas": [
+    {
+      "name": "a switch, a number in minutes and a choice",
+      "answer": {
+        "fields": [
+          {
+            "key": "cache.enabled",
+            "label": "Cache answers",
+            "type": "bool",
+            "value": true,
+            "help": "Off: every request is sent upstream."
+          },
+          {
+            "key": "retry.wait_minutes",
+            "label": "Wait before a retry",
+            "type": "number",
+            "value": 30,
+            "min": 0,
+            "max": 600,
+            "unit": "min"
+          },
+          {
+            "key": "log.level",
+            "label": "Log level",
+            "type": "choice",
+            "value": "info",
+            "choices": ["info", { "value": "debug", "label": "Debug" }]
+          }
+        ],
+        "version": 3
+      },
+      "result": {
+        "fields": [
+          {
+            "key": "cache.enabled",
+            "label": "Cache answers",
+            "type": "bool",
+            "value": true,
+            "help": "Off: every request is sent upstream."
+          },
+          {
+            "key": "retry.wait_minutes",
+            "label": "Wait before a retry",
+            "type": "number",
+            "value": 30,
+            "min": 0,
+            "max": 600,
+            "unit": "min"
+          },
+          {
+            "key": "log.level",
+            "label": "Log level",
+            "type": "choice",
+            "value": "info",
+            "choices": [
+              { "value": "info", "label": "info" },
+              { "value": "debug", "label": "Debug" }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "a field of an unknown type is left out",
+      "answer": {
+        "fields": [
+          { "key": "a", "label": "A", "type": "color", "value": "#fff" },
+          { "key": "b", "label": "B", "type": "bool", "value": false }
+        ]
+      },
+      "result": {
+        "fields": [{ "key": "b", "label": "B", "type": "bool", "value": false }]
+      }
+    },
+    {
+      "name": "no fields at all is nothing to draw",
+      "answer": { "fields": [] },
+      "result": { "fields": [] }
+    },
+    {
+      "name": "an answer without a fields list is refused",
+      "answer": { "settings": [] },
+      "result": { "error": "the answer has no fields list" }
+    },
+    {
+      "name": "a value of the wrong type refuses the answer",
+      "answer": {
+        "fields": [{ "key": "b", "label": "B", "type": "bool", "value": "yes" }]
+      },
+      "result": { "error": "b: value is not a boolean" }
+    },
+    {
+      "name": "a key that is not a plain name is refused",
+      "answer": {
+        "fields": [
+          { "key": "a b", "label": "A", "type": "bool", "value": true }
+        ]
+      },
+      "result": {
+        "error": "a field's key is missing or not [A-Za-z0-9_.-]{1,64}"
+      }
+    },
+    {
+      "name": "a key offered twice is refused",
+      "answer": {
+        "fields": [
+          { "key": "a", "label": "A", "type": "bool", "value": true },
+          { "key": "a", "label": "A again", "type": "bool", "value": false }
+        ]
+      },
+      "result": { "error": "the key a is offered twice" }
+    },
+    {
+      "name": "a field without a label is refused",
+      "answer": {
+        "fields": [{ "key": "a", "label": " ", "type": "bool", "value": true }]
+      },
+      "result": { "error": "a: label is missing" }
+    },
+    {
+      "name": "a range upside down is refused",
+      "answer": {
+        "fields": [
+          {
+            "key": "n",
+            "label": "N",
+            "type": "number",
+            "value": 1,
+            "min": 5,
+            "max": 2
+          }
+        ]
+      },
+      "result": { "error": "n: min is above max" }
+    },
+    {
+      "name": "a choice's value must be one of its choices",
+      "answer": {
+        "fields": [
+          {
+            "key": "c",
+            "label": "C",
+            "type": "choice",
+            "value": "z",
+            "choices": ["x", "y"]
+          }
+        ]
+      },
+      "result": { "error": "c: value is not one of its choices" }
+    },
+    {
+      "name": "a label longer than 120 characters is refused",
+      "answer": {
+        "fields": [
+          {
+            "key": "a",
+            "label": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "type": "bool",
+            "value": true
+          }
+        ]
+      },
+      "result": { "error": "a: label is longer than 120 characters" }
+    }
+  ],
+  "changes": [
+    {
+      "name": "a switch and a number within range are sent",
+      "schema": {
+        "fields": [
+          { "key": "on", "label": "On", "type": "bool", "value": true },
+          {
+            "key": "hold",
+            "label": "Hold",
+            "type": "number",
+            "value": 30,
+            "min": 0,
+            "max": 600
+          }
+        ]
+      },
+      "values": { "on": false, "hold": 45 },
+      "result": { "values": { "hold": 45, "on": false } }
+    },
+    {
+      "name": "a number out of range is refused",
+      "schema": {
+        "fields": [
+          {
+            "key": "hold",
+            "label": "Hold",
+            "type": "number",
+            "value": 30,
+            "min": 0,
+            "max": 600
+          }
+        ]
+      },
+      "values": { "hold": 601 },
+      "result": { "error": "Hold must be a number from 0 to 600" }
+    },
+    {
+      "name": "a key the endpoint does not offer is refused",
+      "schema": {
+        "fields": [
+          { "key": "on", "label": "On", "type": "bool", "value": true }
+        ]
+      },
+      "values": { "off": true },
+      "result": { "error": "The endpoint offers no setting off" }
+    },
+    {
+      "name": "a switch set to something else than on or off is refused",
+      "schema": {
+        "fields": [
+          { "key": "on", "label": "On", "type": "bool", "value": true }
+        ]
+      },
+      "values": { "on": 1 },
+      "result": { "error": "On must be on or off" }
+    },
+    {
+      "name": "a choice outside its choices is refused",
+      "schema": {
+        "fields": [
+          {
+            "key": "c",
+            "label": "C",
+            "type": "choice",
+            "value": "x",
+            "choices": ["x", "y"]
+          }
+        ]
+      },
+      "values": { "c": "z" },
+      "result": { "error": "C must be one of its choices" }
+    },
+    {
+      "name": "no values at all is refused",
+      "schema": {
+        "fields": [
+          { "key": "on", "label": "On", "type": "bool", "value": true }
+        ]
+      },
+      "values": {},
+      "result": { "error": "values must name at least one field" }
+    }
+  ]
+}

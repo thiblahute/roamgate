@@ -1064,6 +1064,20 @@ or under `profiles` in `settings.json`:
   launched through this profile on their account: it neither moves them
   past a line nor at a usage limit, and a limit of theirs is paused and
   resumed as without a chain.
+- The endpoint of a Claude profile with `ANTHROPIC_BASE_URL` may offer
+  settings of its own, drawn under the profile in Settings: Roamgate's
+  server (the home, never the browser) asks `GET <base>/roamgate/settings`
+  (3 seconds, at most 64 KiB), which answers
+  `{"fields": [{"key", "label", "type", "value", "min", "max", "unit",
+  "choices", "help"}]}`: `type` is `bool` (a switch), `number` (with an
+  optional range and unit) or `choice` (`choices`: strings or
+  `{"value", "label"}`); at most 32 fields, keys of `A-Za-z0-9_.-`, a
+  field of another type left out, and one wrong field refuses the whole
+  answer. A change is checked against those fields and sent as
+  `PUT <base>/roamgate/settings` with `{"<key>": <value>}`; the endpoint
+  answers the fields again, or a 4xx with `{"error": "..."}` that
+  Settings shows. An endpoint without the route (404) draws nothing; one
+  that answered before and is silent now shows a one-line note.
 - A usage limit is read from the end of the session's transcript: the
   newest assistant record, when it is Claude Code's limit message (or an
   API 429), and only until its reset time (Claude Code's `resetsAt` when

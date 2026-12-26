@@ -1,0 +1,48 @@
+.endpoint-settings {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 6px;
+  padding-left: 22px;
+}
+
+.endpoint-settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+
+.endpoint-settings-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 200px;
+}
+
+.endpoint-settings-copy strong {
+  font-weight: 500;
+}
+
+.endpoint-settings-copy small,
+.endpoint-settings-quiet,
+.endpoint-settings-number small {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.endpoint-settings-number {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.endpoint-settings-number input {
+  width: 6em;
+}
+
+.endpoint-settings-error {
+  color: var(--danger-text);
+  font-size: 12px;
+}

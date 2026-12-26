@@ -19,15 +19,10 @@ const HEALTH_TIMEOUT: Duration = Duration::from_secs(3);
 /// Failed checks in a row before an endpoint is down.
 pub const DOWN_AFTER: u32 = 2;
 
-/// The client of the checks: a new connection each time, so an endpoint
-/// replaced on its port (a new process taking it over) is seen at once,
-/// not through a kept-alive connection to the old one.
+/// The client of the checks (the endpoints' own, a new connection each
+/// time).
 pub fn health_client() -> Option<reqwest::Client> {
-    reqwest::Client::builder()
-        .timeout(HEALTH_TIMEOUT)
-        .pool_max_idle_per_host(0)
-        .build()
-        .ok()
+    roamgate_connections::agent_profiles::endpoint::client(HEALTH_TIMEOUT)
 }
 
 async fn answers(client: &reqwest::Client, url: &str) -> bool {

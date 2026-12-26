@@ -45,6 +45,18 @@ pub fn keep_only(endpoints: &[String]) {
     down_set().retain(|endpoint| endpoints.iter().any(|kept| kept.trim() == endpoint));
 }
 
+/// The client of the requests to the profiles' endpoints (their health
+/// checks, their settings): a new connection each time, so an endpoint
+/// replaced on its port (a new process taking it over) is seen at once,
+/// not through a kept-alive connection to the old one.
+pub fn client(timeout: std::time::Duration) -> Option<reqwest::Client> {
+    reqwest::Client::builder()
+        .timeout(timeout)
+        .pool_max_idle_per_host(0)
+        .build()
+        .ok()
+}
+
 /// A profile's health URL (`health`), when it names one.
 pub fn health_of(profile: &Value) -> Option<&str> {
     profile
