@@ -141,7 +141,7 @@ describe("session profiles", () => {
     ]);
   });
 
-  test("settings send back a profile's endpoint health check", () => {
+  test("settings send back a profile's endpoint health check and limits", () => {
     expect(
       profilesUpdate({
         profiles: [
@@ -154,6 +154,7 @@ describe("session profiles", () => {
             ],
             unset: [],
             health: "http://127.0.0.1:18765/healthz",
+            handles_limits: true,
           },
         ],
         default: "Claude",
@@ -165,6 +166,7 @@ describe("session profiles", () => {
         name: "Gateway",
         agent: "claude",
         health: "http://127.0.0.1:18765/healthz",
+        handles_limits: true,
         env: [{ name: "ANTHROPIC_BASE_URL", value: "http://127.0.0.1:18765" }],
         unset: [],
       },

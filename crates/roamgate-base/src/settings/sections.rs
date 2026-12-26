@@ -664,15 +664,23 @@ pub fn profile_error(raw: &Value) -> Option<String> {
             ));
         }
     }
-    if raw.contains_key("health") && raw.get("agent").and_then(Value::as_str) != Some("claude") {
+    if (raw.contains_key("health") || raw.contains_key("handles_limits"))
+        && raw.get("agent").and_then(Value::as_str) != Some("claude")
+    {
         return Some(format!(
-            "{name}: only a Claude profile checks its endpoint's health"
+            "{name}: only a Claude profile checks its endpoint's health or leaves its limits to it"
         ));
     }
     if let Some(health) = raw.get("health")
         && !health.as_str().is_some_and(health_url_valid)
     {
         return Some(format!("{name}: health must be an http:// or https:// URL"));
+    }
+    if raw
+        .get("handles_limits")
+        .is_some_and(|value| !value.is_boolean())
+    {
+        return Some(format!("{name}: handles_limits must be true or false"));
     }
     if raw.contains_key("account") && raw.get("agent").and_then(Value::as_str) == Some("maki") {
         return Some(format!(
@@ -742,6 +750,9 @@ pub fn normalize_profile(raw: &Value) -> Option<Value> {
     }
     if let Some(health) = raw.get("health").and_then(Value::as_str) {
         out.insert("health".into(), js_trim(health).into());
+    }
+    if raw.get("handles_limits") == Some(&Value::Bool(true)) {
+        out.insert("handles_limits".into(), Value::Bool(true));
     }
     Some(Value::Object(out))
 }

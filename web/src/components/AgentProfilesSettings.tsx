@@ -55,6 +55,8 @@ export type ProfileRow = {
   model?: string;
   /** A Claude profile's endpoint health check. */
   health?: string;
+  /** Its endpoint handles usage limits itself. */
+  handles_limits?: true;
 };
 type ProfilesState = {
   profiles: ProfileRow[];
@@ -90,13 +92,16 @@ export function profilesUpdate(state: ProfilesState) {
           account,
           model,
           health,
+          handles_limits,
         }) => ({
           name,
           agent,
           ...(command ? { command } : {}),
           ...(model ? { model } : {}),
-          // The endpoint's health check, kept as the settings file says it.
+          // The endpoint's health check and limits: kept as the settings
+          // file says them.
           ...(health ? { health } : {}),
+          ...(handles_limits ? { handles_limits } : {}),
           env: env.map(({ name: key, value, file }) =>
             file !== undefined ? { name: key, file } : { name: key, value },
           ),

@@ -1910,7 +1910,7 @@
       ]
     },
     {
-      "name": "a Claude profile may name its endpoint's health check",
+      "name": "a Claude profile may name its endpoint's health check and leave its usage limits to it",
       "group": ["profiles"],
       "calls": [
         {
@@ -1922,7 +1922,8 @@
               "env": {
                 "ANTHROPIC_BASE_URL": "http://127.0.0.1:18765"
               },
-              "health": "http://127.0.0.1:18765/healthz"
+              "health": "http://127.0.0.1:18765/healthz",
+              "handles_limits": true
             }
           ],
           "result": {
@@ -1936,7 +1937,8 @@
               }
             ],
             "unset": [],
-            "health": "http://127.0.0.1:18765/healthz"
+            "health": "http://127.0.0.1:18765/healthz",
+            "handles_limits": true
           }
         },
         {
@@ -1948,7 +1950,8 @@
               "env": {
                 "ANTHROPIC_BASE_URL": "http://127.0.0.1:18765"
               },
-              "health": " http://127.0.0.1:18765/healthz "
+              "health": " http://127.0.0.1:18765/healthz ",
+              "handles_limits": true
             }
           ],
           "result": null
@@ -1991,11 +1994,33 @@
           "args": [
             {
               "name": "G",
+              "agent": "claude",
+              "handles_limits": "yes"
+            }
+          ],
+          "result": "G: handles_limits must be true or false"
+        },
+        {
+          "fn": "agentProfiles.profileError",
+          "args": [
+            {
+              "name": "G",
+              "agent": "codex",
+              "handles_limits": true
+            }
+          ],
+          "result": "G: only a Claude profile checks its endpoint's health or leaves its limits to it"
+        },
+        {
+          "fn": "agentProfiles.profileError",
+          "args": [
+            {
+              "name": "G",
               "agent": "codex",
               "health": "http://gw/healthz"
             }
           ],
-          "result": "G: only a Claude profile checks its endpoint's health"
+          "result": "G: only a Claude profile checks its endpoint's health or leaves its limits to it"
         },
         {
           "fn": "agentProfiles.normalizeProfilesSettings",
@@ -2008,14 +2033,16 @@
                   "env": {
                     "ANTHROPIC_BASE_URL": "http://127.0.0.1:18765"
                   },
-                  "health": " http://127.0.0.1:18765/healthz "
+                  "health": " http://127.0.0.1:18765/healthz ",
+                  "handles_limits": true
                 },
                 {
                   "name": "Off",
                   "agent": "claude",
                   "env": {
                     "ANTHROPIC_BASE_URL": "https://gw"
-                  }
+                  },
+                  "handles_limits": false
                 }
               ],
               "default": "Claude",
@@ -2030,7 +2057,8 @@
                 "env": {
                   "ANTHROPIC_BASE_URL": "http://127.0.0.1:18765"
                 },
-                "health": "http://127.0.0.1:18765/healthz"
+                "health": "http://127.0.0.1:18765/healthz",
+                "handles_limits": true
               },
               {
                 "name": "Off",

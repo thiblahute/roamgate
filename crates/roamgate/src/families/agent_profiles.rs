@@ -626,7 +626,16 @@ async fn chain_tick(cx: &FamilyContext, store: &Arc<SessionProfiles>, logger: &L
         .and_then(Value::as_str)
         .unwrap_or_default()
         .to_owned();
-    let sessions = live_sessions(cx, &settings, store, logger).await;
+    let mut sessions = live_sessions(cx, &settings, store, logger).await;
+    // The sessions an endpoint that handles usage limits serves are its
+    // own to move, while it answers.
+    sessions.retain(|session| {
+        !roamgate_connections::agent_profiles::endpoint::left_to_endpoint(
+            Some(&settings),
+            &session.session_id,
+            Some(store),
+        )
+    });
     let steps = step_members(&chain, Some(&settings), &home, &USAGE);
     let (moved, mut moves) = proactive(
         &chain,
@@ -1047,6 +1056,17 @@ async fn chain_switch(
                 json!({"pane": pane_id, "session": session_id, "account": run.account}).as_object(),
             );
             return json!({"applies": true, "ok": true});
+        }
+        if roamgate_connections::agent_profiles::endpoint::left_to_endpoint(
+            Some(&settings),
+            &session_id,
+            Some(store),
+        ) {
+            logger.info(
+                "accounts: a usage limit of a session whose endpoint handles limits left to it",
+                json!({"pane": pane_id, "session": session_id}).as_object(),
+            );
+            return json!({"applies": false});
         }
         let members = members(&chain, &home, &USAGE);
         let steps = step_members(&chain, Some(&settings), &home, &USAGE);

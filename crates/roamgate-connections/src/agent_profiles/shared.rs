@@ -284,6 +284,9 @@ pub fn profile_view(profile: &Value, builtin: bool) -> Value {
     if let Some(health) = profile.get("health").and_then(Value::as_str) {
         view.insert("health".into(), json!(health));
     }
+    if profile.get("handles_limits") == Some(&Value::Bool(true)) {
+        view.insert("handles_limits".into(), Value::Bool(true));
+    }
     Value::Object(view)
 }
 

@@ -2,7 +2,10 @@
 //! as Roamgate last saw it: a profile may name a `health` URL that Roamgate
 //! checks (the agent_profiles family's checker), and while that check
 //! fails, the profile's new panes start without the endpoint, on the
-//! account's own path.
+//! account's own path. A profile may also say its endpoint handles usage
+//! limits itself (`handles_limits`: it chooses the account per request);
+//! while that endpoint answers, the account chain leaves the sessions the
+//! profile starts on their account.
 
 use std::collections::BTreeSet;
 use std::sync::Mutex;
@@ -10,7 +13,7 @@ use std::sync::Mutex;
 use serde_json::Value;
 
 use super::model_step::endpoint_of;
-use super::store::{profiles_list, profiles_of};
+use super::store::{SessionProfiles, default_launch_profile, profiles_list, profiles_of};
 
 /// The endpoints whose health check fails now (their `ANTHROPIC_BASE_URL`,
 /// trimmed). An endpoint not checked yet is up.
@@ -73,6 +76,35 @@ pub fn reachable(profile: &Value) -> bool {
     endpoint_of(profile).is_some_and(|endpoint| !is_down(endpoint))
 }
 
+/// The launch profile a session starts with: its own choice, else the
+/// default one.
+pub fn launch_for_session(
+    settings: Option<&Value>,
+    session_id: Option<&str>,
+    store: Option<&SessionProfiles>,
+) -> Value {
+    super::store::session_choices(settings, session_id, store)
+        .1
+        .unwrap_or_else(|| default_launch_profile(settings))
+}
+
+/// Whether a launch profile's endpoint handles usage limits itself now:
+/// it says so (`handles_limits`), and it answers.
+pub fn handles_limits(launch: &Value) -> bool {
+    launch.get("handles_limits") == Some(&Value::Bool(true)) && reachable(launch)
+}
+
+/// Whether the account chain leaves a session alone: a Claude session whose
+/// launch profile's endpoint handles usage limits itself now.
+pub fn left_to_endpoint(
+    settings: Option<&Value>,
+    session_id: &str,
+    store: Option<&SessionProfiles>,
+) -> bool {
+    let launch = launch_for_session(settings, Some(session_id), store);
+    super::shared::profile_agent(&launch) == "claude" && handles_limits(&launch)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -110,5 +142,33 @@ mod tests {
                 "http://127.0.0.1:2/healthz".to_owned()
             )]
         );
+    }
+
+    #[test]
+    fn the_chain_leaves_a_session_to_an_endpoint_that_handles_limits_while_it_answers() {
+        let settings = json!({"profiles": {
+            "list": [
+                {"name": "Gw", "agent": "claude", "env": {"ANTHROPIC_BASE_URL": "http://127.0.0.1:3"},
+                 "health": "http://127.0.0.1:3/healthz", "handles_limits": true},
+                {"name": "Work", "agent": "claude", "account": {"id": "work"}},
+            ],
+            "default": "Claude", "launch": "Gw"}});
+        assert!(left_to_endpoint(Some(&settings), "s1", None));
+        set_down("http://127.0.0.1:3", true);
+        assert!(!left_to_endpoint(Some(&settings), "s1", None));
+        set_down("http://127.0.0.1:3", false);
+        // Without handles_limits, or launched as installed: the chain's.
+        let mut plain = settings.clone();
+        plain["profiles"]["list"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("handles_limits");
+        assert!(!left_to_endpoint(Some(&plain), "s1", None));
+        let mut installed = settings.clone();
+        installed["profiles"]
+            .as_object_mut()
+            .unwrap()
+            .remove("launch");
+        assert!(!left_to_endpoint(Some(&installed), "s1", None));
     }
 }
