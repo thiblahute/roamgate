@@ -1,0 +1,98 @@
+name: a launch profile's endpoint whose health check fails sends new panes on the direct path until it answers again
+family: agent_profile
+description: >
+  Two Claude profiles name a health URL for their endpoint
+  (ANTHROPIC_BASE_URL): Gateway's is fake-openai's model list, which
+  answers; Dead's is a closed port. The checks run every 10 s: after two
+  failed checks in a row Dead's endpoint is said down (its panes start
+  without its ANTHROPIC_BASE_URL, on the account's own path), Gateway's
+  never is. A health URL that is not http(s) is refused.
+server:
+  openai: { models: [claude-opus-parity] }
+  files:
+    .config/roamgate/settings.json:
+      mode: "0600"
+      json:
+        version: 1
+        profiles:
+          list:
+            - {
+                name: Gateway,
+                agent: claude,
+                env: { ANTHROPIC_BASE_URL: "${FAKE_HTTP}" },
+                health: "${FAKE_HTTP}/v1/models",
+              }
+            - {
+                name: Dead,
+                agent: claude,
+                env: { ANTHROPIC_BASE_URL: "http://127.0.0.1:9" },
+                health: "http://127.0.0.1:9/healthz",
+              }
+          default: Claude
+          launch: Gateway
+steps:
+  - login: {}
+  - connect: {}
+  - call: settings.profiles.get
+    params: {}
+    reply:
+      {
+        profiles:
+          {
+            $contains:
+              [
+                {
+                  name: Gateway,
+                  agent: claude,
+                  env: [{ name: ANTHROPIC_BASE_URL, value: "${FAKE_HTTP}" }],
+                  health: "${FAKE_HTTP}/v1/models",
+                },
+              ],
+          },
+      }
+  - advance: 10000
+  - advance: 10000
+  - advance: 10000
+  - expect_log:
+      {
+        contains: "an endpoint's health check fails; its panes start on the direct path endpoint=http://127.0.0.1:9",
+        within_ms: 20000,
+      }
+  - http_fake_calls: { fake: openai, path: /v1/models, min: 1 }
+  # The browser's view of a profile keeps its health check.
+  - call: settings.profiles.update
+    params:
+      list:
+        - name: Gateway
+          agent: claude
+          builtin: false
+          env: [{ name: ANTHROPIC_BASE_URL, value: "${FAKE_HTTP}" }]
+          unset: []
+          health: "${FAKE_HTTP}/v1/models"
+      default: Claude
+      launch: Gateway
+    any_outcome: true
+  - assert_file:
+      path: .config/roamgate/settings.json
+      json:
+        profiles:
+          list:
+            [
+              {
+                name: Gateway,
+                agent: claude,
+                env: { ANTHROPIC_BASE_URL: "${FAKE_HTTP}" },
+                health: "${FAKE_HTTP}/v1/models",
+              },
+            ]
+  - call: settings.profiles.update
+    params:
+      list:
+        - name: Gateway
+          agent: claude
+          builtin: false
+          env: [{ name: ANTHROPIC_BASE_URL, value: "${FAKE_HTTP}" }]
+          unset: []
+          health: "ftp://gateway/healthz"
+      default: Claude
+    error: { message: "Gateway: health must be an http:// or https:// URL" }

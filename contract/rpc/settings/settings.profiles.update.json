@@ -23,6 +23,10 @@
             "builtin": {
               "type": "boolean"
             },
+            "health": {
+              "type": "string",
+              "description": "a Claude profile's endpoint health check (http:// or https://): while it fails, the profile's new panes start without its ANTHROPIC_BASE_URL"
+            },
             "env": {
               "type": "array",
               "items": {
@@ -87,6 +91,10 @@
             },
             "builtin": {
               "type": "boolean"
+            },
+            "health": {
+              "type": "string",
+              "description": "a Claude profile's endpoint health check (http:// or https://): while it fails, the profile's new panes start without its ANTHROPIC_BASE_URL"
             },
             "env": {
               "type": "array",

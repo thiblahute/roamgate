@@ -53,6 +53,8 @@ export type ProfileRow = {
   account?: ProfileAccountView;
   /** maki's `provider/model`. */
   model?: string;
+  /** A Claude profile's endpoint health check. */
+  health?: string;
 };
 type ProfilesState = {
   profiles: ProfileRow[];
@@ -78,18 +80,31 @@ export function profilesUpdate(state: ProfilesState) {
   return {
     list: state.profiles
       .filter((each) => !each.builtin)
-      .map(({ name, agent, command, env, unset, account, model }) => ({
-        name,
-        agent,
-        ...(command ? { command } : {}),
-        ...(model ? { model } : {}),
-        env: env.map(({ name: key, value, file }) =>
-          file !== undefined ? { name: key, file } : { name: key, value },
-        ),
-        unset,
-        // The account's id only: its directory and state are the server's.
-        ...(account ? { account: { id: account.id } } : {}),
-      })),
+      .map(
+        ({
+          name,
+          agent,
+          command,
+          env,
+          unset,
+          account,
+          model,
+          health,
+        }) => ({
+          name,
+          agent,
+          ...(command ? { command } : {}),
+          ...(model ? { model } : {}),
+          // The endpoint's health check, kept as the settings file says it.
+          ...(health ? { health } : {}),
+          env: env.map(({ name: key, value, file }) =>
+            file !== undefined ? { name: key, file } : { name: key, value },
+          ),
+          unset,
+          // The account's id only: its directory and state are the server's.
+          ...(account ? { account: { id: account.id } } : {}),
+        }),
+      ),
     default: state.default,
     launch: state.launch,
     return_after_reset: state.return_after_reset,

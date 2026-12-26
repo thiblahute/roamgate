@@ -281,6 +281,9 @@ pub fn profile_view(profile: &Value, builtin: bool) -> Value {
     if let Some(model) = profile_model(profile) {
         view.insert("model".into(), json!(model));
     }
+    if let Some(health) = profile.get("health").and_then(Value::as_str) {
+        view.insert("health".into(), json!(health));
+    }
     Value::Object(view)
 }
 

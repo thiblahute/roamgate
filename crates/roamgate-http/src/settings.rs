@@ -907,6 +907,10 @@ pub fn profile_from_view(raw: &Value) -> Value {
     {
         profile.insert("unset".into(), unset.clone());
     }
+    // The endpoint's health check.
+    if let Some(health) = view.get("health") {
+        profile.insert("health".into(), health.clone());
+    }
     // An account keeps its id; its directory and state are the server's.
     if let Some(account) = view.get("account") {
         let id = account.get("id").cloned();

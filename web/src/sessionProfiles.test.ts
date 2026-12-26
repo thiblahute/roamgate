@@ -141,6 +141,36 @@ describe("session profiles", () => {
     ]);
   });
 
+  test("settings send back a profile's endpoint health check", () => {
+    expect(
+      profilesUpdate({
+        profiles: [
+          {
+            name: "Gateway",
+            agent: "claude",
+            builtin: false,
+            env: [
+              { name: "ANTHROPIC_BASE_URL", value: "http://127.0.0.1:18765" },
+            ],
+            unset: [],
+            health: "http://127.0.0.1:18765/healthz",
+          },
+        ],
+        default: "Claude",
+        launch: "Gateway",
+        return_after_reset: false,
+      }).list,
+    ).toEqual([
+      {
+        name: "Gateway",
+        agent: "claude",
+        health: "http://127.0.0.1:18765/healthz",
+        env: [{ name: "ANTHROPIC_BASE_URL", value: "http://127.0.0.1:18765" }],
+        unset: [],
+      },
+    ]);
+  });
+
   test("settings send back the user's profiles only, secrets as paths", () => {
     expect(
       profilesUpdate({

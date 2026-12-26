@@ -1908,6 +1908,144 @@
           }
         }
       ]
+    },
+    {
+      "name": "a Claude profile may name its endpoint's health check",
+      "group": ["profiles"],
+      "calls": [
+        {
+          "fn": "agentProfiles.profileView",
+          "args": [
+            {
+              "name": "Gateway",
+              "agent": "claude",
+              "env": {
+                "ANTHROPIC_BASE_URL": "http://127.0.0.1:18765"
+              },
+              "health": "http://127.0.0.1:18765/healthz"
+            }
+          ],
+          "result": {
+            "name": "Gateway",
+            "agent": "claude",
+            "builtin": false,
+            "env": [
+              {
+                "name": "ANTHROPIC_BASE_URL",
+                "value": "http://127.0.0.1:18765"
+              }
+            ],
+            "unset": [],
+            "health": "http://127.0.0.1:18765/healthz"
+          }
+        },
+        {
+          "fn": "agentProfiles.profileError",
+          "args": [
+            {
+              "name": "Gateway",
+              "agent": "claude",
+              "env": {
+                "ANTHROPIC_BASE_URL": "http://127.0.0.1:18765"
+              },
+              "health": " http://127.0.0.1:18765/healthz "
+            }
+          ],
+          "result": null
+        },
+        {
+          "fn": "agentProfiles.profileError",
+          "args": [
+            {
+              "name": "G",
+              "agent": "claude",
+              "health": "ftp://gw/healthz"
+            }
+          ],
+          "result": "G: health must be an http:// or https:// URL"
+        },
+        {
+          "fn": "agentProfiles.profileError",
+          "args": [
+            {
+              "name": "G",
+              "agent": "claude",
+              "health": "http://gw/a b"
+            }
+          ],
+          "result": "G: health must be an http:// or https:// URL"
+        },
+        {
+          "fn": "agentProfiles.profileError",
+          "args": [
+            {
+              "name": "G",
+              "agent": "claude",
+              "health": 7
+            }
+          ],
+          "result": "G: health must be an http:// or https:// URL"
+        },
+        {
+          "fn": "agentProfiles.profileError",
+          "args": [
+            {
+              "name": "G",
+              "agent": "codex",
+              "health": "http://gw/healthz"
+            }
+          ],
+          "result": "G: only a Claude profile checks its endpoint's health"
+        },
+        {
+          "fn": "agentProfiles.normalizeProfilesSettings",
+          "args": [
+            {
+              "list": [
+                {
+                  "name": "Gateway",
+                  "agent": "claude",
+                  "env": {
+                    "ANTHROPIC_BASE_URL": "http://127.0.0.1:18765"
+                  },
+                  "health": " http://127.0.0.1:18765/healthz "
+                },
+                {
+                  "name": "Off",
+                  "agent": "claude",
+                  "env": {
+                    "ANTHROPIC_BASE_URL": "https://gw"
+                  }
+                }
+              ],
+              "default": "Claude",
+              "launch": "Gateway"
+            }
+          ],
+          "result": {
+            "list": [
+              {
+                "name": "Gateway",
+                "agent": "claude",
+                "env": {
+                  "ANTHROPIC_BASE_URL": "http://127.0.0.1:18765"
+                },
+                "health": "http://127.0.0.1:18765/healthz"
+              },
+              {
+                "name": "Off",
+                "agent": "claude",
+                "env": {
+                  "ANTHROPIC_BASE_URL": "https://gw"
+                }
+              }
+            ],
+            "default": "Claude",
+            "launch": "Gateway",
+            "return_after_reset": false
+          }
+        }
+      ]
     }
   ]
 }

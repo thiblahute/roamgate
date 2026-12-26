@@ -732,3 +732,42 @@ fn a_queued_switch_survives_a_restart_and_goes_with_its_cancel() {
     assert_eq!(third.queued("s-1"), None);
     assert!(third.snapshot().is_empty());
 }
+
+#[test]
+fn a_pane_starts_on_the_direct_path_while_its_endpoint_s_health_check_fails() {
+    if std::env::var_os("ROAMGATE_DATA_ROOT").is_some() {
+        return;
+    }
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path();
+    let data = data_root_for(home);
+    ready_claude(&data.join("accounts/claude/perso"));
+    // An endpoint of this test only: the down set is the process's.
+    let endpoint = "http://127.0.0.1:19";
+    let settings = json!({
+        "version": 1,
+        "profiles": normalize_profiles_settings(Some(&json!({
+            "list": [
+                {"name": "Gateway", "agent": "claude",
+                 "env": {"ANTHROPIC_BASE_URL": endpoint, "ANTHROPIC_MODEL": "m"},
+                 "health": "http://127.0.0.1:19/healthz"},
+                {"name": "Perso", "agent": "claude", "account": {"id": "perso"}},
+            ],
+            "default": "Perso",
+            "launch": "Gateway",
+        }))),
+    });
+    let command = default_command(Some(&settings), home).unwrap();
+    assert_eq!(command.env["ANTHROPIC_BASE_URL"], endpoint);
+    super::super::endpoint::set_down(endpoint, true);
+    let direct = default_command(Some(&settings), home).unwrap();
+    super::super::endpoint::set_down(endpoint, false);
+    assert!(!direct.env.contains_key("ANTHROPIC_BASE_URL"));
+    assert!(direct.unset.contains(&"ANTHROPIC_BASE_URL".to_owned()));
+    // The rest of the profile, and the account, stay.
+    assert_eq!(direct.env["ANTHROPIC_MODEL"], "m");
+    assert_eq!(
+        direct.env.get("CLAUDE_CONFIG_DIR"),
+        command.env.get("CLAUDE_CONFIG_DIR")
+    );
+}
