@@ -272,6 +272,26 @@ pub fn usage_limit_stop(transcript_tail: &str) -> Option<UsageLimitStop> {
     None
 }
 
+/// `ms` as this machine's local time of day ("00:40"), for a notice.
+pub fn local_clock(ms: i64) -> String {
+    jiff::Timestamp::from_millisecond(ms)
+        .map(|at| {
+            at.to_zoned(jiff::tz::TimeZone::system())
+                .strftime("%H:%M")
+                .to_string()
+        })
+        .unwrap_or_default()
+}
+
+/// The notice of a session a usage limit stopped that no account of the
+/// chain can take: it waits for the limit's reset, said once.
+pub fn chain_full_notice(resets_at: i64) -> String {
+    format!(
+        "Every account of the chain is full: not moved. It resumes at {} (the limit's reset).",
+        local_clock(resets_at)
+    )
+}
+
 /// A background agent (Claude Code's subagent or background task) that
 /// ended on a usage limit, from its task notification in the parent's
 /// transcript.

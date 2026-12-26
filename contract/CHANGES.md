@@ -6,6 +6,21 @@ version with the inventory digest the check computes (`inventory: <sha256>`,
 also in `contract.json`), what changed, and the family it concerns, so the
 Rust owner of that family can take it over.
 
+## 1.149
+
+inventory: c686af66ccfa70a1fd1551732a46f360bb372ecd35d7f417d02c519fcf82f8ac
+
+- The account chain's return after a reset (`return_after_reset`) now needs
+  a move of known time at least 15 minutes old and, on the account it goes
+  back to, a window that reset since the move: an account merely under its
+  line by the margin is no longer gone back to (a session left an account
+  on a limit and was sent "back" to a model step 8 s later, at 82%). The
+  return vectors (`contract/vectors/account-chain.json`) say so. Family:
+  agent_profiles.
+- The notice of a usage limit no account of the chain can take says when
+  it resumes: "Every account of the chain is full: not moved. It resumes at
+  HH:MM (the limit's reset)." Family: limit_resume.
+
 ## 1.148
 
 inventory: c686af66ccfa70a1fd1551732a46f360bb372ecd35d7f417d02c519fcf82f8ac
@@ -20,7 +35,7 @@ The account chain spreads the sessions it moves.
   is no data, not full. Family: agent_profiles.
 - A usage limit the chain has nowhere to move from says so on the pane:
   `Not moved to another account: no account of the chain has room. It
-  resumes at the limit's reset.` Family: limit_resume.
+  resumes at the limit's reset.` (1.149 adds the time.) Family: limit_resume.
 
 ## 1.147
 
